@@ -676,3 +676,32 @@ cards:
     profile: deep
     evidence: OVN-Kubernetes logs packets dropped by a network policy of this namespace (ACL audit logging on)
     action: Check the network policies changed recently and the traffic they now deny; allow it if the calls are wanted
+
+# Failure journal: what the engine records as failures, as they happen, so they
+# stay countable after Prometheus retention and the Event TTL.
+journal:
+  - type: restarts
+    kind: counter
+    level: pod
+    target: [namespace, pod, container]
+    query: 'max by (namespace,pod,container) (kube_pod_container_status_restarts_total)'
+    reason: 'max by (namespace,pod,container,reason) (kube_pod_container_status_last_terminated_reason) == 1'
+    reasonLabel: reason
+  - type: evicted
+    kind: condition
+    level: pod
+    target: [namespace, pod]
+    query: 'max by (namespace,pod) (kube_pod_status_reason{reason="Evicted"}) == 1'
+    cause: Evicted
+  - type: crash_loop_backoff
+    kind: condition
+    level: pod
+    target: [namespace, pod, container]
+    query: 'max by (namespace,pod,container) (kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}) == 1'
+    cause: CrashLoopBackOff
+  - type: pvc_full
+    kind: condition
+    level: workload
+    target: [namespace, persistentvolumeclaim]
+    query: 'max by (namespace,persistentvolumeclaim) (kubelet_volume_stats_available_bytes) == 0'
+    cause: no free space

@@ -8,6 +8,7 @@ import (
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
@@ -47,6 +48,7 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	restoreTrackerState(tracker, store, time.Now())
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
 	cards := catalog.CardsFor(inputProfile())
+	failureJournal := journal.New(store)
 	go func() {
 		ticker := time.NewTicker(failureModePollInterval)
 		defer ticker.Stop()
@@ -55,6 +57,8 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 			pollFailureModes(ctx, source, catalog, inf, tracker, limits)
 			pollCards(ctx, source, cards, objects, time.Now())
 			pollSourceCards(cards, readers, objects, time.Now())
+			pollJournal(ctx, source, catalog.Journal, failureJournal, time.Now())
+			journalCards(objects, cards, failureJournal, time.Now())
 			if now := time.Now(); now.Sub(saved) >= failureModeSaveInterval {
 				saveTrackerState(tracker, store, now)
 				saved = now

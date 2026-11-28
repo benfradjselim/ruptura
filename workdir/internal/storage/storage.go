@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/pkg/models"
 	"github.com/dgraph-io/badger/v3"
 )
@@ -496,6 +497,34 @@ func (s *Store) ListOutcomes() ([]Outcome, error) {
 			return err
 		}
 		out = append(out, outcome)
+		return nil
+	})
+	return out, err
+}
+
+// --- Failure journal ---
+//
+//	fj:{start ts}:{id}   one failure, typed, with its episode end   400d
+const journalTTL = 400 * 24 * time.Hour
+
+// PutJournal stores a journal entry; the same entry written again, such as an
+// episode that ended, replaces it.
+func (s *Store) PutJournal(e journal.Entry) error {
+	return s.set(fmt.Sprintf("fj:%020d:%s", e.Start.UnixNano(), e.ID), e, journalTTL)
+}
+
+// ListJournal returns the journal entries that started at or after since,
+// oldest first.
+func (s *Store) ListJournal(since time.Time) ([]journal.Entry, error) {
+	var out []journal.Entry
+	err := s.listByPrefix("fj:", func(_, val []byte) error {
+		var e journal.Entry
+		if err := json.Unmarshal(val, &e); err != nil {
+			return err
+		}
+		if !e.Start.Before(since) {
+			out = append(out, e)
+		}
 		return nil
 	})
 	return out, err
