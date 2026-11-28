@@ -49,6 +49,7 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
 	cards := catalog.CardsFor(inputProfile())
 	failureJournal := journal.New(store)
+	failureJournal.SetOwner(podOwner(inf))
 	go func() {
 		ticker := time.NewTicker(failureModePollInterval)
 		defer ticker.Stop()

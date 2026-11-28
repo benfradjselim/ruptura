@@ -100,3 +100,29 @@ func TestJournalCards(t *testing.T) {
 		}
 	}
 }
+
+func TestJournalCardsReached(t *testing.T) {
+	card := sources.Card{ID: "fs", Kind: sources.CardPredicted, Level: "node", FailureMode: "node_filesystem_filling",
+		Target: []string{"instance"}, Usage: "u", Capacity: "c", Horizon: time.Hour, Unit: "bytes"}
+	objects := failuremodes.NewObjects()
+	mem := &journalMem{entries: map[string]journal.Entry{}}
+	j := journal.New(mem)
+	start := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	for i := 0; i <= 4; i++ {
+		now := start.Add(time.Duration(i) * 30 * time.Second)
+		used := 90.0
+		if i >= 3 {
+			used = 100
+		}
+		pollCards(context.Background(), fakeVectors{"u": {{Labels: map[string]string{"instance": "n1"}, Value: used}}, "c": {{Labels: map[string]string{"instance": "n1"}, Value: 100}}}, []sources.Card{card}, objects, now)
+		journalCards(objects, []sources.Card{card}, j, now)
+	}
+	if len(mem.entries) != 1 {
+		t.Fatalf("entries = %+v, want one full:node_filesystem_filling", mem.entries)
+	}
+	for _, e := range mem.entries {
+		if e.Type != "full:node_filesystem_filling" || e.Target != "n1" || e.End != nil {
+			t.Fatalf("entry = %+v", e)
+		}
+	}
+}

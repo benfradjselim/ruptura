@@ -87,3 +87,24 @@ func TestPruneForgetsGoneTargets(t *testing.T) {
 		t.Fatalf("counters kept: %v", j.counters)
 	}
 }
+
+func TestOwnerNamesTheWorkload(t *testing.T) {
+	store := &memStore{}
+	j := New(store)
+	j.SetOwner(func(level, target string) string {
+		if level == "pod" && target == "shop/api-1/api" {
+			return "shop/Deployment/api"
+		}
+		return ""
+	})
+	j.ObserveCounter("restarts", "pod", "shop/api-1/api", 1, "OOMKilled", at(0))
+	j.ObserveCounter("restarts", "pod", "shop/api-1/api", 2, "OOMKilled", at(1))
+	for _, e := range store.entries {
+		if e.Workload != "shop/Deployment/api" {
+			t.Fatalf("entry workload = %q", e.Workload)
+		}
+	}
+	if len(store.entries) != 1 {
+		t.Fatalf("entries = %d", len(store.entries))
+	}
+}

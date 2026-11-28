@@ -392,3 +392,18 @@ func TestObjectsDetectedPreExisting(t *testing.T) {
 		t.Fatalf("findings after clear and raise = %+v, want one new failure", got)
 	}
 }
+
+func TestObjectsReached(t *testing.T) {
+	o := NewObjects()
+	now := objectsStart
+	o.ObserveTrend("fs", "node", "n1//dev/sda1", "node_filesystem_filling", time.Hour, "bytes", now, time.Time{}, 100, 100)
+	o.ObserveTrend("fs", "node", "n2//dev/sda1", "node_filesystem_filling", time.Hour, "bytes", now, time.Time{}, 50, 100)
+	o.Polled("fs", now)
+	o.ObserveDeadline("cert", "node", "n3", "certificate_expiry", 48*time.Hour, now, now, 0)
+	o.ObserveDeadline("cert", "node", "n4", "certificate_expiry", 48*time.Hour, now, now, 3600)
+	o.Polled("cert", now)
+	got := o.Reached(now)
+	if len(got) != 2 || got[0].Target != "n1//dev/sda1" || got[0].Estimate.Mode != "node_filesystem_filling" || got[1].Target != "n3" || !got[1].Deadline {
+		t.Fatalf("reached = %+v, want the full filesystem and the expired certificate", got)
+	}
+}
