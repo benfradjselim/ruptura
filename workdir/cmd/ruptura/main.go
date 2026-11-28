@@ -12,6 +12,7 @@ import (
 
 	"github.com/benfradjselim/ruptura/internal/actions/engine"
 	"github.com/benfradjselim/ruptura/internal/actions/providers"
+	"github.com/benfradjselim/ruptura/internal/agent"
 	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/collector/infra/admission"
@@ -27,6 +28,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/eventbus"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/ingest"
+	"github.com/benfradjselim/ruptura/internal/logburst"
 	"github.com/benfradjselim/ruptura/internal/namespaces"
 	"github.com/benfradjselim/ruptura/internal/sim"
 	"github.com/benfradjselim/ruptura/internal/sources"
@@ -140,6 +142,10 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	// OTLP and Prometheus remote write: metrics, logs and spans are stored.
 	ingestEngine := ingest.New(store, store)
 	ingestEngine.SetLogStore(store)
+	errorLogs := logburst.New()
+	ingestEngine.SetErrorLogCounter(errorLogs)
+	agents := agent.NewStore()
+	ingestEngine.SetAgentStore(agents)
 
 	var inf *discovery.Informer
 	if disc, err := discovery.NewInformer(); err == nil {
@@ -161,7 +167,12 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	if coCol, err := co.New(); err == nil {
 		infraRegistry.Add(coCol)
 	}
-	readers := map[string]objectSource{}
+	readers := map[string]objectSource{
+		"logs":               logReadings(errorLogs),
+		"agent-node-pids":    agentReadings(agents, agent.KindNodePIDs),
+		"agent-pod-pids":     agentReadings(agents, agent.KindPodPIDs),
+		"agent-policy-drops": agentReadings(agents, agent.KindPolicyDrops),
+	}
 	if mcpCol, err := mcp.New(); err == nil {
 		infraRegistry.Add(mcpCol)
 		readers["machineconfigpools"] = poolReadings(mcpCol)
@@ -239,6 +250,8 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		}
 		go graph.Run(ctx)
 		handlers.SetCallGraph(graph)
+		readers["callgraph"] = edgeReadings(graph.Graph)
+		readers["slo"] = burnReadings(graph.Graph, sloTarget(os.Getenv("RUPTURA_SLO_TARGET")))
 	} else {
 		logger.Default.Info("call graph disabled", "reason", err.Error())
 	}

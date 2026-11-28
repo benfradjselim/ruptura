@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/sources"
 )
@@ -104,5 +106,76 @@ func TestPollSourceCards(t *testing.T) {
 	got := objects.Findings(now)
 	if len(got) != 1 || got[0].Target != "worker" || got[0].Estimate.Mode != "machine_config_pool_degraded" {
 		t.Fatalf("findings = %+v, want the degraded worker pool", got)
+	}
+}
+
+func TestPollSourceCardsAbove(t *testing.T) {
+	card := sources.Card{ID: "calls", Kind: sources.CardDetected, Level: "workload", FailureMode: "dependency_call_failures",
+		Target: []string{"edge"}, Source: "callgraph", Above: 0.05}
+	readers := map[string]objectSource{"callgraph": func() []objectReading {
+		return []objectReading{{Target: "shop/Deployment/web -> shop/Deployment/db", Value: 0.2}, {Target: "shop/Deployment/web -> shop/Deployment/cache", Value: 0.01}}
+	}}
+	objects := failuremodes.NewObjects()
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	pollSourceCards([]sources.Card{card}, readers, objects, now)
+	got := objects.Findings(now)
+	if len(got) != 1 || got[0].Target != "shop/Deployment/web -> shop/Deployment/db" || got[0].Value != 1 {
+		t.Fatalf("findings = %+v, want only the failing edge", got)
+	}
+}
+
+func TestEdgeReadings(t *testing.T) {
+	high, low := 0.3, 0.0
+	graph := callgraph.Graph{Edges: []callgraph.Edge{
+		{From: "shop/Deployment/web", To: "shop/Deployment/db", CallsPerMinute: 60, ErrorRatio: &high},
+		{From: "shop/Deployment/web", To: "shop/Deployment/cache", CallsPerMinute: 60, ErrorRatio: &low},
+		{From: "shop/Deployment/web", To: "shop/Deployment/rare", CallsPerMinute: 0.2, ErrorRatio: &high},
+		{From: "shop/Deployment/web", To: "shop/Deployment/static"},
+	}}
+	got := edgeReadings(func() callgraph.Graph { return graph })()
+	if len(got) != 2 || got[0].Target != "shop/Deployment/web -> shop/Deployment/db" || got[0].Value != 0.3 || got[1].Value != 0 {
+		t.Fatalf("readings = %+v, want the two measured edges with enough calls", got)
+	}
+}
+
+func TestBurnReadings(t *testing.T) {
+	failing, healthy := 0.02, 0.0
+	graph := callgraph.Graph{Edges: []callgraph.Edge{
+		{From: "shop/Deployment/web", To: "shop/Deployment/api", CallsPerMinute: 60, ErrorRatio: &failing},
+		{From: "shop/Deployment/cron", To: "shop/Deployment/api", CallsPerMinute: 60, ErrorRatio: &healthy},
+		{From: "shop/Deployment/web", To: "shop/Deployment/rare", CallsPerMinute: 0.5, ErrorRatio: &failing},
+	}}
+	got := burnReadings(func() callgraph.Graph { return graph }, 99.9)()
+	// 1% of the api's calls fail against a budget of 0.1%: burn 10.
+	if len(got) != 1 || got[0].Target != "shop/Deployment/api" || math.Abs(got[0].Value-10) > 1e-9 {
+		t.Fatalf("readings = %+v, want the api burning at 10", got)
+	}
+}
+
+func TestSLOTarget(t *testing.T) {
+	for raw, want := range map[string]float64{"": 99.9, "99.5": 99.5, "100": 99.9, "nines": 99.9} {
+		if got := sloTarget(raw); got != want {
+			t.Errorf("sloTarget(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestPollSourceCardsPredicted(t *testing.T) {
+	card := sources.Card{ID: "pids", Kind: sources.CardPredicted, Level: "pod", FailureMode: "pid_exhaustion",
+		Target: []string{"namespace", "pod"}, Source: "agent-pod-pids", Horizon: time.Hour, Unit: "count"}
+	objects := failuremodes.NewObjects()
+	start := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	var now time.Time
+	for i := 0; i <= 60; i++ {
+		used := 2000 + 30*float64(i)
+		readers := map[string]objectSource{"agent-pod-pids": func() []objectReading {
+			return []objectReading{{Target: "shop/api-1", Value: used, Capacity: 4096}, {Target: "shop/no-limit", Value: used}}
+		}}
+		now = start.Add(time.Duration(i) * 30 * time.Second)
+		pollSourceCards([]sources.Card{card}, readers, objects, now)
+	}
+	got := objects.Findings(now)
+	if len(got) != 1 || got[0].Target != "shop/api-1" || !got[0].Predicted || got[0].Estimate.Mode != "pid_exhaustion" {
+		t.Fatalf("findings = %+v, want the pod growing toward its PID limit", got)
 	}
 }

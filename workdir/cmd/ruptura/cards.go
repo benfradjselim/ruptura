@@ -3,12 +3,17 @@ package main
 import (
 	"context"
 	"math"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/agent"
 	"github.com/benfradjselim/ruptura/internal/api"
+	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/collector/infra/mcp"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/logburst"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/pkg/outage"
 )
@@ -135,18 +140,20 @@ func pollDeadlineCard(ctx context.Context, source vectorSource, card sources.Car
 	return nil
 }
 
-// objectReading is one object's value read from the Kubernetes API, 1 while
-// the failure holds and 0 otherwise.
+// objectReading is one object's value read outside Prometheus: 1 while the
+// failure holds and 0 otherwise, or a raw value the card compares to Above.
 type objectReading struct {
 	Target string
 	Value  float64
+	// Capacity is the limit Value grows toward, for a predicted card.
+	Capacity float64
 }
 
 // objectSource returns the current readings of a Kubernetes API reader.
 type objectSource func() []objectReading
 
-// pollSourceCards feeds the detected cards whose value comes from a
-// Kubernetes API reader instead of Prometheus. A card whose reader is absent,
+// pollSourceCards feeds the cards whose values come from a reader instead of
+// Prometheus. A card whose reader is absent,
 // such as machineconfigpools outside OpenShift, reports nothing.
 func pollSourceCards(cards []sources.Card, readers map[string]objectSource, objects *failuremodes.Objects, now time.Time) {
 	for _, card := range cards {
@@ -155,7 +162,20 @@ func pollSourceCards(cards []sources.Card, readers map[string]objectSource, obje
 			continue
 		}
 		for _, r := range read() {
-			objects.ObserveDetected(card.ID, card.Level, r.Target, failuremodes.Mode(card.FailureMode), card.RaiseAfter, card.ClearAfter, now, time.Time{}, r.Value)
+			if card.Kind == sources.CardPredicted {
+				if r.Capacity > 0 {
+					objects.ObserveTrend(card.ID, card.Level, r.Target, failuremodes.Mode(card.FailureMode), card.Horizon, card.Unit, now, time.Time{}, r.Value, r.Capacity)
+				}
+				continue
+			}
+			value := r.Value
+			if card.Above > 0 {
+				value = 0
+				if r.Value > card.Above {
+					value = 1
+				}
+			}
+			objects.ObserveDetected(card.ID, card.Level, r.Target, failuremodes.Mode(card.FailureMode), card.RaiseAfter, card.ClearAfter, now, time.Time{}, value)
 		}
 		objects.Polled(card.ID, now)
 	}
@@ -240,6 +260,93 @@ func poolReadings(c *mcp.Collector) objectSource {
 				value = 1
 			}
 			out = append(out, objectReading{Target: p.Name, Value: value})
+		}
+		return out
+	}
+}
+
+// minEdgeCallsPerMinute is the traffic below which an edge's error ratio is
+// too noisy to read: one failed call in two would read 50%.
+const minEdgeCallsPerMinute = 1
+
+// edgeReadings reads the measured edges of the call graph: the share of
+// failed calls from one workload to another.
+func edgeReadings(graph func() callgraph.Graph) objectSource {
+	return func() []objectReading {
+		var out []objectReading
+		for _, e := range graph().Edges {
+			if e.ErrorRatio == nil || e.CallsPerMinute < minEdgeCallsPerMinute {
+				continue
+			}
+			out = append(out, objectReading{Target: e.From + " -> " + e.To, Value: *e.ErrorRatio})
+		}
+		return out
+	}
+}
+
+// logReadings reads the error log rate of each workload as a multiple of its
+// usual rate.
+func logReadings(c *logburst.Counter) objectSource {
+	return func() []objectReading {
+		bursts := c.Readings(time.Now())
+		out := make([]objectReading, 0, len(bursts))
+		for _, b := range bursts {
+			out = append(out, objectReading{Target: b.Workload, Value: b.Ratio})
+		}
+		return out
+	}
+}
+
+// defaultSLOTarget is the availability objective, in percent, used when the
+// instance declares none.
+const defaultSLOTarget = 99.9
+
+// sloTarget reads the availability objective from RUPTURA_SLO_TARGET.
+func sloTarget(raw string) float64 {
+	if raw == "" {
+		return defaultSLOTarget
+	}
+	target, err := strconv.ParseFloat(raw, 64)
+	if err != nil || target <= 0 || target >= 100 {
+		warnf("invalid RUPTURA_SLO_TARGET %q, using %v", raw, defaultSLOTarget)
+		return defaultSLOTarget
+	}
+	return target
+}
+
+// burnReadings reads how fast each workload spends its error budget: the
+// share of failed calls it receives, over the share the objective allows.
+// A burn of 1 spends the budget exactly over the objective's period.
+func burnReadings(graph func() callgraph.Graph, target float64) objectSource {
+	budget := 1 - target/100
+	return func() []objectReading {
+		calls, failed := map[string]float64{}, map[string]float64{}
+		for _, e := range graph().Edges {
+			if e.ErrorRatio == nil {
+				continue
+			}
+			calls[e.To] += e.CallsPerMinute
+			failed[e.To] += e.CallsPerMinute * *e.ErrorRatio
+		}
+		out := make([]objectReading, 0, len(calls))
+		for workload, n := range calls {
+			if n < minEdgeCallsPerMinute {
+				continue
+			}
+			out = append(out, objectReading{Target: workload, Value: failed[workload] / n / budget})
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Target < out[j].Target })
+		return out
+	}
+}
+
+// agentReadings reads one kind of the node agent's latest readings.
+func agentReadings(store *agent.Store, kind string) objectSource {
+	return func() []objectReading {
+		latest := store.Readings(kind, time.Now())
+		out := make([]objectReading, 0, len(latest))
+		for _, r := range latest {
+			out = append(out, objectReading{Target: r.Target, Value: r.Value, Capacity: r.Capacity})
 		}
 		return out
 	}
