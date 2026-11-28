@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/sources"
@@ -78,8 +79,9 @@ func pollJournalCondition(ctx context.Context, source vectorSource, js sources.J
 }
 
 // journalCards records every detected card finding as a failure episode of
-// type card:<mode>, from the findings active at now. Forecasts are not
-// failures, and a finding already true at the engine's first reading began at
+// type card:<mode>, and every predicted card whose usage reached its capacity
+// as full:<mode>, from the state at now. Forecasts themselves are not failures,
+// and a detected finding already true at the engine's first reading began at
 // an unknown time, so both are left out.
 func journalCards(objects *failuremodes.Objects, cards []sources.Card, j *journal.Journal, now time.Time) {
 	levels := map[string]string{}
@@ -97,14 +99,41 @@ func journalCards(objects *failuremodes.Objects, cards []sources.Card, j *journa
 		}
 		active[failureType][f.Target] = f.Card
 	}
+	for _, f := range objects.Reached(now) {
+		failureType := journal.TypeFullPrefix + string(f.Estimate.Mode)
+		if active[failureType] == nil {
+			active[failureType] = map[string]string{}
+		}
+		active[failureType][f.Target] = f.Card
+	}
 	for _, card := range cards {
-		if card.Kind != sources.CardDetected {
-			continue
+		prefix := journal.TypeCardPrefix
+		switch card.Kind {
+		case sources.CardPredicted, sources.CardDeadline:
+			prefix = journal.TypeFullPrefix
 		}
 		for _, mode := range cardModes(card) {
-			failureType := journal.TypeCardPrefix + mode
-			j.Sync(failureType, levels[card.ID], active[failureType], now)
+			j.Sync(prefix+mode, levels[card.ID], active[prefix+mode], now)
 		}
+	}
+}
+
+// podOwner finds the workload of a pod-level journal target, namespace/pod or
+// namespace/pod/container, from the discovered pods.
+func podOwner(inf *discovery.Informer) func(level, target string) string {
+	return func(level, target string) string {
+		if inf == nil || level != "pod" {
+			return ""
+		}
+		parts := strings.SplitN(target, "/", 3)
+		if len(parts) < 2 {
+			return ""
+		}
+		kind, name, ok := inf.ResolvePodOwner(parts[0], parts[1])
+		if !ok {
+			return ""
+		}
+		return parts[0] + "/" + kind + "/" + name
 	}
 }
 

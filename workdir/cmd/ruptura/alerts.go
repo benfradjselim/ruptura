@@ -10,6 +10,8 @@ import (
 	"github.com/benfradjselim/ruptura/internal/alertmanager"
 	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/notify"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
+	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
 )
 
@@ -55,14 +57,19 @@ func alertClients() []*alertmanager.Client {
 }
 
 // startAlerts reads failures every minute, which also notes forecasts for the track
-// record, and repeats them to each configured Alertmanager.
-func startAlerts(ctx context.Context, handlers *api.Handlers) {
+// record, repeats them to each configured Alertmanager, and records each alert
+// with its outcome.
+func startAlerts(ctx context.Context, handlers *api.Handlers, store *storage.Store) {
 	clients := alertClients()
 	notifier := notify.New(notify.Config{
 		SlackWebhookURL:   os.Getenv("RUPTURA_SLACK_URL"),
 		GenericWebhookURL: os.Getenv("RUPTURA_WEBHOOK_URL"),
 	})
 	notified := map[string]bool{}
+	var rec *outcomes.Recorder
+	if store != nil {
+		rec = newOutcomes(store)
+	}
 	go func() {
 		ticker := time.NewTicker(alertInterval)
 		defer ticker.Stop()
@@ -75,6 +82,9 @@ func startAlerts(ctx context.Context, handlers *api.Handlers) {
 				sendAlerts(ctx, clients, failures)
 				if notifier.Configured() {
 					notified = notifyNew(ctx, notifier, notified, failures, time.Now())
+				}
+				if rec != nil {
+					recordOutcomes(rec, store, failures, time.Now())
 				}
 			}
 		}

@@ -284,7 +284,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		}
 		handlers.SetNamespaceSelector(selector, source)
 	}
-	startAlerts(ctx, handlers)
+	startAlerts(ctx, handlers, store)
 	if horizon := os.Getenv("RUPTURA_HORIZON"); horizon != "" {
 		parsed, err := time.ParseDuration(horizon)
 		if err != nil {

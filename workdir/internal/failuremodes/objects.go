@@ -359,6 +359,33 @@ func (o *Objects) Findings(now time.Time) []ObjectFinding {
 	return out
 }
 
+// Reached returns the objects of predicted cards whose last fresh usage is at
+// or above their capacity, and of deadline cards whose time has passed: the
+// failure their forecast announced.
+func (o *Objects) Reached(now time.Time) []ObjectFinding {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	var out []ObjectFinding
+	for key, state := range o.trends {
+		card, target := splitObjectKey(key)
+		if state.cap <= 0 || state.value < state.cap || o.gone(card, state.sampling, now) {
+			continue
+		}
+		out = append(out, ObjectFinding{Card: card, Level: state.level, Target: target, Predicted: true,
+			Estimate: Estimate{Mode: state.mode}, Value: state.value, Capacity: state.cap, Unit: state.unit})
+	}
+	for key, state := range o.deadlines {
+		card, target := splitObjectKey(key)
+		if o.gone(card, state.sampling, now) || state.left-now.Sub(state.at) > 0 {
+			continue
+		}
+		out = append(out, ObjectFinding{Card: card, Level: state.level, Target: target, Predicted: true, Deadline: true,
+			Estimate: Estimate{Mode: state.mode}})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Target < out[j].Target })
+	return out
+}
+
 // Prune forgets objects with no reading since before.
 func (o *Objects) Prune(before time.Time) {
 	o.mu.Lock()

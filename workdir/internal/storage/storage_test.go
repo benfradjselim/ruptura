@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/journal"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
 )
 
 func TestStorage(t *testing.T) {
@@ -198,5 +199,26 @@ func TestJournalRoundTrip(t *testing.T) {
 	all, _ := s.ListJournal(time.Time{})
 	if len(all) != 2 || all[0].ID != "a" {
 		t.Fatalf("journal = %+v, want both, oldest first", all)
+	}
+}
+
+func TestAlertRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	seen := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	a := outcomes.Alert{ID: "x", Target: "shop/Deployment/api", Mode: "saturation", Kind: outcomes.KindPredicted, FirstSeen: seen, Outcome: outcomes.OutcomeOpen}
+	if err := s.PutAlert(a); err != nil {
+		t.Fatal(err)
+	}
+	a.Outcome = outcomes.OutcomeTruePositive
+	if err := s.PutAlert(a); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListAlerts(seen.Add(-time.Minute))
+	if err != nil || len(got) != 1 || got[0].Outcome != outcomes.OutcomeTruePositive {
+		t.Fatalf("alerts = %+v %v, want the resolved alert once", got, err)
 	}
 }

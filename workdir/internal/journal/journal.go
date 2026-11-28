@@ -23,6 +23,9 @@ const (
 	TypePVCFull   = "pvc_full"
 	// TypeCardPrefix starts the type of a detected card, followed by its mode.
 	TypeCardPrefix = "card:"
+	// TypeFullPrefix starts the type of a predicted card whose usage reached
+	// its capacity, followed by its mode: the outcome its forecast is judged on.
+	TypeFullPrefix = "full:"
 )
 
 // staleAfter is how long a target may go unseen before its state is dropped.
@@ -31,14 +34,17 @@ const staleAfter = 15 * time.Minute
 // Entry is one failure: a restart, or an episode of a condition from its start
 // to its end.
 type Entry struct {
-	ID     string     `json:"id"`
-	Type   string     `json:"type"`
-	Level  string     `json:"level"`
-	Target string     `json:"target"`
-	Cause  string     `json:"cause,omitempty"`
-	Source string     `json:"source"`
-	Start  time.Time  `json:"start"`
-	End    *time.Time `json:"end,omitempty"`
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Level  string `json:"level"`
+	Target string `json:"target"`
+	// Workload owns the target, such as shop/Deployment/api for a pod, when
+	// known; alerts name workloads, so outcomes are matched on it.
+	Workload string     `json:"workload,omitempty"`
+	Cause    string     `json:"cause,omitempty"`
+	Source   string     `json:"source"`
+	Start    time.Time  `json:"start"`
+	End      *time.Time `json:"end,omitempty"`
 }
 
 // Store persists entries; writing an entry with the same id replaces it.
@@ -65,11 +71,19 @@ type Journal struct {
 	episodes map[string]*episode            // type and target -> active episode
 	known    map[string]map[string]struct{} // types synced at least once
 	errs     int
+	owner    func(level, target string) string
 }
 
 // New returns a journal writing to store.
 func New(store Store) *Journal {
 	return &Journal{store: store, counters: map[string]*counter{}, episodes: map[string]*episode{}, known: map[string]map[string]struct{}{}}
+}
+
+// SetOwner sets how an entry's workload is found from its level and target.
+func (j *Journal) SetOwner(owner func(level, target string) string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.owner = owner
 }
 
 // restartType names a restart by the container's last termination reason.
@@ -145,6 +159,9 @@ func (j *Journal) Sync(failureType, level string, active map[string]string, at t
 // write stores e under an id that is the same when the same failure is written
 // again, so an episode's end replaces its start record.
 func (j *Journal) write(e Entry, salt string) {
+	if j.owner != nil && e.Workload == "" {
+		e.Workload = j.owner(e.Level, e.Target)
+	}
 	sum := sha1.Sum([]byte(e.Type + "\x00" + e.Target + "\x00" + e.Start.UTC().Format(time.RFC3339Nano) + "\x00" + salt))
 	e.ID = hex.EncodeToString(sum[:8])
 	if err := j.store.PutJournal(e); err != nil {
