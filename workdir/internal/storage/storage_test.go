@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"testing"
 	"time"
+
+	"github.com/benfradjselim/ruptura/internal/journal"
 )
 
 func TestStorage(t *testing.T) {
@@ -164,5 +166,37 @@ func TestOutcomes_RoundTrip(t *testing.T) {
 	}
 	if len(got) != 1 || !got[0].At.Equal(at) || got[0].Lead != 20*time.Minute {
 		t.Errorf("outcomes = %+v", got)
+	}
+}
+
+func TestJournalRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	start := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	old := journal.Entry{ID: "a", Type: journal.TypeOOMKilled, Level: "pod", Target: "shop/api/api", Source: "restarts", Start: start.Add(-time.Hour)}
+	ep := journal.Entry{ID: "b", Type: journal.TypeEvicted, Level: "pod", Target: "shop/api-2", Source: "condition", Start: start}
+	for _, e := range []journal.Entry{old, ep} {
+		if err := s.PutJournal(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := start.Add(5 * time.Minute)
+	ep.End = &end
+	if err := s.PutJournal(ep); err != nil { // the episode ended: replaces its record
+		t.Fatal(err)
+	}
+	got, err := s.ListJournal(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "b" || got[0].End == nil || !got[0].End.Equal(end) {
+		t.Fatalf("journal since start = %+v, want the closed eviction only", got)
+	}
+	all, _ := s.ListJournal(time.Time{})
+	if len(all) != 2 || all[0].ID != "a" {
+		t.Fatalf("journal = %+v, want both, oldest first", all)
 	}
 }

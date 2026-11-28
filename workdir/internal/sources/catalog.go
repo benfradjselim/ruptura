@@ -88,15 +88,50 @@ type Card struct {
 	Evidence string `yaml:"evidence"`
 }
 
-// Catalog is the set of known signals, roles and failure cards.
-type Catalog struct {
-	Signals []Signal `yaml:"signals"`
-	Roles   []Role   `yaml:"roles"`
-	Cards   []Card   `yaml:"cards"`
+// Journal source kinds.
+const (
+	JournalCounter   = "counter"
+	JournalCondition = "condition"
+)
+
+// JournalSource is one query the failure journal reads: a restart counter,
+// with the reason of the last termination, or a condition that returns the
+// targets where a failure holds now.
+type JournalSource struct {
+	Type   string   `yaml:"type"`
+	Kind   string   `yaml:"kind"`
+	Level  string   `yaml:"level"`
+	Target []string `yaml:"target"`
+	Query  string   `yaml:"query"`
+	// Reason, for a counter, returns the last termination reason per target in
+	// the label ReasonLabel.
+	Reason      string `yaml:"reason"`
+	ReasonLabel string `yaml:"reasonLabel"`
+	// Cause names a condition's failure in its entries.
+	Cause string `yaml:"cause"`
 }
 
-// Validate reports the first card that the engine cannot run.
+// Catalog is the set of known signals, roles, failure cards and journal sources.
+type Catalog struct {
+	Signals []Signal        `yaml:"signals"`
+	Roles   []Role          `yaml:"roles"`
+	Cards   []Card          `yaml:"cards"`
+	Journal []JournalSource `yaml:"journal"`
+}
+
+// Validate reports the first card or journal source that the engine cannot run.
 func (c Catalog) Validate() error {
+	for _, j := range c.Journal {
+		if j.Type == "" || j.Level == "" || len(j.Target) == 0 || j.Query == "" {
+			return fmt.Errorf("sources: journal %q: type, level, target and query are required", j.Type)
+		}
+		if j.Kind != JournalCounter && j.Kind != JournalCondition {
+			return fmt.Errorf("sources: journal %q: unknown kind %q", j.Type, j.Kind)
+		}
+		if j.Kind == JournalCounter && (j.Reason == "") != (j.ReasonLabel == "") {
+			return fmt.Errorf("sources: journal %q: reason and reasonLabel go together", j.Type)
+		}
+	}
 	seen := map[string]bool{}
 	for _, card := range c.Cards {
 		if card.ID == "" || seen[card.ID] {
