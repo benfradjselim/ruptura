@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/journal"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/pkg/models"
 	"github.com/dgraph-io/badger/v3"
 )
@@ -524,6 +525,33 @@ func (s *Store) ListJournal(since time.Time) ([]journal.Entry, error) {
 		}
 		if !e.Start.Before(since) {
 			out = append(out, e)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// --- Alert outcomes ---
+//
+//	al:{first seen ts}:{id}   one alert shown and its outcome   400d
+const alertTTL = 400 * 24 * time.Hour
+
+// PutAlert stores an alert; the same alert written again, once resolved,
+// replaces it.
+func (s *Store) PutAlert(a outcomes.Alert) error {
+	return s.set(fmt.Sprintf("al:%020d:%s", a.FirstSeen.UnixNano(), a.ID), a, alertTTL)
+}
+
+// ListAlerts returns the alerts first seen at or after since, oldest first.
+func (s *Store) ListAlerts(since time.Time) ([]outcomes.Alert, error) {
+	var out []outcomes.Alert
+	err := s.listByPrefix("al:", func(_, val []byte) error {
+		var a outcomes.Alert
+		if err := json.Unmarshal(val, &a); err != nil {
+			return err
+		}
+		if !a.FirstSeen.Before(since) {
+			out = append(out, a)
 		}
 		return nil
 	})
