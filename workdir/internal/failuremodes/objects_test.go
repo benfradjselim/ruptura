@@ -373,3 +373,22 @@ func TestObjectsDeadline(t *testing.T) {
 		t.Fatalf("after renewal findings = %+v", got)
 	}
 }
+
+func TestObjectsDetectedPreExisting(t *testing.T) {
+	o := NewObjects()
+	observe := func(i int, value float64) {
+		now := objectsStart.Add(time.Duration(i) * 30 * time.Second)
+		o.ObserveDetected("svc", "workload", "ns/a", "service_without_endpoints", 0, 0, now, time.Time{}, value)
+		o.Polled("svc", now)
+	}
+	observe(0, 1) // already failing at the first reading
+	observe(1, 1)
+	if got := o.Findings(objectsStart.Add(30 * time.Second)); len(got) != 1 || !got[0].PreExisting {
+		t.Fatalf("findings = %+v, want one pre-existing", got)
+	}
+	observe(2, 0) // clears
+	observe(3, 1) // raises again: a new failure
+	if got := o.Findings(objectsStart.Add(90 * time.Second)); len(got) != 1 || got[0].PreExisting {
+		t.Fatalf("findings after clear and raise = %+v, want one new failure", got)
+	}
+}

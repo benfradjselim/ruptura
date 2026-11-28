@@ -82,6 +82,18 @@ func TestJournalCards(t *testing.T) {
 	if len(mem.entries) != 1 {
 		t.Fatalf("entries = %+v, want one job_failed episode", mem.entries)
 	}
+	// A job already failed when the engine starts is not a new failure.
+	old := failuremodes.NewObjects()
+	oldMem := &journalMem{entries: map[string]journal.Entry{}}
+	oldJ := journal.New(oldMem)
+	for i := 0; i <= 3; i++ {
+		at := start.Add(time.Duration(i) * 30 * time.Second)
+		pollCards(context.Background(), fakeVectors{"v": {{Labels: map[string]string{"namespace": "batch", "job_name": "old"}, Value: 1}}}, []sources.Card{card}, old, at)
+		journalCards(old, []sources.Card{card}, oldJ, at)
+	}
+	if len(oldMem.entries) != 0 {
+		t.Fatalf("pre-existing failure journaled: %+v", oldMem.entries)
+	}
 	for _, e := range mem.entries {
 		if e.Type != "card:job_failed" || e.Target != "batch/nightly" || e.End == nil {
 			t.Fatalf("entry = %+v, want a closed card:job_failed on batch/nightly", e)

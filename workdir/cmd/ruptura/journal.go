@@ -79,7 +79,8 @@ func pollJournalCondition(ctx context.Context, source vectorSource, js sources.J
 
 // journalCards records every detected card finding as a failure episode of
 // type card:<mode>, from the findings active at now. Forecasts are not
-// failures and are left out.
+// failures, and a finding already true at the engine's first reading began at
+// an unknown time, so both are left out.
 func journalCards(objects *failuremodes.Objects, cards []sources.Card, j *journal.Journal, now time.Time) {
 	levels := map[string]string{}
 	for _, card := range cards {
@@ -87,7 +88,7 @@ func journalCards(objects *failuremodes.Objects, cards []sources.Card, j *journa
 	}
 	active := map[string]map[string]string{}
 	for _, f := range objects.Findings(now) {
-		if f.Predicted {
+		if f.Predicted || f.PreExisting {
 			continue
 		}
 		failureType := journal.TypeCardPrefix + string(f.Estimate.Mode)

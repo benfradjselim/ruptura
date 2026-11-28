@@ -36,6 +36,9 @@ type ObjectFinding struct {
 	Unit     string
 	// Deadline marks a predicted finding read from a known time, not a trend.
 	Deadline bool
+	// PreExisting marks a detected finding whose condition already held at the
+	// first reading: it began before the engine watched, at an unknown time.
+	PreExisting bool
 }
 
 // sampling follows when one object was read and which source sample it saw.
@@ -99,6 +102,9 @@ type objectCondition struct {
 	estimate Estimate
 	active   bool
 	value    float64
+	// preExisting holds from a first reading that showed the failure until the
+	// first reading that does not.
+	preExisting bool
 }
 
 type objectDeadline struct {
@@ -188,7 +194,11 @@ func (o *Objects) ObserveDetected(card, level, target string, mode Mode, raiseAf
 			}
 			state.detector = NewSampledCondition(mode, 1, raiseAfter, clearAfter, objectStale, prior)
 		}
+		state.preExisting = value >= 1
 		o.conditions[key] = state
+	}
+	if value < 1 {
+		state.preExisting = false
 	}
 	at, fresh := state.next(polled, sampled)
 	state.value = value
@@ -325,7 +335,7 @@ func (o *Objects) Findings(now time.Time) []ObjectFinding {
 			continue
 		}
 		out = append(out, ObjectFinding{Card: card, Level: state.level, Target: target,
-			Estimate: state.estimate, Value: state.value})
+			Estimate: state.estimate, Value: state.value, PreExisting: state.preExisting})
 	}
 	for key, state := range o.deadlines {
 		card, target := splitObjectKey(key)
