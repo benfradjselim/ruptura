@@ -65,7 +65,7 @@ spec:
     spec:
       containers:
         - name: mcp
-          image: docker.io/selimbf/ruptura:v8.7.12
+          image: docker.io/selimbf/ruptura:v8.8.0
           command: ["/ruptura-mcp", "--listen=:8090", "--engine=http://ruptura:8080"]
           env:
             - name: RUPTURA_API_KEY

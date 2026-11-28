@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	defaultConsoleImage = "ghcr.io/benfradjselim/ruptura-ui:ui-v8.7.12"
+	defaultConsoleImage = "ghcr.io/benfradjselim/ruptura-ui:ui-v8.8.0"
 	// relatedConsoleImageEnv is set by OLM from the CSV, so a disconnected
 	// mirror can rewrite the console image by digest.
 	relatedConsoleImageEnv = "RELATED_IMAGE_RUPTURA_UI"
