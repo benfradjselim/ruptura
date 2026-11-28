@@ -6,9 +6,9 @@ const (
 	// agentServiceAccount runs the node agent. It is apart from the engine's
 	// account so that only the agent may use the host-mount SCC.
 	agentServiceAccount = "ruptura-agent"
-	// agentSCCRole lets the agent use the OpenShift hostmount-anyuid SCC:
-	// read-only host directories and root, needed for the root-only OVN audit
-	// log, and no host namespaces.
+	// agentSCCRole lets the agent use the OpenShift hostmount-anyuid-v2 SCC:
+	// read-only host directories, root and a chosen SELinux type, needed for
+	// the root-only OVN audit log, and no host namespaces.
 	agentSCCRole = "ruptura-agent-scc"
 	agentLabel   = "ruptura.io/agent"
 	// otlpHTTPPort is the engine's OTLP/HTTP receiver.
@@ -124,11 +124,14 @@ func agentDaemonSet(ns, name, image string, labels map[string]string) map[string
 						},
 						"securityContext": map[string]interface{}{
 							// Root reads the root-only OVN audit log; nothing else.
-							"runAsUser":                0,
+							"runAsUser": 0,
+							// The OVN audit log is labelled container_log_t, which
+							// the log reader type of container-selinux may read.
+							"seLinuxOptions":           map[string]string{"type": "container_logreader_t"},
 							"runAsNonRoot":             false,
 							"allowPrivilegeEscalation": false,
 							"readOnlyRootFilesystem":   true,
-							// No seccompProfile: hostmount-anyuid allows none.
+							// No seccompProfile: hostmount-anyuid-v2 allows none.
 							"capabilities": map[string]interface{}{"drop": []string{"ALL"}},
 						},
 					}},
