@@ -38,7 +38,7 @@ import (
 	"github.com/benfradjselim/ruptura/pkg/models"
 )
 
-const version = "8.7.12"
+const version = "8.8.0"
 
 // Config holds all runtime configuration parsed from CLI flags.
 type Config struct {
