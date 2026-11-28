@@ -58,7 +58,12 @@ func TestResolve(t *testing.T) {
 			t.Fatalf("web = %+v, want a false positive after its horizon and grace", a)
 		}
 	}
+	failures = append(failures, journal.Entry{ID: "crash", Type: journal.TypeErrorExit, Workload: "shop/Deployment/pay", Start: min(20)},
+		journal.Entry{ID: "loop", Type: journal.TypeCrashLoop, Workload: "shop/Deployment/pay", Start: min(21)})
 	s := Summarize(store.list(), failures, min(-60), min(60))
+	if s.DetectOnly != 2 || s.PredictableFails != 2 {
+		t.Fatalf("summary = %+v, want 2 detect-only (error exit, crash loop) out of the score", s)
+	}
 	if s.TruePositives != 1 || s.FalsePositives != 1 || s.Missed != 1 || s.Detected != 1 || s.MedianLeadSeconds != 15*60 {
 		t.Fatalf("summary = %+v, want 1 TP, 1 FP, 1 missed (the db OOM), 1 detection, lead 15 min", s)
 	}
