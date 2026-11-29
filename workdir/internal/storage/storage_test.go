@@ -222,3 +222,27 @@ func TestAlertRoundTrip(t *testing.T) {
 		t.Fatalf("alerts = %+v %v, want the resolved alert once", got, err)
 	}
 }
+
+func TestSnapshotRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	raw := bytes.Repeat([]byte(`{"t":1700000000,"v":1},`), 2000)
+	if err := s.PutSnapshot(SnapshotMeta{ID: "s1", Trigger: "alert", Target: "shop/Deployment/api", At: at, Families: map[string]string{"metrics": "present"}}, raw); err != nil {
+		t.Fatal(err)
+	}
+	metas, err := s.ListSnapshots(at.Add(-time.Minute))
+	if err != nil || len(metas) != 1 || metas[0].RawBytes != len(raw) || metas[0].CompressedBytes == 0 || metas[0].CompressedBytes >= len(raw) {
+		t.Fatalf("metas = %+v %v", metas, err)
+	}
+	got, ok, err := s.GetSnapshot("s1")
+	if err != nil || !ok || !bytes.Equal(got, raw) {
+		t.Fatalf("get = %v %v, %d bytes", ok, err, len(got))
+	}
+	if _, ok, _ := s.GetSnapshot("none"); ok {
+		t.Fatal("found a snapshot that was never stored")
+	}
+}

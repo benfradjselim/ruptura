@@ -126,3 +126,19 @@ func TestJournalCardsReached(t *testing.T) {
 		}
 	}
 }
+
+func TestJournalAnnouncesNewFailuresOnly(t *testing.T) {
+	mem := &journalMem{entries: map[string]journal.Entry{}}
+	j := journal.New(mem)
+	var announced []string
+	j.SetOnNew(func(e journal.Entry) { announced = append(announced, e.Type) })
+	start := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	j.Sync(journal.TypeEvicted, "pod", map[string]string{}, start)
+	j.Sync(journal.TypeEvicted, "pod", map[string]string{"shop/a": "Evicted"}, start.Add(time.Minute))
+	j.Sync(journal.TypeEvicted, "pod", map[string]string{}, start.Add(2*time.Minute)) // end: not announced
+	j.ObserveCounter("restarts", "pod", "shop/a/a", 1, "OOMKilled", start)
+	j.ObserveCounter("restarts", "pod", "shop/a/a", 2, "OOMKilled", start.Add(time.Minute))
+	if len(announced) != 2 || announced[0] != journal.TypeEvicted || announced[1] != journal.TypeOOMKilled {
+		t.Fatalf("announced = %v, want the eviction start and the OOM kill", announced)
+	}
+}

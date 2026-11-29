@@ -705,3 +705,25 @@ journal:
     target: [namespace, persistentvolumeclaim]
     query: 'max by (namespace,persistentvolumeclaim) (kubelet_volume_stats_available_bytes) == 0'
     cause: no free space
+
+# Signal families, found by the prefixes of the metric names Prometheus holds.
+# A card that needs a metric of a family the cluster lacks is skipped. Adding a
+# family for a new infrastructure is a change here, not engine code.
+families:
+  - {name: kube-state-metrics, prefixes: [kube_]}
+  - {name: kubelet, prefixes: [kubelet_, prober_]}
+  - {name: cadvisor, prefixes: [container_]}
+  - {name: node-exporter, prefixes: [node_]}
+  - {name: etcd, prefixes: [etcd_]}
+  - {name: apiserver, prefixes: [apiserver_]}
+  - {name: coredns, prefixes: [coredns_]}
+  - {name: openshift-router, prefixes: [haproxy_]}
+  - {name: openshift-cluster-version, prefixes: [cluster_operator_, cluster_version]}
+  - {name: olm, prefixes: [csv_]}
+  - {name: service-graph, prefixes: [traces_service_graph_]}
+  - {name: cilium, prefixes: [cilium_, hubble_]}
+  - {name: calico, prefixes: [calico_, felix_]}
+  - {name: ovn-kubernetes, prefixes: [ovnkube_, ovn_]}
+  - {name: gpu-dcgm, prefixes: [DCGM_FI_]}
+  - {name: vsphere-csi, prefixes: [vsphere_csi_, vsphere_]}
+  - {name: volume-stats, prefixes: [kubelet_volume_stats_]}

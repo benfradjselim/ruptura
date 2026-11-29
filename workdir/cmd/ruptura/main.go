@@ -27,10 +27,12 @@ import (
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/eventbus"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/families"
 	"github.com/benfradjselim/ruptura/internal/ingest"
 	"github.com/benfradjselim/ruptura/internal/logburst"
 	"github.com/benfradjselim/ruptura/internal/namespaces"
 	"github.com/benfradjselim/ruptura/internal/sim"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/internal/telemetry"
@@ -240,7 +242,22 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		handlers.SetDiscovery(inf)
 	}
 	handlers.SetInfraRegistry(infraRegistry)
+	handlers.SetFamilies(engineFamilies)
+	snapSources := snapshot.Sources{Logs: errorLogs, Depth: inputProfile(),
+		Signals: func() []families.Status { inv, _ := engineFamilies.Snapshot(); return inv.Families }}
+	if catalog, err := sources.LoadCatalog(); err == nil {
+		snapSources.Catalog = catalog
+	}
+	if inf != nil {
+		snapSources.Events, snapSources.Changes = inf, inf.RecentChanges
+	}
+	if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
+		if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {
+			snapSources.Prometheus = source
+		}
+	}
 	if graph, err := callgraph.New(); err == nil {
+		snapSources.Services = serviceNames(graph.Graph)
 		if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 			if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {
 				graph.SetTraceSource(source)
@@ -257,7 +274,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	}
 	limits := newCeilings(os.Getenv("RUPTURA_DEFAULT_MEMORY_LIMITS"))
 	objects := failuremodes.NewObjects()
-	tracker := startFailureModes(ctx, os.Getenv("RUPTURA_THANOS_URL"), inf, store, limits, objects, readers)
+	snaps := newSnapshotter(store, snapSources)
+	go snaps.Run(ctx)
+	tracker := startFailureModes(ctx, os.Getenv("RUPTURA_THANOS_URL"), inf, store, limits, objects, readers, snaps)
 	switch {
 	case cfg.DemoMode:
 		// --demo: synthetic failures, no cluster required.
@@ -284,7 +303,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		}
 		handlers.SetNamespaceSelector(selector, source)
 	}
-	startAlerts(ctx, handlers, store)
+	startAlerts(ctx, handlers, store, snaps)
 	if horizon := os.Getenv("RUPTURA_HORIZON"); horizon != "" {
 		parsed, err := time.ParseDuration(horizon)
 		if err != nil {

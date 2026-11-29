@@ -13,6 +13,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/pkg/models"
 	"github.com/dgraph-io/badger/v3"
+	"github.com/golang/snappy"
 )
 
 // TTL constants aligned with spec
@@ -201,6 +202,20 @@ func (s *Store) get(key string, dest interface{}) error {
 			return json.Unmarshal(val, dest)
 		})
 	})
+}
+
+// getRaw returns a copy of the raw value stored under key.
+func (s *Store) getRaw(key string) ([]byte, error) {
+	var out []byte
+	err := s.db.View(func(txn *badger.Txn) error {
+		item, err := txn.Get([]byte(key))
+		if err != nil {
+			return err
+		}
+		out, err = item.ValueCopy(nil)
+		return err
+	})
+	return out, err
 }
 
 func (s *Store) delete(key string) error {
@@ -556,6 +571,80 @@ func (s *Store) ListAlerts(since time.Time) ([]outcomes.Alert, error) {
 		return nil
 	})
 	return out, err
+}
+
+// --- Snapshots ---
+//
+//	fs:{ts}:{id}    one snapshot, JSON compressed with snappy
+//	fsm:{ts}:{id}   its index entry: trigger, target, sizes, family statuses
+//
+// SnapshotTTL is provisional: it is set after the size of a complete snapshot
+// is measured (learning engine design, Phase 0.4).
+const SnapshotTTL = 30 * 24 * time.Hour
+
+// SnapshotMeta indexes one stored snapshot.
+type SnapshotMeta struct {
+	ID              string            `json:"id"`
+	Trigger         string            `json:"trigger"`
+	Mode            string            `json:"mode"`
+	Level           string            `json:"level"`
+	Target          string            `json:"target"`
+	At              time.Time         `json:"at"`
+	RawBytes        int               `json:"rawBytes"`
+	CompressedBytes int               `json:"compressedBytes"`
+	Families        map[string]string `json:"families"`
+}
+
+// PutSnapshot stores a snapshot compressed, and its index entry.
+func (s *Store) PutSnapshot(meta SnapshotMeta, raw []byte) error {
+	compressed := snappy.Encode(nil, raw)
+	meta.RawBytes, meta.CompressedBytes = len(raw), len(compressed)
+	key := fmt.Sprintf("%020d:%s", meta.At.UnixNano(), meta.ID)
+	if err := s.setRaw("fs:"+key, compressed, SnapshotTTL); err != nil {
+		return err
+	}
+	return s.set("fsm:"+key, meta, SnapshotTTL)
+}
+
+// ListSnapshots returns the index entries of snapshots taken at or after since.
+func (s *Store) ListSnapshots(since time.Time) ([]SnapshotMeta, error) {
+	var out []SnapshotMeta
+	err := s.listByPrefix("fsm:", func(_, val []byte) error {
+		var m SnapshotMeta
+		if err := json.Unmarshal(val, &m); err != nil {
+			return err
+		}
+		if !m.At.Before(since) {
+			out = append(out, m)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// GetSnapshot returns the JSON of the snapshot with this id, found through its
+// index entry.
+func (s *Store) GetSnapshot(id string) ([]byte, bool, error) {
+	var key string
+	err := s.listByPrefix("fsm:", func(k, val []byte) error {
+		var m SnapshotMeta
+		if err := json.Unmarshal(val, &m); err == nil && m.ID == id {
+			key = "fs:" + strings.TrimPrefix(string(k), "fsm:")
+		}
+		return nil
+	})
+	if err != nil || key == "" {
+		return nil, false, err
+	}
+	compressed, err := s.getRaw(key)
+	if err != nil {
+		return nil, false, err
+	}
+	raw, err := snappy.Decode(nil, compressed)
+	if err != nil {
+		return nil, false, fmt.Errorf("decode snapshot: %w", err)
+	}
+	return raw, true, nil
 }
 
 // --- Failure mode tracker state ---

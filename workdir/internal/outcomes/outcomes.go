@@ -128,13 +128,14 @@ func (r *Recorder) Restore(alerts []Alert) {
 
 func key(kind, mode, target string) string { return kind + "\x00" + mode + "\x00" + target }
 
-// Observe records the failures shown at now. A failure not open yet is a new
-// alert, stamped with its first horizon; a detected failure is a detection and
-// needs no resolution; a forecast of a mode no failure type is known for is
-// kept as unscorable.
-func (r *Recorder) Observe(views []View, now time.Time) {
+// Observe records the failures shown at now and returns the new alerts. A
+// failure not open yet is a new alert, stamped with its first horizon; a
+// detected failure is a detection and needs no resolution; a forecast of a
+// mode no failure type is known for is kept as unscorable.
+func (r *Recorder) Observe(views []View, now time.Time) []Alert {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var fresh []Alert
 	for _, v := range views {
 		k := key(v.Kind, v.Mode, v.Target)
 		if a, ok := r.open[k]; ok {
@@ -155,6 +156,7 @@ func (r *Recorder) Observe(views []View, now time.Time) {
 		}
 		r.open[k] = a
 		r.write(*a)
+		fresh = append(fresh, *a)
 	}
 	// A detection or unscorable alert no longer shown is done; a new sight of
 	// the same failure later is a new alert.
@@ -168,6 +170,7 @@ func (r *Recorder) Observe(views []View, now time.Time) {
 			delete(r.open, k)
 		}
 	}
+	return fresh
 }
 
 // scorable reports whether a forecast's failure can be found in the journal.

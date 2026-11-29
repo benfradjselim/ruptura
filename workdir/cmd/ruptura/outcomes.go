@@ -5,6 +5,7 @@ import (
 
 	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
@@ -35,15 +36,17 @@ func newOutcomes(store *storage.Store) *outcomes.Recorder {
 	return rec
 }
 
-// recordOutcomes notes the failures shown now and resolves open forecasts
-// against the journal.
-func recordOutcomes(rec *outcomes.Recorder, store *storage.Store, failures []*api.FailureResult, now time.Time) {
+// recordOutcomes notes the failures shown now, asks a snapshot of each new
+// alert, and resolves open forecasts against the journal.
+func recordOutcomes(rec *outcomes.Recorder, store *storage.Store, failures []*api.FailureResult, now time.Time, snaps *snapshotter) {
 	views := make([]outcomes.View, 0, len(failures))
 	for _, f := range failures {
 		views = append(views, outcomes.View{Level: f.Level, Target: f.Target, Workload: f.Workload,
 			Mode: f.FailureMode, Kind: f.Kind, ETASeconds: f.ETASeconds})
 	}
-	rec.Observe(views, now)
+	for _, a := range rec.Observe(views, now) {
+		snaps.Enqueue(snapshot.Request{Trigger: "alert", TriggerID: a.ID, Mode: a.Mode, Level: a.Level, Target: a.Target, Workload: a.Workload, At: a.FirstSeen})
+	}
 	entries, err := store.ListJournal(now.Add(-outcomeLookback))
 	if err != nil {
 		logger.Default.Warn("outcomes: journal not read", "err", err)

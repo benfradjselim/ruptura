@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,5 +249,45 @@ func TestCatalogValidateRejects(t *testing.T) {
 	}
 	if err := (Catalog{Cards: []Card{ok}}).Validate(); err != nil {
 		t.Fatalf("rejected a valid card: %v", err)
+	}
+}
+
+func TestQueryRange(t *testing.T) {
+	var got url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		if r.URL.Path != "/api/v1/query_range" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"pod":"p1"},"values":[[1700000000,"1.5"],[1700000030,"2"]]}]}}`))
+	}))
+	defer srv.Close()
+	th := NewThanos(srv.URL, "tok", srv.Client())
+	start := time.Unix(1700000000, 0)
+	series, err := th.QueryRange(context.Background(), "up", start, start.Add(time.Hour), 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Get("query") != "up" || got.Get("step") != "30" || got.Get("start") != "1700000000" || got.Get("end") != "1700003600" {
+		t.Fatalf("params = %v", got)
+	}
+	if len(series) != 1 || series[0].Labels["pod"] != "p1" || len(series[0].Points) != 2 || series[0].Points[1] != (Point{T: 1700000030, V: 2}) {
+		t.Fatalf("series = %+v", series)
+	}
+}
+
+func TestMetricNames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/label/__name__/values" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"success","data":["up","kube_pod_info"]}`))
+	}))
+	defer srv.Close()
+	names, err := NewThanos(srv.URL, "tok", srv.Client()).MetricNames(context.Background())
+	if err != nil || len(names) != 2 || names[1] != "kube_pod_info" {
+		t.Fatalf("names = %v %v", names, err)
 	}
 }

@@ -135,3 +135,27 @@ func (c *Counter) Total(workload string) int {
 	}
 	return total
 }
+
+// Minute is the error records of one minute.
+type Minute struct {
+	Start  time.Time `json:"start"`
+	Errors int       `json:"errors"`
+}
+
+// PerMinute returns the error records of workload for each minute of the
+// window before now, oldest first, zero minutes included; nil when the
+// workload has no record in the window.
+func (c *Counter) PerMinute(workload string, now time.Time) []Minute {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, ok := c.workloads[workload]
+	if !ok || len(s.buckets) == 0 {
+		return nil
+	}
+	last := minute(now) - 1
+	out := make([]Minute, 0, window)
+	for m := last - window + 1; m <= last; m++ {
+		out = append(out, Minute{Start: time.Unix(m*60, 0).UTC(), Errors: s.buckets[m]})
+	}
+	return out
+}

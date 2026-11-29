@@ -9,6 +9,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/journal"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
@@ -25,7 +26,7 @@ const (
 
 // startFailureModes polls the configured Thanos endpoint and feeds the tracker.
 // It returns nil when no endpoint is configured, and reports every failure.
-func startFailureModes(ctx context.Context, url string, inf *discovery.Informer, store *storage.Store, limits *ceilings, objects *failuremodes.Objects, readers map[string]objectSource) *failuremodes.Tracker {
+func startFailureModes(ctx context.Context, url string, inf *discovery.Informer, store *storage.Store, limits *ceilings, objects *failuremodes.Objects, readers map[string]objectSource, snaps *snapshotter) *failuremodes.Tracker {
 	if url == "" {
 		return nil
 	}
@@ -48,15 +49,19 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	restoreTrackerState(tracker, store, time.Now())
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
 	cards := catalog.CardsFor(inputProfile())
+	discoverFamilies(ctx, source, catalog.Families, engineFamilies)
 	failureJournal := journal.New(store)
 	failureJournal.SetOwner(podOwner(inf))
+	failureJournal.SetOnNew(func(e journal.Entry) {
+		snaps.Enqueue(snapshot.Request{Trigger: "failure", TriggerID: e.ID, Mode: e.Type, Level: e.Level, Target: e.Target, Workload: e.Workload, At: e.Start})
+	})
 	go func() {
 		ticker := time.NewTicker(failureModePollInterval)
 		defer ticker.Stop()
 		var saved time.Time
 		for {
 			pollFailureModes(ctx, source, catalog, inf, tracker, limits)
-			pollCards(ctx, source, cards, objects, time.Now())
+			pollCards(ctx, source, activeCards(cards, engineFamilies), objects, time.Now())
 			pollSourceCards(cards, readers, objects, time.Now())
 			pollJournal(ctx, source, catalog.Journal, failureJournal, time.Now())
 			journalCards(objects, cards, failureJournal, time.Now())
