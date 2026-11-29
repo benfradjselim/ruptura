@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -170,5 +171,86 @@ func TestTracesFamilyQueriesTheWorkloadService(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no service graph query narrowed to the workload's namespace")
+	}
+}
+
+type memParts struct {
+	parts map[string]NodePart
+	puts  int
+}
+
+func (m *memParts) GetNodePart(node string, slot time.Time) (NodePart, bool, error) {
+	p, ok := m.parts[node+slot.String()]
+	return p, ok, nil
+}
+
+func (m *memParts) PutNodePart(p NodePart) error {
+	m.parts[p.Node+p.Slot.String()] = p
+	m.puts++
+	return nil
+}
+
+func (m *memParts) list() []NodePart {
+	out := make([]NodePart, 0, len(m.parts))
+	for _, p := range m.parts {
+		out = append(out, p)
+	}
+	return out
+}
+
+// The identity test of shared node metrics: a snapshot stripped of its node
+// metrics and rebuilt from the stored node part is byte for byte the snapshot
+// taken whole; and taken whole with sharing it equals the one taken without.
+func TestSharedNodeMetricsRebuildIdentical(t *testing.T) {
+	catalog, err := sources.LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := &memParts{parts: map[string]NodePart{}}
+	shared := Sources{Prometheus: &fakeProm{}, Catalog: catalog, NodeParts: parts}
+	plain := Sources{Prometheus: &fakeProm{}, Catalog: catalog}
+	req := Request{Level: "workload", Target: "shop/Deployment/api", At: at}
+
+	full := Build(context.Background(), shared, req, "s1")
+	whole := Build(context.Background(), plain, req, "s1")
+	if len(full.NodeRefs) != 1 || full.NodeRefs[0].Node != "worker-1" {
+		t.Fatalf("node refs = %+v", full.NodeRefs)
+	}
+	stripped := Strip(full)
+	if n := len(stripped.Families[FamilyMetrics].Data.([]Query)); n >= len(full.Families[FamilyMetrics].Data.([]Query)) {
+		t.Fatalf("stripped kept %d queries, want fewer than the full snapshot", n)
+	}
+	rebuilt := Rebuild(stripped, parts.list())
+	a, _ := json.Marshal(full)
+	b, _ := json.Marshal(rebuilt)
+	if string(a) != string(b) {
+		t.Fatal("rebuilt snapshot differs from the snapshot taken whole")
+	}
+	full.NodeRefs = nil // the only field sharing adds
+	c, _ := json.Marshal(whole)
+	d, _ := json.Marshal(full)
+	if string(c) != string(d) {
+		t.Fatal("a snapshot taken with sharing differs from one taken without")
+	}
+
+	// A second snapshot in the same slot reuses the part: no new node query.
+	prom := &fakeProm{}
+	again := Sources{Prometheus: prom, Catalog: catalog, NodeParts: parts}
+	second := Build(context.Background(), again, Request{Level: "workload", Target: "shop/Deployment/web", At: at.Add(4 * time.Minute)}, "s2")
+	if parts.puts != 1 {
+		t.Fatalf("node parts stored = %d, want 1 for the slot", parts.puts)
+	}
+	for _, q := range prom.ranges {
+		if strings.Contains(q, `"instance", "worker-1"`) || strings.Contains(q, `"node", "worker-1"`) {
+			t.Fatalf("node queried again in the same slot: %s", q)
+		}
+	}
+	if second.NodeRefs[0].At != at {
+		t.Fatalf("second snapshot node ref = %+v, want the part taken at %v", second.NodeRefs[0], at)
+	}
+	// A missing part leaves the snapshot partial, never silently complete.
+	lost := Rebuild(Strip(second), nil)
+	if lost.Families[FamilyMetrics].Status != StatusPartial {
+		t.Fatalf("rebuilt without its part = %s, want partial", lost.Families[FamilyMetrics].Status)
 	}
 }

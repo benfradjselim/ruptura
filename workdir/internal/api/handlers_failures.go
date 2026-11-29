@@ -285,7 +285,7 @@ type trackRecordResponse struct {
 	Failures          int `json:"failures"`
 	Warned            int `json:"warned"`
 	MedianLeadSeconds int `json:"medianLeadSeconds"`
-	// DetectOnly counts failures no forecast can announce by nature, left
+	// DetectOnly counts failures not predictable by the current engine, left
 	// out of Failures and Warned.
 	DetectOnly int `json:"detectOnly"`
 	// Source is "journal" when the counts come from the failure journal and

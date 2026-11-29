@@ -9,6 +9,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/journal"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
@@ -53,7 +54,11 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	failureJournal := journal.New(store)
 	failureJournal.SetOwner(podOwner(inf))
 	failureJournal.SetOnNew(func(e journal.Entry) {
-		snaps.Enqueue(snapshot.Request{Trigger: "failure", TriggerID: e.ID, Mode: e.Type, Level: e.Level, Target: e.Target, Workload: e.Workload, At: e.Start})
+		category := snapshot.CategoryDetectOnly
+		if outcomes.Predictable(e.Type) {
+			category = snapshot.CategoryScored
+		}
+		snaps.Enqueue(snapshot.Request{Trigger: "failure", TriggerID: e.ID, Mode: e.Type, Category: category, Level: e.Level, Target: e.Target, Workload: e.Workload, At: e.Start})
 	})
 	go func() {
 		ticker := time.NewTicker(failureModePollInterval)

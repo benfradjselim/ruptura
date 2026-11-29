@@ -45,7 +45,7 @@ func recordOutcomes(rec *outcomes.Recorder, store *storage.Store, failures []*ap
 			Mode: f.FailureMode, Kind: f.Kind, ETASeconds: f.ETASeconds})
 	}
 	for _, a := range rec.Observe(views, now) {
-		snaps.Enqueue(snapshot.Request{Trigger: "alert", TriggerID: a.ID, Mode: a.Mode, Level: a.Level, Target: a.Target, Workload: a.Workload, At: a.FirstSeen})
+		snaps.Enqueue(snapshot.Request{Trigger: "alert", TriggerID: a.ID, Mode: a.Mode, Category: alertCategory(a), Level: a.Level, Target: a.Target, Workload: a.Workload, At: a.FirstSeen})
 	}
 	entries, err := store.ListJournal(now.Add(-outcomeLookback))
 	if err != nil {
@@ -53,4 +53,16 @@ func recordOutcomes(rec *outcomes.Recorder, store *storage.Store, failures []*ap
 		return
 	}
 	rec.Resolve(entries, now)
+}
+
+// alertCategory sets how long an alert's snapshot is kept: a forecast that
+// will be scored, a detection, or an alert no failure type can score.
+func alertCategory(a outcomes.Alert) string {
+	switch a.Outcome {
+	case outcomes.OutcomeDetected:
+		return snapshot.CategoryDetectOnly
+	case outcomes.OutcomeUnscorable:
+		return snapshot.CategoryUnscorable
+	}
+	return snapshot.CategoryScored
 }

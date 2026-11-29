@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/pkg/models"
 	"github.com/dgraph-io/badger/v3"
 	"github.com/golang/snappy"
@@ -575,35 +577,101 @@ func (s *Store) ListAlerts(since time.Time) ([]outcomes.Alert, error) {
 
 // --- Snapshots ---
 //
-//	fs:{ts}:{id}    one snapshot, JSON compressed with snappy
-//	fsm:{ts}:{id}   its index entry: trigger, target, sizes, family statuses
+//	fs:{ts}:{id}          one snapshot without its shared node metrics, snappy
+//	fsm:{ts}:{id}         its index entry: trigger, category, sizes, statuses
+//	fsn:{node}:{slot ts}  node metrics shared by the snapshots of a 10 min slot
 //
-// SnapshotTTL is provisional: it is set after the size of a complete snapshot
-// is measured (learning engine design, Phase 0.4).
-const SnapshotTTL = 30 * 24 * time.Hour
+// Retention by category (owner, 2026-11-29). A snapshot with human feedback
+// has no expiry and is never removed by the size cap.
+const (
+	SnapshotTTLScored     = 400 * 24 * time.Hour
+	SnapshotTTLDetectOnly = 90 * 24 * time.Hour
+	SnapshotTTLUnscorable = 7 * 24 * time.Hour
+	// NodePartTTL covers the longest category; parts no snapshot refers to
+	// are removed by EnforceSnapshotCap.
+	NodePartTTL = SnapshotTTLScored
+)
+
+// SnapshotTTL returns how long a snapshot of a category is kept.
+func SnapshotTTL(category string) time.Duration {
+	switch category {
+	case snapshot.CategoryScored:
+		return SnapshotTTLScored
+	case snapshot.CategoryUnscorable:
+		return SnapshotTTLUnscorable
+	}
+	return SnapshotTTLDetectOnly
+}
 
 // SnapshotMeta indexes one stored snapshot.
 type SnapshotMeta struct {
-	ID              string            `json:"id"`
-	Trigger         string            `json:"trigger"`
-	Mode            string            `json:"mode"`
-	Level           string            `json:"level"`
-	Target          string            `json:"target"`
-	At              time.Time         `json:"at"`
-	RawBytes        int               `json:"rawBytes"`
-	CompressedBytes int               `json:"compressedBytes"`
-	Families        map[string]string `json:"families"`
+	ID              string             `json:"id"`
+	Trigger         string             `json:"trigger"`
+	TriggerID       string             `json:"triggerId,omitempty"`
+	Mode            string             `json:"mode"`
+	Category        string             `json:"category"`
+	Level           string             `json:"level"`
+	Target          string             `json:"target"`
+	At              time.Time          `json:"at"`
+	RawBytes        int                `json:"rawBytes"`
+	CompressedBytes int                `json:"compressedBytes"`
+	Families        map[string]string  `json:"families"`
+	NodeRefs        []snapshot.NodeRef `json:"nodeRefs,omitempty"`
+	Feedback        bool               `json:"feedback,omitempty"`
 }
 
-// PutSnapshot stores a snapshot compressed, and its index entry.
-func (s *Store) PutSnapshot(meta SnapshotMeta, raw []byte) error {
+func snapshotKey(m SnapshotMeta) string { return fmt.Sprintf("%020d:%s", m.At.UnixNano(), m.ID) }
+
+func nodePartKey(node string, slot time.Time) string {
+	return fmt.Sprintf("fsn:%s:%020d", node, slot.UnixNano())
+}
+
+// PutSnapshot stores a snapshot without its shared node metrics, compressed,
+// and its index entry, kept as long as its category says.
+func (s *Store) PutSnapshot(meta SnapshotMeta, snap snapshot.Snapshot) error {
+	raw, err := json.Marshal(snapshot.Strip(snap))
+	if err != nil {
+		return fmt.Errorf("encode snapshot: %w", err)
+	}
 	compressed := snappy.Encode(nil, raw)
-	meta.RawBytes, meta.CompressedBytes = len(raw), len(compressed)
-	key := fmt.Sprintf("%020d:%s", meta.At.UnixNano(), meta.ID)
-	if err := s.setRaw("fs:"+key, compressed, SnapshotTTL); err != nil {
+	meta.RawBytes, meta.CompressedBytes, meta.NodeRefs = len(raw), len(compressed), snap.NodeRefs
+	ttl := SnapshotTTL(meta.Category)
+	if meta.Feedback {
+		ttl = 0
+	}
+	if err := s.setRaw("fs:"+snapshotKey(meta), compressed, ttl); err != nil {
 		return err
 	}
-	return s.set("fsm:"+key, meta, SnapshotTTL)
+	return s.set("fsm:"+snapshotKey(meta), meta, ttl)
+}
+
+// PutNodePart stores the node metrics of one node and slot.
+func (s *Store) PutNodePart(p snapshot.NodePart) error {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return s.setRaw(nodePartKey(p.Node, p.Slot), snappy.Encode(nil, raw), NodePartTTL)
+}
+
+// GetNodePart returns the node metrics of one node and slot.
+func (s *Store) GetNodePart(node string, slot time.Time) (snapshot.NodePart, bool, error) {
+	compressed, err := s.getRaw(nodePartKey(node, slot))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return snapshot.NodePart{}, false, nil
+	}
+	if err != nil {
+		return snapshot.NodePart{}, false, err
+	}
+	raw, err := snappy.Decode(nil, compressed)
+	if err != nil {
+		return snapshot.NodePart{}, false, err
+	}
+	var p snapshot.NodePart
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return snapshot.NodePart{}, false, err
+	}
+	return p, true, nil
 }
 
 // ListSnapshots returns the index entries of snapshots taken at or after since.
@@ -622,21 +690,27 @@ func (s *Store) ListSnapshots(since time.Time) ([]SnapshotMeta, error) {
 	return out, err
 }
 
-// GetSnapshot returns the JSON of the snapshot with this id, found through its
-// index entry.
-func (s *Store) GetSnapshot(id string) ([]byte, bool, error) {
-	var key string
-	err := s.listByPrefix("fsm:", func(k, val []byte) error {
+func (s *Store) snapshotMeta(id string) (SnapshotMeta, bool, error) {
+	var found SnapshotMeta
+	ok := false
+	err := s.listByPrefix("fsm:", func(_, val []byte) error {
 		var m SnapshotMeta
 		if err := json.Unmarshal(val, &m); err == nil && m.ID == id {
-			key = "fs:" + strings.TrimPrefix(string(k), "fsm:")
+			found, ok = m, true
 		}
 		return nil
 	})
-	if err != nil || key == "" {
+	return found, ok, err
+}
+
+// GetSnapshot returns the JSON of the snapshot with this id, rebuilt with its
+// shared node metrics.
+func (s *Store) GetSnapshot(id string) ([]byte, bool, error) {
+	meta, ok, err := s.snapshotMeta(id)
+	if err != nil || !ok {
 		return nil, false, err
 	}
-	compressed, err := s.getRaw(key)
+	compressed, err := s.getRaw("fs:" + snapshotKey(meta))
 	if err != nil {
 		return nil, false, err
 	}
@@ -644,7 +718,129 @@ func (s *Store) GetSnapshot(id string) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, fmt.Errorf("decode snapshot: %w", err)
 	}
-	return raw, true, nil
+	if len(meta.NodeRefs) == 0 {
+		return raw, true, nil
+	}
+	var snap snapshot.Snapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		return nil, false, err
+	}
+	var parts []snapshot.NodePart
+	for _, r := range meta.NodeRefs {
+		if p, ok, err := s.GetNodePart(r.Node, r.Slot); err == nil && ok {
+			parts = append(parts, p)
+		}
+	}
+	out, err := json.Marshal(snapshot.Rebuild(snap, parts))
+	return out, err == nil, err
+}
+
+// MarkSnapshotFeedback keeps the snapshots of an alert or failure that a
+// person gave feedback on forever, with their node parts.
+func (s *Store) MarkSnapshotFeedback(triggerID string) (int, error) {
+	metas, err := s.ListSnapshots(time.Time{})
+	if err != nil {
+		return 0, err
+	}
+	marked := 0
+	for _, m := range metas {
+		if m.TriggerID != triggerID || m.Feedback {
+			continue
+		}
+		compressed, err := s.getRaw("fs:" + snapshotKey(m))
+		if err != nil {
+			return marked, err
+		}
+		m.Feedback = true
+		if err := s.setRaw("fs:"+snapshotKey(m), compressed, 0); err != nil {
+			return marked, err
+		}
+		if err := s.set("fsm:"+snapshotKey(m), m, 0); err != nil {
+			return marked, err
+		}
+		for _, r := range m.NodeRefs {
+			if raw, err := s.getRaw(nodePartKey(r.Node, r.Slot)); err == nil {
+				if err := s.setRaw(nodePartKey(r.Node, r.Slot), raw, 0); err != nil {
+					return marked, err
+				}
+			}
+		}
+		marked++
+	}
+	return marked, nil
+}
+
+// CapResult is what one enforcement of the size cap did.
+type CapResult struct {
+	Bytes, Limit, Deleted, FreedBytes, OrphanParts int
+	ProtectedOverCap                               bool
+}
+
+// capOrder ranks categories from the first to delete to the last.
+var capOrder = map[string]int{snapshot.CategoryUnscorable: 0, snapshot.CategoryDetectOnly: 1, snapshot.CategoryScored: 2}
+
+// EnforceSnapshotCap keeps snapshots and node parts under limit bytes: it
+// deletes unscorable snapshots first, then detect-only, then scored, oldest
+// first in each, never one with feedback, then the node parts no snapshot
+// refers to. ProtectedOverCap reports that snapshots with feedback alone
+// exceed the limit.
+func (s *Store) EnforceSnapshotCap(limit int) (CapResult, error) {
+	res := CapResult{Limit: limit}
+	metas, err := s.ListSnapshots(time.Time{})
+	if err != nil {
+		return res, err
+	}
+	partBytes := map[string]int{}
+	err = s.listByPrefix("fsn:", func(k, val []byte) error {
+		partBytes[string(k)] = len(val)
+		return nil
+	})
+	if err != nil {
+		return res, err
+	}
+	for _, m := range metas {
+		res.Bytes += m.CompressedBytes
+	}
+	for _, b := range partBytes {
+		res.Bytes += b
+	}
+	sort.SliceStable(metas, func(i, j int) bool {
+		if capOrder[metas[i].Category] != capOrder[metas[j].Category] {
+			return capOrder[metas[i].Category] < capOrder[metas[j].Category]
+		}
+		return metas[i].At.Before(metas[j].At)
+	})
+	kept := map[string]bool{}
+	for _, m := range metas {
+		if res.Bytes > limit && !m.Feedback {
+			if err := s.delete("fs:" + snapshotKey(m)); err != nil {
+				return res, err
+			}
+			if err := s.delete("fsm:" + snapshotKey(m)); err != nil {
+				return res, err
+			}
+			res.Bytes -= m.CompressedBytes
+			res.FreedBytes += m.CompressedBytes
+			res.Deleted++
+			continue
+		}
+		for _, r := range m.NodeRefs {
+			kept[nodePartKey(r.Node, r.Slot)] = true
+		}
+	}
+	for key, b := range partBytes {
+		if kept[key] {
+			continue
+		}
+		if err := s.delete(key); err != nil {
+			return res, err
+		}
+		res.Bytes -= b
+		res.FreedBytes += b
+		res.OrphanParts++
+	}
+	res.ProtectedOverCap = res.Bytes > limit
+	return res, nil
 }
 
 // --- Failure mode tracker state ---
