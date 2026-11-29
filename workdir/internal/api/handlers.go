@@ -45,6 +45,7 @@ type Handlers struct {
 	objectFindings    ObjectFindings
 	cardInfo          map[string]CardInfo
 	families          FamiliesProvider
+	eventLog          EventLogStatser
 	namespaceLabels   NamespaceLabels
 	inputs            InputCoverage
 	horizon           time.Duration

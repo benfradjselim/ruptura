@@ -254,3 +254,26 @@ func TestSharedNodeMetricsRebuildIdentical(t *testing.T) {
 		t.Fatalf("rebuilt without its part = %s, want partial", lost.Families[FamilyMetrics].Status)
 	}
 }
+
+func TestEventsFromTheRecorder(t *testing.T) {
+	since := at.Add(-8 * 24 * time.Hour)
+	src := Sources{EventLog: func(from, to time.Time) ([]eventlog.Group, []eventlog.Loss, time.Time, error) {
+		return []eventlog.Group{
+			{Kind: "Pod", Namespace: "shop", Name: "api-7d9f-x1", Reason: "BackOff", Count: 40, First: at.Add(-3 * 24 * time.Hour), Last: at.Add(-time.Minute)},
+			{Kind: "Pod", Namespace: "shop", Name: "cart-1", Reason: "BackOff", Count: 2, First: at.Add(-time.Hour), Last: at.Add(-time.Minute)},
+		}, nil, since, nil
+	}}
+	snap := Build(context.Background(), src, Request{Level: "workload", Target: "shop/Deployment/api", At: at}, "s4")
+	ev := snap.Families[FamilyEvents]
+	groups := ev.Data.([]eventlog.Group)
+	if ev.Status != StatusPresent || len(groups) != 1 || groups[0].Count != 40 {
+		t.Fatalf("events = %+v, want present with the workload's group of 40, 3 days back", ev)
+	}
+	late := Sources{EventLog: func(from, to time.Time) ([]eventlog.Group, []eventlog.Loss, time.Time, error) {
+		return nil, []eventlog.Loss{{Namespace: "shop", Minute: at.Add(-time.Hour), Dropped: 12}}, at.Add(-time.Hour), nil
+	}}
+	ev = Build(context.Background(), late, Request{Level: "workload", Target: "shop/Deployment/api", At: at}, "s5").Families[FamilyEvents]
+	if ev.Status != StatusPartial || !strings.Contains(ev.Reason, "recorded since") || !strings.Contains(ev.Reason, "12 events") {
+		t.Fatalf("events = %+v, want partial naming the late start and the loss", ev)
+	}
+}

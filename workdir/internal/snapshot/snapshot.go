@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
+	"github.com/benfradjselim/ruptura/internal/eventlog"
 	"github.com/benfradjselim/ruptura/internal/families"
 	"github.com/benfradjselim/ruptura/internal/logburst"
 	"github.com/benfradjselim/ruptura/internal/sources"
@@ -162,6 +163,9 @@ type Sources struct {
 	Signals  func() []families.Status
 	// NodeParts, when set, shares node metrics between the snapshots of a slot.
 	NodeParts NodeParts
+	// EventLog, when set, gives the Events recorded by the engine in a
+	// period, the losses of the avalanche cap, and when recording began.
+	EventLog func(from, to time.Time) ([]eventlog.Group, []eventlog.Loss, time.Time, error)
 }
 
 // Build takes the snapshot of req. Each family is filled on its own: one that
@@ -538,6 +542,9 @@ func rangeAll(ctx context.Context, src Sources, at time.Time, queries []namedQue
 const eventTTLNote = "Kubernetes keeps Events a few hours by default; older Events of the window may be gone"
 
 func eventsFamily(ctx context.Context, src Sources, at time.Time, obj Object, owner *Object, nodes []string) Family {
+	if src.EventLog != nil {
+		return recordedEvents(src, at, obj, owner, nodes)
+	}
 	if src.Events == nil {
 		return Family{Status: StatusAbsent, Reason: "no Kubernetes API access"}
 	}
@@ -570,6 +577,44 @@ func eventsFamily(ctx context.Context, src Sources, at time.Time, obj Object, ow
 		return Family{Status: StatusAbsent, Reason: strings.Join(errs, "; ")}
 	}
 	return Family{Status: StatusPartial, Reason: eventTTLNote, Data: events}
+}
+
+// recordedEvents reads the Events the engine recorded for the object, its
+// owner, its pods and its nodes over the 7-day window.
+func recordedEvents(src Sources, at time.Time, obj Object, owner *Object, nodes []string) Family {
+	from := at.Add(-7 * 24 * time.Hour)
+	groups, losses, since, err := src.EventLog(from, at.Add(time.Minute))
+	if err != nil {
+		return Family{Status: StatusAbsent, Reason: "event log not read: " + err.Error()}
+	}
+	onNode := map[string]bool{}
+	for _, n := range nodes {
+		onNode[n] = true
+	}
+	ns := firstNamespace(obj, owner)
+	var kept []eventlog.Group
+	for _, g := range groups {
+		if (g.Kind == "Node" && onNode[g.Name]) || (g.Namespace == ns && ns != "" && relatedName(g.Name, obj, owner)) {
+			kept = append(kept, g)
+		}
+	}
+	dropped := 0
+	for _, l := range losses {
+		if l.Namespace == ns && !l.Minute.Before(from) && !l.Minute.After(at) {
+			dropped += l.Dropped
+		}
+	}
+	var reasons []string
+	if since.After(from) {
+		reasons = append(reasons, "events recorded since "+since.UTC().Format(time.RFC3339)+", the window starts earlier")
+	}
+	if dropped > 0 {
+		reasons = append(reasons, fmt.Sprintf("%d events of the namespace dropped by the avalanche cap in the window", dropped))
+	}
+	if len(reasons) > 0 {
+		return Family{Status: StatusPartial, Reason: strings.Join(reasons, "; "), Data: kept}
+	}
+	return Family{Status: StatusPresent, Data: kept}
 }
 
 func firstNamespace(obj Object, owner *Object) string {

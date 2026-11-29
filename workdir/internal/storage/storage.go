@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/eventlog"
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/internal/snapshot"
@@ -573,6 +574,82 @@ func (s *Store) ListAlerts(since time.Time) ([]outcomes.Alert, error) {
 		return nil
 	})
 	return out, err
+}
+
+// --- Event log ---
+//
+//	ev:{first ts}:{id}        one group of repeats of an object and reason
+//	evl:{minute ts}:{ns}      events of a namespace the avalanche cap dropped
+//	evmark                    time of the latest event recorded, for restarts
+//
+// EventLogTTL is provisional (35 days): it is set after the volume is measured
+// on the lab over 24 hours.
+const EventLogTTL = 35 * 24 * time.Hour
+
+// PutEventGroup stores a group; the same group written again replaces it.
+func (s *Store) PutEventGroup(g eventlog.Group) error {
+	return s.set(fmt.Sprintf("ev:%020d:%s", g.First.UnixNano(), g.ID), g, EventLogTTL)
+}
+
+// PutEventLoss stores what the cap dropped in one namespace and minute.
+func (s *Store) PutEventLoss(l eventlog.Loss) error {
+	return s.set(fmt.Sprintf("evl:%020d:%s", l.Minute.UnixNano(), l.Namespace), l, EventLogTTL)
+}
+
+// PutEventMark stores the time of the latest event recorded.
+func (s *Store) PutEventMark(t time.Time) error { return s.set("evmark", t, 0) }
+
+// EventMark returns the stored time of the latest event recorded.
+func (s *Store) EventMark() (time.Time, bool, error) {
+	var t time.Time
+	err := s.get("evmark", &t)
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return time.Time{}, false, nil
+	}
+	return t, err == nil, err
+}
+
+// ListEventGroups returns the groups whose last occurrence is at or after
+// since, and that began at or before until, oldest first.
+func (s *Store) ListEventGroups(since, until time.Time) ([]eventlog.Group, error) {
+	var out []eventlog.Group
+	err := s.listByPrefix("ev:", func(_, val []byte) error {
+		var g eventlog.Group
+		if err := json.Unmarshal(val, &g); err != nil {
+			return err
+		}
+		if !g.Last.Before(since) && !g.First.After(until) {
+			out = append(out, g)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// ListEventLosses returns the cap losses at or after since.
+func (s *Store) ListEventLosses(since time.Time) ([]eventlog.Loss, error) {
+	var out []eventlog.Loss
+	err := s.listByPrefix("evl:", func(_, val []byte) error {
+		var l eventlog.Loss
+		if err := json.Unmarshal(val, &l); err != nil {
+			return err
+		}
+		if !l.Minute.Before(since) {
+			out = append(out, l)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// PrefixSize returns how many records a key prefix holds and their value bytes.
+func (s *Store) PrefixSize(prefix string) (records, bytes int, err error) {
+	err = s.listByPrefix(prefix, func(_, val []byte) error {
+		records++
+		bytes += len(val)
+		return nil
+	})
+	return records, bytes, err
 }
 
 // --- Snapshots ---
