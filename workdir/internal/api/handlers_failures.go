@@ -10,6 +10,7 @@ import (
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
 )
 
 const (
@@ -284,10 +285,30 @@ type trackRecordResponse struct {
 	Failures          int `json:"failures"`
 	Warned            int `json:"warned"`
 	MedianLeadSeconds int `json:"medianLeadSeconds"`
+	// DetectOnly counts failures no forecast can announce by nature, left
+	// out of Failures and Warned.
+	DetectOnly int `json:"detectOnly"`
+	// Source is "journal" when the counts come from the failure journal and
+	// the alert outcomes, "restarts" for the older count of restarts.
+	Source string `json:"source"`
 }
 
 func (h *Handlers) handleTrackRecord(w http.ResponseWriter, _ *http.Request) {
 	response := trackRecordResponse{WindowHours: int(trackRecordWindow.Hours())}
+	if h.store != nil {
+		now := time.Now()
+		since := now.Add(-trackRecordWindow)
+		alerts, errA := h.store.ListAlerts(since)
+		failures, errF := h.store.ListJournal(since)
+		if errA == nil && errF == nil {
+			s := outcomes.Summarize(alerts, failures, since, now)
+			response.Failures, response.Warned = s.PredictableFails, s.PredictableFails-s.Missed
+			response.MedianLeadSeconds, response.DetectOnly, response.Source = s.MedianLeadSeconds, s.DetectOnly, "journal"
+			writeJSON(w, http.StatusOK, response)
+			return
+		}
+	}
+	response.Source = "restarts"
 	if recorder, ok := h.failureModes.(TrackRecorder); ok {
 		now := time.Now()
 		record := recorder.TrackRecord(now.Add(-trackRecordWindow), now)
