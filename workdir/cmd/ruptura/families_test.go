@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/sources"
 )
 
@@ -36,5 +37,18 @@ func TestActiveCardsSkipAbsentFamilies(t *testing.T) {
 	inv, skipped := state.Snapshot()
 	if !inv.Present("kube-state-metrics") || inv.Present("cilium") || len(skipped) == 0 {
 		t.Fatalf("inventory %+v skipped %v", inv.Families, skipped)
+	}
+}
+
+func TestServiceNames(t *testing.T) {
+	graph := func() callgraph.Graph {
+		return callgraph.Graph{Entries: []callgraph.Entry{{Kind: "Deployment", Namespace: "shop", Name: "web", Service: "storefront"}}}
+	}
+	got := serviceNames(graph)("shop/Deployment/web")
+	if len(got) != 2 || got[0] != "web" || got[1] != "storefront" {
+		t.Fatalf("names = %v, want the workload name then its entry service", got)
+	}
+	if serviceNames(graph)("bad") != nil {
+		t.Fatal("names for a malformed workload key")
 	}
 }

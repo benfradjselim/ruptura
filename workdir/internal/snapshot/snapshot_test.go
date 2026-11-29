@@ -144,3 +144,31 @@ func TestRestrict(t *testing.T) {
 		t.Fatalf("podsOf = %s", q)
 	}
 }
+
+func TestTracesFamilyQueriesTheWorkloadService(t *testing.T) {
+	catalog, err := sources.LoadCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prom := &fakeProm{}
+	src := Sources{Prometheus: prom, Catalog: catalog, Services: func(w string) []string {
+		if w == "trace-demo/Deployment/payments" {
+			return []string{"payments"}
+		}
+		return nil
+	}}
+	snap := Build(context.Background(), src, Request{Level: "workload", Target: "trace-demo/Deployment/payments", At: at}, "s3")
+	traces := snap.Families[FamilyTraces]
+	if traces.Status != StatusPresent || len(traces.Data.([]Query)) != 6 {
+		t.Fatalf("traces = %s, want 6 queries present (calls, failed, p95, in and out)", traces.Status)
+	}
+	found := false
+	for _, q := range prom.ranges {
+		if strings.Contains(q, `server="payments",server_k8s_namespace_name=~"trace-demo|"`) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("no service graph query narrowed to the workload's namespace")
+	}
+}

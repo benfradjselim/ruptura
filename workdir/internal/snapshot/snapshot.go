@@ -452,11 +452,13 @@ func tracesFamily(ctx context.Context, src Sources, at time.Time, owner *Object)
 	}
 	var queries []namedQuery
 	for _, svc := range services {
-		if !labelValue.MatchString(svc) {
+		if !labelValue.MatchString(svc) || !labelValue.MatchString(owner.Namespace) {
 			continue
 		}
 		for _, side := range []string{"server", "client"} {
-			sel := side + `="` + svc + `"`
+			// The namespace label is matched when the service graph sets it,
+			// so a service of the same name in another namespace is left out.
+			sel := side + `="` + svc + `",` + side + `_k8s_namespace_name=~"` + owner.Namespace + `|"`
 			queries = append(queries,
 				namedQuery{svc + " " + side + " calls/s", side, `sum by (client,server) (rate(traces_service_graph_request_total{` + sel + `}[5m]))`},
 				namedQuery{svc + " " + side + " failed/s", side, `sum by (client,server) (rate(traces_service_graph_request_failed_total{` + sel + `}[5m]))`},

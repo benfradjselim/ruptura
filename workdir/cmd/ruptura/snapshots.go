@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
@@ -110,12 +111,18 @@ func (s *snapshotter) Counts() (taken, dropped int) {
 	return s.taken, s.dropped
 }
 
-// serviceNames finds the services of a workload in the call graph.
+// serviceNames finds the names a workload has in trace service graphs, by the
+// call graph's rule: its own name in its namespace, plus the names of the
+// Route or Ingress entries that reach it.
 func serviceNames(graph func() callgraph.Graph) func(workload string) []string {
 	return func(workload string) []string {
-		var out []string
+		parts := strings.Split(workload, "/")
+		if len(parts) != 3 {
+			return nil
+		}
+		out := []string{parts[2]}
 		for _, e := range graph().Entries {
-			if e.ID() == workload && e.Service != "" {
+			if e.ID() == workload && e.Service != "" && e.Service != parts[2] {
 				out = append(out, e.Service)
 			}
 		}
