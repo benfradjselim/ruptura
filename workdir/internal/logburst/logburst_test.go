@@ -71,3 +71,15 @@ func TestOldMinutesForgotten(t *testing.T) {
 		t.Fatalf("readings after two silent hours = %+v", got)
 	}
 }
+
+func TestPerMinute(t *testing.T) {
+	c := New()
+	feed(c, "shop/Deployment/api", 50, 55, 3)
+	got := c.PerMinute("shop/Deployment/api", start.Add(60*time.Minute))
+	if len(got) != window || got[50].Errors != 3 || got[49].Errors != 0 || !got[0].Start.Equal(start) {
+		t.Fatalf("per minute = %d minutes, [49]=%v [50]=%v [0]=%v", len(got), got[49], got[50], got[0])
+	}
+	if c.PerMinute("shop/Deployment/none", start) != nil {
+		t.Fatal("minutes for an unknown workload")
+	}
+}
