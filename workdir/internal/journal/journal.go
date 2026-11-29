@@ -72,6 +72,7 @@ type Journal struct {
 	known    map[string]map[string]struct{} // types synced at least once
 	errs     int
 	owner    func(level, target string) string
+	onNew    func(Entry)
 }
 
 // New returns a journal writing to store.
@@ -84,6 +85,13 @@ func (j *Journal) SetOwner(owner func(level, target string) string) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.owner = owner
+}
+
+// SetOnNew sets a callback for each new failure, not for an episode's end.
+func (j *Journal) SetOnNew(fn func(Entry)) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.onNew = fn
 }
 
 // restartType names a restart by the container's last termination reason.
@@ -111,7 +119,7 @@ func (j *Journal) ObserveCounter(source, level, target string, value float64, re
 		return
 	}
 	for n := int(value - c.value); n > 0; n-- {
-		j.write(Entry{Type: restartType(reason), Level: level, Target: target, Cause: reason, Source: source, Start: at}, fmt.Sprint(int(value)-n+1))
+		j.write(Entry{Type: restartType(reason), Level: level, Target: target, Cause: reason, Source: source, Start: at}, fmt.Sprint(int(value)-n+1), true)
 	}
 	c.value, c.seen = value, at
 }
@@ -136,7 +144,7 @@ func (j *Journal) Sync(failureType, level string, active map[string]string, at t
 		ep := &episode{entry: Entry{Type: failureType, Level: level, Target: target, Cause: cause, Source: "condition", Start: at}, open: synced, seen: at}
 		j.episodes[key] = ep
 		if ep.open {
-			j.write(ep.entry, "")
+			j.write(ep.entry, "", true)
 		}
 	}
 	prefix := failureType + "\x00"
@@ -150,7 +158,7 @@ func (j *Journal) Sync(failureType, level string, active map[string]string, at t
 		if ep.open {
 			end := at
 			ep.entry.End = &end
-			j.write(ep.entry, "")
+			j.write(ep.entry, "", false)
 		}
 		delete(j.episodes, key)
 	}
@@ -158,7 +166,7 @@ func (j *Journal) Sync(failureType, level string, active map[string]string, at t
 
 // write stores e under an id that is the same when the same failure is written
 // again, so an episode's end replaces its start record.
-func (j *Journal) write(e Entry, salt string) {
+func (j *Journal) write(e Entry, salt string, isNew bool) {
 	if j.owner != nil && e.Workload == "" {
 		e.Workload = j.owner(e.Level, e.Target)
 	}
@@ -166,6 +174,10 @@ func (j *Journal) write(e Entry, salt string) {
 	e.ID = hex.EncodeToString(sum[:8])
 	if err := j.store.PutJournal(e); err != nil {
 		j.errs++
+		return
+	}
+	if isNew && j.onNew != nil {
+		j.onNew(e)
 	}
 }
 

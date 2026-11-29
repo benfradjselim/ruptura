@@ -59,7 +59,7 @@ func alertClients() []*alertmanager.Client {
 // startAlerts reads failures every minute, which also notes forecasts for the track
 // record, repeats them to each configured Alertmanager, and records each alert
 // with its outcome.
-func startAlerts(ctx context.Context, handlers *api.Handlers, store *storage.Store) {
+func startAlerts(ctx context.Context, handlers *api.Handlers, store *storage.Store, snaps *snapshotter) {
 	clients := alertClients()
 	notifier := notify.New(notify.Config{
 		SlackWebhookURL:   os.Getenv("RUPTURA_SLACK_URL"),
@@ -84,7 +84,7 @@ func startAlerts(ctx context.Context, handlers *api.Handlers, store *storage.Sto
 					notified = notifyNew(ctx, notifier, notified, failures, time.Now())
 				}
 				if rec != nil {
-					recordOutcomes(rec, store, failures, time.Now())
+					recordOutcomes(rec, store, failures, time.Now(), snaps)
 				}
 			}
 		}

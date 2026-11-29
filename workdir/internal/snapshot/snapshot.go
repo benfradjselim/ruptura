@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
+	"github.com/benfradjselim/ruptura/internal/families"
 	"github.com/benfradjselim/ruptura/internal/logburst"
 	"github.com/benfradjselim/ruptura/internal/sources"
 )
@@ -97,6 +98,8 @@ type Snapshot struct {
 	Nodes    []string          `json:"nodes,omitempty"`
 	Depth    string            `json:"depth"`
 	Families map[string]Family `json:"families"`
+	// Signals are the signal families the cluster has, from discovery.
+	Signals []families.Status `json:"signals,omitempty"`
 }
 
 // Sources are what a snapshot reads; any of them may be nil.
@@ -113,6 +116,7 @@ type Sources struct {
 	Services func(workload string) []string // service names of a workload in the call graph
 	Catalog  sources.Catalog
 	Depth    string
+	Signals  func() []families.Status
 }
 
 // Build takes the snapshot of req. Each family is filled on its own: one that
@@ -129,6 +133,9 @@ func Build(ctx context.Context, src Sources, req Request, id string) Snapshot {
 	snap.Families[FamilyChanges] = changesFamily(src, req.At, w)
 	snap.Families[FamilyLogs] = logsFamily(src, req.At, w)
 	snap.Families[FamilyTraces] = tracesFamily(ctx, src, req.At, w)
+	if src.Signals != nil {
+		snap.Signals = src.Signals()
+	}
 	snap.Families[FamilyDeep] = Family{Status: StatusAbsent, Reason: "deep signals (eBPF, traces, runtime) are part of Ruptura Autopilot"}
 	return snap
 }
