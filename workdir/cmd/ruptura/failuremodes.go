@@ -48,6 +48,7 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	restoreTrackerState(tracker, store, time.Now())
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
 	cards := catalog.CardsFor(inputProfile())
+	discoverFamilies(ctx, source, catalog.Families, engineFamilies)
 	failureJournal := journal.New(store)
 	failureJournal.SetOwner(podOwner(inf))
 	go func() {
@@ -56,7 +57,7 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 		var saved time.Time
 		for {
 			pollFailureModes(ctx, source, catalog, inf, tracker, limits)
-			pollCards(ctx, source, cards, objects, time.Now())
+			pollCards(ctx, source, activeCards(cards, engineFamilies), objects, time.Now())
 			pollSourceCards(cards, readers, objects, time.Now())
 			pollJournal(ctx, source, catalog.Journal, failureJournal, time.Now())
 			journalCards(objects, cards, failureJournal, time.Now())

@@ -4,6 +4,7 @@ package sources
 import (
 	_ "embed"
 	"fmt"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -111,12 +112,31 @@ type JournalSource struct {
 	Cause string `yaml:"cause"`
 }
 
-// Catalog is the set of known signals, roles, failure cards and journal sources.
+// Family is one signal family of the registry, found by the prefixes of its
+// metric names.
+type Family struct {
+	Name     string   `yaml:"name"`
+	Prefixes []string `yaml:"prefixes"`
+}
+
+// Matches reports whether a metric name belongs to the family.
+func (f Family) Matches(name string) bool {
+	for _, p := range f.Prefixes {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// Catalog is the set of known signals, roles, failure cards, journal sources
+// and signal families.
 type Catalog struct {
-	Signals []Signal        `yaml:"signals"`
-	Roles   []Role          `yaml:"roles"`
-	Cards   []Card          `yaml:"cards"`
-	Journal []JournalSource `yaml:"journal"`
+	Families []Family        `yaml:"families"`
+	Signals  []Signal        `yaml:"signals"`
+	Roles    []Role          `yaml:"roles"`
+	Cards    []Card          `yaml:"cards"`
+	Journal  []JournalSource `yaml:"journal"`
 }
 
 // Validate reports the first card or journal source that the engine cannot run.

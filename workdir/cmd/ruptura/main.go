@@ -240,6 +240,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		handlers.SetDiscovery(inf)
 	}
 	handlers.SetInfraRegistry(infraRegistry)
+	handlers.SetFamilies(engineFamilies)
 	if graph, err := callgraph.New(); err == nil {
 		if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 			if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {

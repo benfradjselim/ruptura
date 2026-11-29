@@ -83,3 +83,33 @@ func (t *Thanos) QueryRange(ctx context.Context, q string, start, end time.Time,
 	}
 	return out, nil
 }
+
+// MetricNames returns every metric name Prometheus holds.
+func (t *Thanos) MetricNames(ctx context.Context) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.baseURL+"/api/v1/label/__name__/values", nil)
+	if err != nil {
+		return nil, fmt.Errorf("sources: build request: %w", err)
+	}
+	if err := t.authorize(req); err != nil {
+		return nil, err
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("sources: metric names: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("sources: unexpected HTTP status %d", resp.StatusCode)
+	}
+	var out struct {
+		Status string   `json:"status"`
+		Data   []string `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("sources: decode metric names: %w", err)
+	}
+	if out.Status != "success" {
+		return nil, errors.New("sources: metric names: prometheus error")
+	}
+	return out.Data, nil
+}

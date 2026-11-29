@@ -44,6 +44,7 @@ type Handlers struct {
 	namespaceSelector map[string]string
 	objectFindings    ObjectFindings
 	cardInfo          map[string]CardInfo
+	families          FamiliesProvider
 	namespaceLabels   NamespaceLabels
 	inputs            InputCoverage
 	horizon           time.Duration

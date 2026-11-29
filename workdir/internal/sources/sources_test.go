@@ -276,3 +276,18 @@ func TestQueryRange(t *testing.T) {
 		t.Fatalf("series = %+v", series)
 	}
 }
+
+func TestMetricNames(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/label/__name__/values" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"success","data":["up","kube_pod_info"]}`))
+	}))
+	defer srv.Close()
+	names, err := NewThanos(srv.URL, "tok", srv.Client()).MetricNames(context.Background())
+	if err != nil || len(names) != 2 || names[1] != "kube_pod_info" {
+		t.Fatalf("names = %v %v", names, err)
+	}
+}
