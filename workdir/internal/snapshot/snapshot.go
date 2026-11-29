@@ -8,6 +8,7 @@ package snapshot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -53,6 +54,7 @@ type Request struct {
 	Trigger   string    `json:"trigger"` // alert or failure
 	TriggerID string    `json:"triggerId"`
 	Mode      string    `json:"mode"` // failure mode of an alert, or journal type of a failure
+	Category  string    `json:"category"`
 	Level     string    `json:"level"`
 	Target    string    `json:"target"`
 	Workload  string    `json:"workload,omitempty"`
@@ -70,8 +72,47 @@ type Object struct {
 type Query struct {
 	Name    string   `json:"name"`
 	Of      string   `json:"of"` // object, owner, node, server or client
+	Node    string   `json:"node,omitempty"`
 	Windows []Window `json:"windows"`
 	Error   string   `json:"error,omitempty"`
+}
+
+// Snapshot categories, which set how long a snapshot is kept.
+const (
+	// CategoryScored is a predicted alert or a predictable failure: training data.
+	CategoryScored = "scored"
+	// CategoryDetectOnly is a detection or a failure not predictable by the
+	// current engine, where L2 will look for warning signs.
+	CategoryDetectOnly = "detect-only"
+	// CategoryUnscorable is an alert whose failure type no journal type matches.
+	CategoryUnscorable = "unscorable"
+)
+
+// nodeSlot is how long the node metrics of one snapshot are shared by the
+// next snapshots of objects on the same node.
+const nodeSlot = 10 * time.Minute
+
+// NodePart is the node metrics of one node taken once in a slot and shared by
+// the snapshots of that slot. At is when it was taken: a snapshot reusing it
+// has node windows ending at At, not at its own time.
+type NodePart struct {
+	Node    string    `json:"node"`
+	Slot    time.Time `json:"slot"`
+	At      time.Time `json:"at"`
+	Queries []Query   `json:"queries"`
+}
+
+// NodeRef names the node part a snapshot's node metrics come from.
+type NodeRef struct {
+	Node string    `json:"node"`
+	Slot time.Time `json:"slot"`
+	At   time.Time `json:"at"`
+}
+
+// NodeParts stores and finds node parts.
+type NodeParts interface {
+	GetNodePart(node string, slot time.Time) (NodePart, bool, error)
+	PutNodePart(NodePart) error
 }
 
 // Window is the result of a query at one resolution.
@@ -100,6 +141,8 @@ type Snapshot struct {
 	Families map[string]Family `json:"families"`
 	// Signals are the signal families the cluster has, from discovery.
 	Signals []families.Status `json:"signals,omitempty"`
+	// NodeRefs name the shared node parts of the metrics family.
+	NodeRefs []NodeRef `json:"nodeRefs,omitempty"`
 }
 
 // Sources are what a snapshot reads; any of them may be nil.
@@ -117,6 +160,8 @@ type Sources struct {
 	Catalog  sources.Catalog
 	Depth    string
 	Signals  func() []families.Status
+	// NodeParts, when set, shares node metrics between the snapshots of a slot.
+	NodeParts NodeParts
 }
 
 // Build takes the snapshot of req. Each family is filled on its own: one that
@@ -125,7 +170,7 @@ func Build(ctx context.Context, src Sources, req Request, id string) Snapshot {
 	obj, owner := objects(req)
 	snap := Snapshot{ID: id, Schema: SchemaVersion, Request: req, Object: obj, Owner: owner, Depth: src.Depth, Families: map[string]Family{}}
 	snap.Nodes = nodesOf(ctx, src, obj, owner)
-	snap.Families[FamilyMetrics] = metricsFamily(ctx, src, req.At, obj, owner, snap.Nodes)
+	snap.Families[FamilyMetrics], snap.NodeRefs = metricsFamily(ctx, src, req.At, obj, owner, snap.Nodes)
 	snap.Families[FamilyEvents] = eventsFamily(ctx, src, req.At, obj, owner, snap.Nodes)
 	// Changes, logs and traces belong to a workload: the object itself, or
 	// the workload that owns it.
@@ -218,7 +263,7 @@ func nodesOf(ctx context.Context, src Sources, obj Object, owner *Object) []stri
 	return out
 }
 
-type namedQuery struct{ name, of, q string }
+type namedQuery struct{ name, of, node, q string }
 
 // metricQueries lists the catalog queries that apply to the object, its owner
 // and its nodes, narrowed to them.
@@ -226,7 +271,7 @@ func metricQueries(cat sources.Catalog, obj Object, owner *Object, nodes []strin
 	var out []namedQuery
 	add := func(name, of, q string, ok bool) {
 		if ok {
-			out = append(out, namedQuery{name, of, q})
+			out = append(out, namedQuery{name: name, of: of, q: q})
 		}
 	}
 	podRoles := cat.RolesFor("pod", sources.ProfileStandard)
@@ -264,16 +309,27 @@ func metricQueries(cat sources.Catalog, obj Object, owner *Object, nodes []strin
 				if q == "" {
 					continue
 				}
-				nq, ok := restrict(q, map[string]string{c.Target[0]: node})
-				add(c.ID+"."+field, "node", nq, ok)
+				if nq, ok := restrict(q, map[string]string{c.Target[0]: node}); ok {
+					out = append(out, namedQuery{name: c.ID + "." + field, of: "node", node: node, q: nq})
+				}
 			}
 		}
 	}
 	if obj.Kind == "Target" {
 		out = append(out, cardTargetQueries(cat, obj.Name)...)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].of+out[i].name < out[j].of+out[j].name })
+	sort.Slice(out, func(i, j int) bool {
+		return queryKey(out[i].of, out[i].node, out[i].name) < queryKey(out[j].of, out[j].node, out[j].name)
+	})
 	return out
+}
+
+func queryKey(of, node, name string) string { return of + "\x00" + node + "\x00" + name }
+
+func sortQueries(qs []Query) {
+	sort.Slice(qs, func(i, j int) bool {
+		return queryKey(qs[i].Of, qs[i].Node, qs[i].Name) < queryKey(qs[j].Of, qs[j].Node, qs[j].Name)
+	})
 }
 
 // cardTargetQueries are the queries of every card whose target this is, for a
@@ -294,31 +350,165 @@ func cardTargetQueries(cat sources.Catalog, target string) []namedQuery {
 				continue
 			}
 			if nq, ok := restrict(q, labels); ok {
-				out = append(out, namedQuery{c.ID + "." + field, "object", nq})
+				out = append(out, namedQuery{name: c.ID + "." + field, of: "object", q: nq})
 			}
 		}
 	}
 	return out
 }
 
-func metricsFamily(ctx context.Context, src Sources, at time.Time, obj Object, owner *Object, nodes []string) Family {
+func metricsFamily(ctx context.Context, src Sources, at time.Time, obj Object, owner *Object, nodes []string) (Family, []NodeRef) {
 	if src.Prometheus == nil {
-		return Family{Status: StatusAbsent, Reason: "no Prometheus source configured"}
+		return Family{Status: StatusAbsent, Reason: "no Prometheus source configured"}, nil
 	}
 	queries := metricQueries(src.Catalog, obj, owner, nodes)
 	if len(queries) == 0 {
-		return Family{Status: StatusAbsent, Reason: "no catalog query applies to this object"}
+		return Family{Status: StatusAbsent, Reason: "no catalog query applies to this object"}, nil
 	}
-	results, failed, series := rangeAll(ctx, src, at, queries)
+	var own []namedQuery
+	byNode := map[string][]namedQuery{}
+	for _, q := range queries {
+		if q.node != "" && src.NodeParts != nil {
+			byNode[q.node] = append(byNode[q.node], q)
+			continue
+		}
+		own = append(own, q)
+	}
+	results, failed, series := rangeAll(ctx, src, at, own)
+	var refs []NodeRef
+	for _, node := range sortedKeys(byNode) {
+		part, n, f := nodePart(ctx, src, at, node, byNode[node])
+		results = append(results, part.Queries...)
+		series, failed = series+n, failed+f
+		refs = append(refs, NodeRef{Node: part.Node, Slot: part.Slot, At: part.At})
+	}
+	sortQueries(results)
 	switch {
 	case series == 0 && failed == len(queries):
-		return Family{Status: StatusAbsent, Reason: fmt.Sprintf("all %d queries failed", failed), Data: results}
+		return Family{Status: StatusAbsent, Reason: fmt.Sprintf("all %d queries failed", failed), Data: results}, refs
 	case series == 0:
-		return Family{Status: StatusAbsent, Reason: "no series for this object in Prometheus", Data: results}
+		return Family{Status: StatusAbsent, Reason: "no series for this object in Prometheus", Data: results}, refs
 	case failed > 0:
-		return Family{Status: StatusPartial, Reason: fmt.Sprintf("%d of %d queries failed", failed, len(queries)), Data: results}
+		return Family{Status: StatusPartial, Reason: fmt.Sprintf("%d of %d queries failed", failed, len(queries)), Data: results}, refs
 	}
-	return Family{Status: StatusPresent, Data: results}
+	return Family{Status: StatusPresent, Data: results}, refs
+}
+
+// nodePart returns the node metrics of node for the slot of at: the part
+// already taken in that slot, or a new one taken now and stored. It also
+// returns the series count and the failed queries of the part.
+func nodePart(ctx context.Context, src Sources, at time.Time, node string, queries []namedQuery) (NodePart, int, int) {
+	slot := at.Truncate(nodeSlot)
+	if part, ok, err := src.NodeParts.GetNodePart(node, slot); err == nil && ok {
+		series, failed := 0, 0
+		for _, q := range part.Queries {
+			if q.Error != "" {
+				failed++
+			}
+			for _, w := range q.Windows {
+				series += len(w.Series)
+			}
+		}
+		return part, series, failed
+	}
+	results, failed, series := rangeAll(ctx, src, at, queries)
+	part := NodePart{Node: node, Slot: slot, At: at, Queries: results}
+	_ = src.NodeParts.PutNodePart(part) // a part not stored is taken again by the next snapshot
+	return part, series, failed
+}
+
+func sortedKeys(m map[string][]namedQuery) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// queriesOf reads the metric queries of a family's data, taken in this process
+// ([]Query) or decoded from storage (generic JSON).
+func queriesOf(data interface{}) []Query {
+	if qs, ok := data.([]Query); ok {
+		return qs
+	}
+	if data == nil {
+		return nil
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil
+	}
+	var qs []Query
+	if json.Unmarshal(raw, &qs) != nil {
+		return nil
+	}
+	return qs
+}
+
+// Strip removes from a snapshot the node metrics kept in node parts, for
+// storage; Rebuild puts them back.
+func Strip(snap Snapshot) Snapshot {
+	if len(snap.NodeRefs) == 0 {
+		return snap
+	}
+	shared := map[string]bool{}
+	for _, r := range snap.NodeRefs {
+		shared[r.Node] = true
+	}
+	f := snap.Families[FamilyMetrics]
+	queries := queriesOf(f.Data)
+	kept := make([]Query, 0, len(queries))
+	for _, q := range queries {
+		if q.Node == "" || !shared[q.Node] {
+			kept = append(kept, q)
+		}
+	}
+	f.Data = kept
+	families := make(map[string]Family, len(snap.Families))
+	for k, v := range snap.Families {
+		families[k] = v
+	}
+	families[FamilyMetrics] = f
+	snap.Families = families
+	return snap
+}
+
+// Rebuild puts the node metrics of the referenced parts back into a stored
+// snapshot. A part missing from parts leaves its node metrics out and marks
+// the metrics family partial.
+func Rebuild(snap Snapshot, parts []NodePart) Snapshot {
+	if len(snap.NodeRefs) == 0 {
+		return snap
+	}
+	f := snap.Families[FamilyMetrics]
+	queries := append([]Query(nil), queriesOf(f.Data)...)
+	missing := 0
+	for _, r := range snap.NodeRefs {
+		found := false
+		for _, p := range parts {
+			if p.Node == r.Node && p.Slot.Equal(r.Slot) {
+				queries = append(queries, p.Queries...)
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing++
+		}
+	}
+	sortQueries(queries)
+	f.Data = queries
+	if missing > 0 && f.Status == StatusPresent {
+		f.Status, f.Reason = StatusPartial, fmt.Sprintf("%d shared node parts no longer stored", missing)
+	}
+	families := make(map[string]Family, len(snap.Families))
+	for k, v := range snap.Families {
+		families[k] = v
+	}
+	families[FamilyMetrics] = f
+	snap.Families = families
+	return snap
 }
 
 // rangeAll runs each query at every resolution.
@@ -326,7 +516,7 @@ func rangeAll(ctx context.Context, src Sources, at time.Time, queries []namedQue
 	results := make([]Query, 0, len(queries))
 	failed, series := 0, 0
 	for _, nq := range queries {
-		res := Query{Name: nq.name, Of: nq.of}
+		res := Query{Name: nq.name, Of: nq.of, Node: nq.node}
 		for _, r := range Resolutions {
 			got, err := src.Prometheus.QueryRange(ctx, nq.q, at.Add(-r.Span), at, r.Step)
 			if err != nil {
@@ -460,9 +650,9 @@ func tracesFamily(ctx context.Context, src Sources, at time.Time, owner *Object)
 			// so a service of the same name in another namespace is left out.
 			sel := side + `="` + svc + `",` + side + `_k8s_namespace_name=~"` + owner.Namespace + `|"`
 			queries = append(queries,
-				namedQuery{svc + " " + side + " calls/s", side, `sum by (client,server) (rate(traces_service_graph_request_total{` + sel + `}[5m]))`},
-				namedQuery{svc + " " + side + " failed/s", side, `sum by (client,server) (rate(traces_service_graph_request_failed_total{` + sel + `}[5m]))`},
-				namedQuery{svc + " " + side + " p95 seconds", side, `histogram_quantile(0.95, sum by (client,server,le) (rate(traces_service_graph_request_server_seconds_bucket{` + sel + `}[5m])))`})
+				namedQuery{name: svc + " " + side + " calls/s", of: side, q: `sum by (client,server) (rate(traces_service_graph_request_total{` + sel + `}[5m]))`},
+				namedQuery{name: svc + " " + side + " failed/s", of: side, q: `sum by (client,server) (rate(traces_service_graph_request_failed_total{` + sel + `}[5m]))`},
+				namedQuery{name: svc + " " + side + " p95 seconds", of: side, q: `histogram_quantile(0.95, sum by (client,server,le) (rate(traces_service_graph_request_server_seconds_bucket{` + sel + `}[5m])))`})
 		}
 	}
 	results, failed, series := rangeAll(ctx, src, at, queries)

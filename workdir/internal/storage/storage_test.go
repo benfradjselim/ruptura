@@ -2,11 +2,14 @@ package storage
 
 import (
 	"bytes"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
+	"github.com/benfradjselim/ruptura/internal/sources"
 )
 
 func TestStorage(t *testing.T) {
@@ -223,6 +226,23 @@ func TestAlertRoundTrip(t *testing.T) {
 	}
 }
 
+func testSnapshot(id string, at time.Time, withNode bool) snapshot.Snapshot {
+	q := snapshot.Query{Name: "memory.usage", Of: "object", Windows: []snapshot.Window{{Step: 30 * time.Second, Span: time.Hour,
+		Series: []sources.RangeSeries{{Labels: map[string]string{"pod": "api-1"}, Points: []sources.Point{{T: 1, V: 2}}}}}}}
+	queries := []snapshot.Query{q}
+	snap := snapshot.Snapshot{ID: id, Schema: 1, Families: map[string]snapshot.Family{}}
+	if withNode {
+		// Build sorts queries by (of, node, name): "node" comes before "object".
+		n := snapshot.Query{Name: "node-filesystem-filling.usage", Of: "node", Node: "worker-1", Windows: q.Windows}
+		queries = []snapshot.Query{n, q}
+		snap.NodeRefs = []snapshot.NodeRef{{Node: "worker-1", Slot: at.Truncate(10 * time.Minute), At: at}}
+	}
+	snap.Families[snapshot.FamilyMetrics] = snapshot.Family{Status: snapshot.StatusPresent, Data: queries}
+	return snap
+}
+
+// A snapshot stored without its node metrics and read back is identical to
+// the snapshot taken whole.
 func TestSnapshotRoundTrip(t *testing.T) {
 	s, err := Open(t.TempDir())
 	if err != nil {
@@ -230,19 +250,82 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	}
 	defer s.Close()
 	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
-	raw := bytes.Repeat([]byte(`{"t":1700000000,"v":1},`), 2000)
-	if err := s.PutSnapshot(SnapshotMeta{ID: "s1", Trigger: "alert", Target: "shop/Deployment/api", At: at, Families: map[string]string{"metrics": "present"}}, raw); err != nil {
+	full := testSnapshot("s1", at, true)
+	part := snapshot.NodePart{Node: "worker-1", Slot: at.Truncate(10 * time.Minute), At: at,
+		Queries: []snapshot.Query{full.Families[snapshot.FamilyMetrics].Data.([]snapshot.Query)[0]}}
+	if err := s.PutNodePart(part); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutSnapshot(SnapshotMeta{ID: "s1", Trigger: "alert", Category: snapshot.CategoryScored, Target: "shop/Deployment/api", At: at}, full); err != nil {
 		t.Fatal(err)
 	}
 	metas, err := s.ListSnapshots(at.Add(-time.Minute))
-	if err != nil || len(metas) != 1 || metas[0].RawBytes != len(raw) || metas[0].CompressedBytes == 0 || metas[0].CompressedBytes >= len(raw) {
+	if err != nil || len(metas) != 1 || metas[0].CompressedBytes == 0 || len(metas[0].NodeRefs) != 1 {
 		t.Fatalf("metas = %+v %v", metas, err)
 	}
 	got, ok, err := s.GetSnapshot("s1")
-	if err != nil || !ok || !bytes.Equal(got, raw) {
-		t.Fatalf("get = %v %v, %d bytes", ok, err, len(got))
+	want, _ := json.Marshal(full)
+	if err != nil || !ok || string(got) != string(want) {
+		t.Fatalf("read back differs from the snapshot taken whole:\n%s\n%s", got, want)
 	}
 	if _, ok, _ := s.GetSnapshot("none"); ok {
 		t.Fatal("found a snapshot that was never stored")
+	}
+}
+
+func TestSnapshotTTLByCategory(t *testing.T) {
+	for cat, want := range map[string]time.Duration{snapshot.CategoryScored: 400 * 24 * time.Hour,
+		snapshot.CategoryDetectOnly: 90 * 24 * time.Hour, snapshot.CategoryUnscorable: 7 * 24 * time.Hour} {
+		if got := SnapshotTTL(cat); got != want {
+			t.Errorf("TTL(%s) = %v, want %v", cat, got, want)
+		}
+	}
+}
+
+// The cap deletes the lowest value first, oldest first, never a snapshot with
+// feedback, and then the node parts no snapshot refers to.
+func TestEnforceSnapshotCap(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	put := func(id, cat string, minutes int, node bool) {
+		snap := testSnapshot(id, at.Add(time.Duration(minutes)*time.Minute), node)
+		if err := s.PutSnapshot(SnapshotMeta{ID: id, TriggerID: "t-" + id, Category: cat, At: at.Add(time.Duration(minutes) * time.Minute)}, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("old-scored", snapshot.CategoryScored, 0, false)
+	put("new-unscorable", snapshot.CategoryUnscorable, 30, false)
+	put("old-detect", snapshot.CategoryDetectOnly, 1, true)
+	put("feedback-unscorable", snapshot.CategoryUnscorable, 2, false)
+	_ = s.PutNodePart(snapshot.NodePart{Node: "worker-1", Slot: at.Add(time.Minute).Truncate(10 * time.Minute), At: at})
+	if n, err := s.MarkSnapshotFeedback("t-feedback-unscorable"); err != nil || n != 1 {
+		t.Fatalf("feedback marked %d %v", n, err)
+	}
+	metas, _ := s.ListSnapshots(time.Time{})
+	one := metas[0].CompressedBytes
+	res, err := s.EnforceSnapshotCap(one*2 + one/2) // room for two snapshots
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]bool{}
+	after, _ := s.ListSnapshots(time.Time{})
+	for _, m := range after {
+		left[m.ID] = true
+	}
+	if !left["feedback-unscorable"] || !left["old-scored"] || left["new-unscorable"] || left["old-detect"] || res.Deleted != 2 {
+		t.Fatalf("left %v, result %+v: want the feedback one and the scored one", left, res)
+	}
+	if res.OrphanParts != 1 {
+		t.Fatalf("orphan parts removed = %d, want the part of the deleted detect-only snapshot", res.OrphanParts)
+	}
+	// Only feedback left over the cap: nothing more is deleted, and it is said.
+	res, _ = s.EnforceSnapshotCap(1)
+	after, _ = s.ListSnapshots(time.Time{})
+	if len(after) != 1 || after[0].ID != "feedback-unscorable" || !res.ProtectedOverCap {
+		t.Fatalf("after a tiny cap: %+v %+v", after, res)
 	}
 }

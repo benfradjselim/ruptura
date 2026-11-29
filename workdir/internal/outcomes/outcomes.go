@@ -51,11 +51,11 @@ var failureTypes = map[string][]string{
 	"recurrent_failure":  {journal.TypeOOMKilled, journal.TypeErrorExit, journal.TypeRestart},
 }
 
-// predictable are the journal types a forecast can announce, the ones a
+// Predictable reports the journal types a forecast can announce, the ones a
 // failure counts as missed for: an OOM kill and a capacity reached. Every other
 // failure is detect-only. The rule is fixed before any scoring (learning
 // engine design, Phase 0.6) and not tuned on results.
-func predictable(failureType string) bool {
+func Predictable(failureType string) bool {
 	return failureType == journal.TypeOOMKilled || strings.HasPrefix(failureType, journal.TypeFullPrefix)
 }
 
@@ -265,8 +265,8 @@ type Summary struct {
 	PredictableFails  int `json:"predictableFailures"`
 	Missed            int `json:"missed"`
 	MedianLeadSeconds int `json:"medianLeadSeconds"`
-	// DetectOnly counts the failures no forecast can announce by nature, such
-	// as a crash at start or an error exit: they are detected, never scored.
+	// DetectOnly counts the failures not predictable by the current engine,
+	// such as a crash at start or an error exit: they are detected, not scored.
 	DetectOnly int `json:"detectOnly"`
 }
 
@@ -303,7 +303,7 @@ func Summarize(alerts []Alert, failures []journal.Entry, from, to time.Time) Sum
 		if f.Start.Before(from) || f.Start.After(to) {
 			continue
 		}
-		if !predictable(f.Type) {
+		if !Predictable(f.Type) {
 			s.DetectOnly++
 			continue
 		}

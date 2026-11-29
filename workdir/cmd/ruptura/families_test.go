@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/benfradjselim/ruptura/internal/callgraph"
+	"github.com/benfradjselim/ruptura/internal/outcomes"
+	"github.com/benfradjselim/ruptura/internal/snapshot"
 	"github.com/benfradjselim/ruptura/internal/sources"
 )
 
@@ -50,5 +52,13 @@ func TestServiceNames(t *testing.T) {
 	}
 	if serviceNames(graph)("bad") != nil {
 		t.Fatal("names for a malformed workload key")
+	}
+}
+
+func TestAlertCategory(t *testing.T) {
+	for outcome, want := range map[string]string{outcomes.OutcomeOpen: snapshot.CategoryScored, outcomes.OutcomeDetected: snapshot.CategoryDetectOnly, outcomes.OutcomeUnscorable: snapshot.CategoryUnscorable} {
+		if got := alertCategory(outcomes.Alert{Outcome: outcome}); got != want {
+			t.Errorf("category(%s) = %s, want %s", outcome, got, want)
+		}
 	}
 }

@@ -274,8 +274,10 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	}
 	limits := newCeilings(os.Getenv("RUPTURA_DEFAULT_MEMORY_LIMITS"))
 	objects := failuremodes.NewObjects()
+	snapSources.NodeParts = store
 	snaps := newSnapshotter(store, snapSources)
 	go snaps.Run(ctx)
+	enforceSnapshotCap(ctx, store, cfg.StoragePath)
 	tracker := startFailureModes(ctx, os.Getenv("RUPTURA_THANOS_URL"), inf, store, limits, objects, readers, snaps)
 	switch {
 	case cfg.DemoMode:
