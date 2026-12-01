@@ -38,6 +38,8 @@ func (h *Handlers) NewRouter() http.Handler {
 	api.HandleFunc("/track-record", h.handleTrackRecord).Methods("GET")
 	api.HandleFunc("/journal", h.handleJournal).Methods("GET")
 	api.HandleFunc("/outcomes", h.handleOutcomes).Methods("GET")
+	api.HandleFunc("/outcomes/{id}/feedback", h.handleGetFeedback).Methods("GET")
+	api.HandleFunc("/outcomes/{id}/feedback", h.handlePostFeedback).Methods("POST")
 	api.HandleFunc("/families", h.handleFamilies).Methods("GET")
 	api.HandleFunc("/eventlog", h.handleEventLog).Methods("GET")
 	api.HandleFunc("/snapshots", h.handleSnapshots).Methods("GET")
