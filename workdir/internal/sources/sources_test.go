@@ -220,8 +220,11 @@ func TestCatalogCardsValid(t *testing.T) {
 	if standard == 0 || standard >= len(c.Cards) {
 		t.Fatalf("standard profile selects %d of %d cards", standard, len(c.Cards))
 	}
-	if got := len(c.CardsFor(ProfileDeep)); got != len(c.Cards) {
-		t.Fatalf("deep profile selects %d of %d cards", got, len(c.Cards))
+	if got := len(c.CardsFor(ProfileNode)); got != len(c.Cards) {
+		t.Fatalf("node profile selects %d of %d cards", got, len(c.Cards))
+	}
+	if got := len(c.CardsFor(ProfileDeepAlias)); got != len(c.Cards) {
+		t.Fatalf("deep alias selects %d of %d cards", got, len(c.Cards))
 	}
 }
 

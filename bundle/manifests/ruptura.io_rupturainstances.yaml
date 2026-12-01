@@ -134,7 +134,7 @@ spec:
                   properties:
                     profile:
                       type: string
-                      enum: [minimal, standard, full, deep]
+                      enum: [minimal, standard, full, node, deep]
                       default: standard
                     prometheus:
                       type: object
