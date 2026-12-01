@@ -3,6 +3,7 @@ package discovery
 import (
 	"strings"
 	"sync"
+	"time"
 )
 
 // WorkloadMeta holds the cached Kubernetes metadata for one workload.
@@ -51,7 +52,10 @@ type PodInfo struct {
 
 // cachedPod stores a pod and its owner reference for later workload association.
 type cachedPod struct {
-	info        PodInfo
+	info PodInfo
+	// started is when the pod's first container last started running, zero
+	// when it is not running.
+	started     time.Time
 	namespace   string
 	terminating bool   // deletionTimestamp is set
 	ownerKind   string // "StatefulSet", "DaemonSet", or "ReplicaSet"
@@ -229,6 +233,19 @@ func (c *MetadataCache) PodReplicaSet(ns, podName string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// PodStarted returns when the first container of a pod last started running,
+// or ok=false for an unknown pod or one not running.
+func (c *MetadataCache) PodStarted(ns, podName string) (time.Time, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for i := range c.pods {
+		if c.pods[i].namespace == ns && c.pods[i].info.Name == podName {
+			return c.pods[i].started, !c.pods[i].started.IsZero()
+		}
+	}
+	return time.Time{}, false
 }
 
 // PodRetiring reports whether a pod is on its way out: it is terminating, or it
