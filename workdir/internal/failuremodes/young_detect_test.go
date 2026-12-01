@@ -77,6 +77,7 @@ func TestYoungEstimate(t *testing.T) {
 // The young estimate reaches the workload answer through the tracker.
 func TestYoungEstimateThroughTracker(t *testing.T) {
 	tr := NewTracker()
+	tr.SetYoungPath(true)
 	w, pod := "shop/Deployment/api", "shop/api-1"
 	first, second := youngT0, youngT0.Add(6*time.Minute)
 	for age := time.Minute; age <= 4*time.Minute; age += time.Minute {
@@ -90,5 +91,25 @@ func TestYoungEstimateThroughTracker(t *testing.T) {
 	est, ok := tr.Worst(w, now)
 	if !ok || est.Reason != YoungReason || est.Pod != pod {
 		t.Fatalf("estimate = %+v, ok %v", est, ok)
+	}
+}
+
+// Off by default: the inputs are recorded, no estimate reaches Worst.
+func TestYoungPathOffByDefault(t *testing.T) {
+	tr := NewTracker()
+	w, pod := "shop/Deployment/api", "shop/api-1"
+	first, second := youngT0, youngT0.Add(6*time.Minute)
+	for age := time.Minute; age <= 4*time.Minute; age += time.Minute {
+		tr.ObserveYoung(w, pod, first.Add(age), first, leak(5*time.Minute)(age), 128*mib)
+	}
+	now := second.Add(2 * time.Minute)
+	for age := time.Minute; age <= 2*time.Minute; age += time.Minute {
+		tr.ObserveYoung(w, pod, second.Add(age), second, leak(5*time.Minute)(age), 128*mib)
+	}
+	if est, ok := tr.Worst(w, now); ok {
+		t.Fatalf("estimate with the path off: %+v", est)
+	}
+	if _, prev, _ := tr.YoungInputs(w, pod); len(prev) != 1 {
+		t.Fatalf("inputs not recorded with the path off: %d previous", len(prev))
 	}
 }

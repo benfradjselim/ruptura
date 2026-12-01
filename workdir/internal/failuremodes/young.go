@@ -30,6 +30,9 @@ type Incarnation struct {
 // youngState holds the inputs of the young-pod path: the current incarnation
 // of each pod, and the finished ones of each workload.
 type youngState struct {
+	// enabled turns on the young-pod estimates. The inputs are recorded
+	// either way, so history exists when the path is turned on.
+	enabled   bool
 	current   map[string]*Incarnation
 	workload  map[string]string
 	previous  map[string][]Incarnation
@@ -73,11 +76,25 @@ func (t *Tracker) ObserveYoung(workload, pod string, at, started time.Time, usag
 	}
 	cur.last = at
 	cur.Points = append(cur.Points, YoungPoint{Age: age, Usage: usage, Capacity: capacity})
+	if !y.enabled {
+		return
+	}
 	if est, ok := youngEstimate(*cur, y.previous[workload]); ok {
 		est.Pod = pod
 		y.estimates[pod] = youngForecast{estimate: est, at: at}
 	} else {
 		delete(y.estimates, pod)
+	}
+}
+
+// SetYoungPath turns the young-pod OOM estimates on or off. It is off by
+// default until the pre-registered Phase 0.5 test is passed.
+func (t *Tracker) SetYoungPath(enabled bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.young.enabled = enabled
+	if !enabled {
+		t.young.estimates = map[string]youngForecast{}
 	}
 }
 
