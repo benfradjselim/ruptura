@@ -30,13 +30,21 @@ type Incarnation struct {
 // youngState holds the inputs of the young-pod path: the current incarnation
 // of each pod, and the finished ones of each workload.
 type youngState struct {
-	current  map[string]*Incarnation
-	workload map[string]string
-	previous map[string][]Incarnation
+	current   map[string]*Incarnation
+	workload  map[string]string
+	previous  map[string][]Incarnation
+	estimates map[string]youngForecast
+}
+
+// youngForecast is the latest young-path estimate of a pod and when it was made.
+type youngForecast struct {
+	estimate Estimate
+	at       time.Time
 }
 
 func newYoungState() youngState {
-	return youngState{current: map[string]*Incarnation{}, workload: map[string]string{}, previous: map[string][]Incarnation{}}
+	return youngState{current: map[string]*Incarnation{}, workload: map[string]string{}, previous: map[string][]Incarnation{},
+		estimates: map[string]youngForecast{}}
 }
 
 // ObserveYoung records a memory sample taken at at of a container started at
@@ -50,6 +58,7 @@ func (t *Tracker) ObserveYoung(workload, pod string, at, started time.Time, usag
 	cur, ok := y.current[pod]
 	if ok && !cur.Start.Equal(started) {
 		y.file(y.workload[pod], *cur)
+		delete(y.estimates, pod)
 		ok = false
 	}
 	if !ok {
@@ -64,6 +73,12 @@ func (t *Tracker) ObserveYoung(workload, pod string, at, started time.Time, usag
 	}
 	cur.last = at
 	cur.Points = append(cur.Points, YoungPoint{Age: age, Usage: usage, Capacity: capacity})
+	if est, ok := youngEstimate(*cur, y.previous[workload]); ok {
+		est.Pod = pod
+		y.estimates[pod] = youngForecast{estimate: est, at: at}
+	} else {
+		delete(y.estimates, pod)
+	}
 }
 
 // YoungInputs returns the current incarnation of a pod, ok=false when none is
@@ -104,6 +119,7 @@ func (y *youngState) prune(cutoff time.Time) {
 			y.file(y.workload[pod], *cur)
 			delete(y.current, pod)
 			delete(y.workload, pod)
+			delete(y.estimates, pod)
 		}
 	}
 	oldest := cutoff.Add(-youngHistoryTTL)
