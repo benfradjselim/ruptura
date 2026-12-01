@@ -64,13 +64,18 @@ func main() {
 	}
 	logInfo("in-cluster client ready", "namespace", c.ns)
 
-	isOCP := c.routeAPIAvailable()
-	if isOCP {
-		logInfo("OpenShift detected — Route reconciliation enabled")
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	isOCP := detectOpenShift(ctx, c, sleepCtx(ctx))
+	if ctx.Err() != nil {
+		return
+	}
+	if isOCP {
+		logInfo("OpenShift detected — Route reconciliation enabled")
+	} else {
+		logInfo("plain Kubernetes detected — fixed UID and fsGroup on engine pods")
+	}
 	defer metricsSrv.Close()
 
 	ticker := time.NewTicker(*interval)
