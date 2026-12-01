@@ -25,7 +25,11 @@ func TestDetectOpenShift(t *testing.T) {
 		calls := 0
 		c := fakeServer(t, map[string]http.HandlerFunc{
 			"/apis/route.openshift.io/v1": func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(tc.statuses[min(calls, len(tc.statuses)-1)])
+				i := calls
+				if i >= len(tc.statuses) {
+					i = len(tc.statuses) - 1
+				}
+				w.WriteHeader(tc.statuses[i])
 				calls++
 			},
 		})

@@ -49,7 +49,10 @@ func detectOpenShift(ctx context.Context, c *k8sClient, wait func(time.Duration)
 		if ctx.Err() != nil {
 			return false
 		}
-		delay = min(delay*2, platformProbeMaxWait)
+		delay *= 2
+		if delay > platformProbeMaxWait {
+			delay = platformProbeMaxWait
+		}
 	}
 }
 
