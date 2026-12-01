@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// curve builds an incarnation sampled every step from age step to last, with
+// youngCurve builds an incarnation sampled every step from age step to last, with
 // usage(age) in bytes.
-func curve(start time.Time, step, last time.Duration, usage func(time.Duration) float64) Incarnation {
+func youngCurve(start time.Time, step, last time.Duration, usage func(time.Duration) float64) Incarnation {
 	in := Incarnation{Start: start}
 	for age := step; age <= last; age += step {
 		in.Points = append(in.Points, YoungPoint{Age: age, Usage: usage(age), Capacity: 128 * mib})
@@ -39,23 +39,23 @@ func TestYoungEstimate(t *testing.T) {
 		warn     bool
 		etf      time.Duration // expected, when warn
 	}{
-		{"repeated 5 min leak", []Incarnation{curve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
-			curve(youngT0, step, 2*time.Minute, leak(5*time.Minute)), true, 3 * time.Minute},
-		{"repeated 8 min leak, two previous", []Incarnation{curve(youngT0, step, 7*time.Minute, leak(8*time.Minute)), curve(youngT0, step, 7*time.Minute, leak(8*time.Minute))},
-			curve(youngT0, step, 3*time.Minute, leak(8*time.Minute)), true, 5 * time.Minute},
-		{"no previous incarnation", nil, curve(youngT0, step, 2*time.Minute, leak(5*time.Minute)), false, 0},
-		{"one sample only", []Incarnation{curve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
-			curve(youngT0, step, time.Minute, leak(5*time.Minute)), false, 0},
-		{"warm-up plateau at 70 %", []Incarnation{curve(youngT0, step, 10*time.Minute, plateau(0.70))},
-			curve(youngT0, step, 2*time.Minute, plateau(0.70)), false, 0},
-		{"high plateau at 88 %", []Incarnation{curve(youngT0, step, 10*time.Minute, plateau(0.88))},
-			curve(youngT0, step, 3*time.Minute, plateau(0.88)), false, 0},
-		{"current does not follow the previous curve", []Incarnation{curve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
-			curve(youngT0, step, 2*time.Minute, func(time.Duration) float64 { return 20 * mib }), false, 0},
-		{"previous curve too slow to be young", []Incarnation{curve(youngT0, step, 10*time.Minute, leak(60*time.Minute))},
-			curve(youngT0, step, 2*time.Minute, leak(60*time.Minute)), false, 0},
-		{"current already past the predicted kill", []Incarnation{curve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
-			curve(youngT0, step, 5*time.Minute, leak(5*time.Minute)), false, 0},
+		{"repeated 5 min leak", []Incarnation{youngCurve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
+			youngCurve(youngT0, step, 2*time.Minute, leak(5*time.Minute)), true, 3 * time.Minute},
+		{"repeated 8 min leak, two previous", []Incarnation{youngCurve(youngT0, step, 7*time.Minute, leak(8*time.Minute)), youngCurve(youngT0, step, 7*time.Minute, leak(8*time.Minute))},
+			youngCurve(youngT0, step, 3*time.Minute, leak(8*time.Minute)), true, 5 * time.Minute},
+		{"no previous incarnation", nil, youngCurve(youngT0, step, 2*time.Minute, leak(5*time.Minute)), false, 0},
+		{"one sample only", []Incarnation{youngCurve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
+			youngCurve(youngT0, step, time.Minute, leak(5*time.Minute)), false, 0},
+		{"warm-up plateau at 70 %", []Incarnation{youngCurve(youngT0, step, 10*time.Minute, plateau(0.70))},
+			youngCurve(youngT0, step, 2*time.Minute, plateau(0.70)), false, 0},
+		{"high plateau at 88 %", []Incarnation{youngCurve(youngT0, step, 10*time.Minute, plateau(0.88))},
+			youngCurve(youngT0, step, 3*time.Minute, plateau(0.88)), false, 0},
+		{"current does not follow the previous curve", []Incarnation{youngCurve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
+			youngCurve(youngT0, step, 2*time.Minute, func(time.Duration) float64 { return 20 * mib }), false, 0},
+		{"previous curve too slow to be young", []Incarnation{youngCurve(youngT0, step, 10*time.Minute, leak(60*time.Minute))},
+			youngCurve(youngT0, step, 2*time.Minute, leak(60*time.Minute)), false, 0},
+		{"current already past the predicted kill", []Incarnation{youngCurve(youngT0, step, 4*time.Minute, leak(5*time.Minute))},
+			youngCurve(youngT0, step, 5*time.Minute, leak(5*time.Minute)), false, 0},
 	} {
 		est, ok := youngEstimate(tc.current, tc.previous)
 		if ok != tc.warn {
