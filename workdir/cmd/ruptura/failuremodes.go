@@ -103,6 +103,21 @@ func newCeilings(raw string) *ceilings {
 // once each.
 var failureModesOutage = outage.New("failure modes: Prometheus", warnf)
 
+// youngLogSamples is the sample count at which an incarnation's young-pod
+// inputs are logged once, so they can be checked before a kill (W4).
+const youngLogSamples = 3
+
+// logYoungInputs logs the inputs of the young-pod path once per incarnation.
+func logYoungInputs(tracker *failuremodes.Tracker, workload, pod string) {
+	cur, prev, ok := tracker.YoungInputs(workload, pod)
+	if !ok || len(cur.Points) != youngLogSamples {
+		return
+	}
+	last := cur.Points[len(cur.Points)-1]
+	logger.Default.Info("young pod inputs", "workload", workload, "pod", pod, "started", cur.Start.UTC().Format(time.RFC3339),
+		"age", last.Age.String(), "samples", len(cur.Points), "previous_incarnations", len(prev))
+}
+
 // warnf writes a formatted warning.
 func warnf(format string, args ...interface{}) {
 	logger.Default.Warn(fmt.Sprintf(format, args...))
@@ -147,6 +162,7 @@ func pollFailureModes(ctx context.Context, source *sources.Thanos, catalog sourc
 			if signal.Name == youngSignal && reading.Capacity > 0 {
 				if started, ok := inf.PodStarted(reading.Namespace, reading.Pod); ok {
 					tracker.ObserveYoung(workload, pod, reading.At, started, reading.Usage, reading.Capacity)
+					logYoungInputs(tracker, workload, pod)
 				}
 			}
 		}
