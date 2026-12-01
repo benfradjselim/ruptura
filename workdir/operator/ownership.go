@@ -39,6 +39,12 @@ func claim(c *k8sClient, inst RupturaInstance, now time.Time) (string, error) {
 	ns, name := inst.Metadata.Namespace, inst.Metadata.Name
 	var lease Lease
 	err := c.get(leasePath(ns, name), &lease)
+	if isNotFound(err) && inst.Metadata.DeletionTimestamp != nil {
+		// An instance being deleted is not claimed again: a terminating
+		// namespace refuses new objects, and cleanup only deletes, so it is
+		// safe to run from any operator.
+		return "", nil
+	}
 	if isNotFound(err) {
 		lease = Lease{APIVersion: "coordination.k8s.io/v1", Kind: "Lease",
 			Metadata: ObjectMeta{Name: leaseName(name), Namespace: ns, Labels: map[string]string{managedByLabel: "ruptura-operator", instanceLabel: name}}}

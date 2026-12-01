@@ -170,3 +170,75 @@ func TestCleanup_RemovesTheLease(t *testing.T) {
 		t.Error("lease left after cleanup")
 	}
 }
+
+// A terminating namespace has lost the instance's Lease and refuses to create
+// one (403). Deletion must still run cleanup and release the finalizer, or the
+// namespace waits forever (lab, 2026-11-29 to 2026-12-01).
+func TestReconcile_DeletionInTerminatingNamespace(t *testing.T) {
+	ts := "2026-12-01T00:00:00Z"
+	inst := makeInstance("ev", "ruptura-evtest")
+	inst.Metadata.DeletionTimestamp = &ts
+	inst.Metadata.Finalizers = []string{finalizer}
+
+	leasePosted, finalizerRemoved := false, false
+	c := fakeServer(t, map[string]http.HandlerFunc{
+		leasesPath("ruptura-evtest"): func(w http.ResponseWriter, r *http.Request) {
+			leasePosted = true
+			w.WriteHeader(http.StatusForbidden)
+		},
+		leasePath("ruptura-evtest", "ev"): func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+		},
+		"/apis/ruptura.io/v1alpha1/namespaces/ruptura-evtest/rupturainstances/ev": func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPatch {
+				var body struct {
+					Metadata struct {
+						Finalizers []string `json:"finalizers"`
+					} `json:"metadata"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				finalizerRemoved = len(body.Metadata.Finalizers) == 0
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{}`))
+		},
+	})
+
+	if err := reconcile(context.Background(), c, inst, false); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if leasePosted {
+		t.Error("a Lease was created for an instance being deleted")
+	}
+	if !finalizerRemoved {
+		t.Error("finalizer was not released")
+	}
+}
+
+// A live Lease held by another operator is respected during deletion too.
+func TestReconcile_DeletionHeldElsewhereSkips(t *testing.T) {
+	ts := "2026-12-01T00:00:00Z"
+	inst := makeInstance("ev", "ns")
+	inst.Metadata.DeletionTimestamp = &ts
+	inst.Metadata.Finalizers = []string{finalizer}
+
+	patched := false
+	renew := time.Now().UTC().Format(time.RFC3339Nano)
+	c := fakeServer(t, map[string]http.HandlerFunc{
+		leasePath("ns", "ev"): func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(Lease{Spec: LeaseSpec{HolderIdentity: "other-operator", LeaseDurationSeconds: 120, RenewTime: renew}})
+		},
+		"/apis/ruptura.io/v1alpha1/namespaces/ns/rupturainstances/ev": func(w http.ResponseWriter, r *http.Request) {
+			patched = patched || r.Method == http.MethodPatch
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{}`))
+		},
+	})
+
+	if err := reconcile(context.Background(), c, inst, false); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if patched {
+		t.Error("cleanup ran on an instance another operator holds")
+	}
+}
