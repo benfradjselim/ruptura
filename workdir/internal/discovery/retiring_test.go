@@ -3,6 +3,7 @@ package discovery
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 func TestProgressingReplicaSet(t *testing.T) {
@@ -107,5 +108,36 @@ func TestMetadataCache_WorkloadForPodName(t *testing.T) {
 		if kind != tt.kind || name != tt.name || ok != tt.ok {
 			t.Errorf("WorkloadForPodName(%q) = %q %q %v, want %q %q %v", tt.pod, kind, name, ok, tt.kind, tt.name, tt.ok)
 		}
+	}
+}
+
+// W1: the container start time reaches the engine through the pod cache.
+func TestPodStarted(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+		want         time.Time
+		ok           bool
+	}{
+		{"running", `{"containerStatuses":[{"restartCount":2,"state":{"running":{"startedAt":"2026-12-01T12:00:00Z"}}}]}`, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), true},
+		{"waiting", `{"containerStatuses":[{"restartCount":3,"state":{"waiting":{"reason":"CrashLoopBackOff"}}}]}`, time.Time{}, false},
+		{"no status", `{}`, time.Time{}, false},
+	} {
+		var p k8sPod
+		raw := `{"metadata":{"name":"api-1","namespace":"shop","ownerReferences":[{"kind":"ReplicaSet","name":"api-5d"}]},"status":` + tc.status + `}`
+		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+			t.Fatal(err)
+		}
+		cp, ok := toCachedPod(p)
+		if !ok {
+			t.Fatalf("%s: not cached", tc.name)
+		}
+		c := &MetadataCache{pods: []cachedPod{cp}}
+		got, ok := c.PodStarted("shop", "api-1")
+		if ok != tc.ok || !got.Equal(tc.want) {
+			t.Errorf("%s: started %v ok %v, want %v %v", tc.name, got, ok, tc.want, tc.ok)
+		}
+	}
+	if _, ok := (&MetadataCache{}).PodStarted("shop", "nope"); ok {
+		t.Error("unknown pod reported started")
 	}
 }

@@ -72,6 +72,11 @@ type k8sPod struct {
 		Phase             string `json:"phase"`
 		ContainerStatuses []struct {
 			RestartCount int `json:"restartCount"`
+			State        struct {
+				Running struct {
+					StartedAt string `json:"startedAt"`
+				} `json:"running"`
+			} `json:"state"`
 		} `json:"containerStatuses"`
 	} `json:"status"`
 }
@@ -136,12 +141,16 @@ func toCachedPod(p k8sPod) (cachedPod, bool) {
 	}
 	owner := p.Metadata.OwnerReferences[0]
 	restarts := 0
+	var started time.Time
 	if len(p.Status.ContainerStatuses) > 0 {
 		restarts = p.Status.ContainerStatuses[0].RestartCount
+		// An unparsable or absent time leaves started zero: not running.
+		started, _ = time.Parse(time.RFC3339, p.Status.ContainerStatuses[0].State.Running.StartedAt)
 	}
 	return cachedPod{
 		namespace:   p.Metadata.Namespace,
 		terminating: p.Metadata.DeletionTimestamp != "",
+		started:     started,
 		ownerKind:   owner.Kind,
 		ownerName:   owner.Name,
 		info: PodInfo{

@@ -19,7 +19,10 @@ import (
 
 const (
 	failureModePollInterval = 30 * time.Second
-	failureModePodTTL       = 10 * time.Minute
+	// youngSignal is the catalog signal the young-pod OOM path reads: memory
+	// against the container limit.
+	youngSignal       = "memory_saturation"
+	failureModePodTTL = 10 * time.Minute
 	// failureModeSaveInterval is how often the tracker state is saved, so a
 	// restart loses at most this much history.
 	failureModeSaveInterval = time.Minute
@@ -141,6 +144,11 @@ func pollFailureModes(ctx context.Context, source *sources.Thanos, catalog sourc
 				}
 			}
 			tracker.Observe(workload, pod, now, reading.Usage, reading.Capacity, reading.Restarts)
+			if signal.Name == youngSignal && reading.Capacity > 0 {
+				if started, ok := inf.PodStarted(reading.Namespace, reading.Pod); ok {
+					tracker.ObserveYoung(workload, pod, reading.At, started, reading.Usage, reading.Capacity)
+				}
+			}
 		}
 	}
 	if !failed {

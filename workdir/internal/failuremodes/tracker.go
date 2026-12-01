@@ -58,12 +58,13 @@ type Tracker struct {
 	outcomeRecorder func(at time.Time, lead time.Duration)
 	versions        map[string]string
 	releases        map[string]*releaseState
+	young           youngState
 }
 
 // NewTracker returns an empty tracker.
 func NewTracker() *Tracker {
 	return &Tracker{pods: make(map[string]*podState), replicas: make(map[string]replicaState), rollouts: make(map[string]time.Time), failures: make(map[string][]time.Time), forecasts: make(map[string]time.Time),
-		versions: make(map[string]string), releases: make(map[string]*releaseState)}
+		versions: make(map[string]string), releases: make(map[string]*releaseState), young: newYoungState()}
 }
 
 func (s *podState) recordRestarts(at time.Time, restarts int) bool {
@@ -345,6 +346,7 @@ func (t *Tracker) Prune(cutoff time.Time) {
 			delete(t.versions, pod)
 		}
 	}
+	t.young.prune(cutoff)
 	for workload, release := range t.releases {
 		release.prune(cutoff)
 		if len(release.pods) == 0 && len(release.profiles) == 0 {

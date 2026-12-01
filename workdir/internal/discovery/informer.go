@@ -105,6 +105,14 @@ func (inf *Informer) WorkloadForPodName(ns, podName string) (kind, name string, 
 	return inf.cache.WorkloadForPodName(ns, podName)
 }
 
+// PodStarted returns when the first container of a pod last started running.
+func (inf *Informer) PodStarted(ns, podName string) (time.Time, bool) {
+	if inf == nil || inf.cache == nil {
+		return time.Time{}, false
+	}
+	return inf.cache.PodStarted(ns, podName)
+}
+
 // PodRetiring reports whether a pod is terminating or belongs to a superseded
 // ReplicaSet of its Deployment.
 func (inf *Informer) PodRetiring(ns, podName string) bool {
