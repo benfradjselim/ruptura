@@ -156,20 +156,6 @@ func (c *k8sClient) patchStatus(path string, status interface{}) error {
 	return nil
 }
 
-// routeAPIAvailable returns true when the OpenShift Route API group is present.
-func (c *k8sClient) routeAPIAvailable() bool {
-	req, _ := http.NewRequest(http.MethodGet, c.host+"/apis/route.openshift.io/v1", nil)
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
-}
-
 // delete removes a resource by path. A 404 is treated as success (already gone).
 func (c *k8sClient) delete(path string) error {
 	req, _ := http.NewRequest(http.MethodDelete, c.host+path, nil)
