@@ -20,3 +20,21 @@ func TestParseObjectEvents(t *testing.T) {
 		t.Fatalf("second (series) = %+v", got[1])
 	}
 }
+
+func TestRawEventToWatched(t *testing.T) {
+	var e rawEvent
+	e.Metadata.UID = "u1"
+	e.Type, e.Reason, e.Count = "Warning", "BackOff", 0
+	e.Series.Count = 7
+	e.Series.LastObservedTime = time.Date(2026, 11, 29, 10, 5, 0, 0, time.UTC)
+	e.EventTime = time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	e.InvolvedObject.Kind, e.InvolvedObject.Namespace, e.InvolvedObject.Name = "Pod", "shop", "api-1"
+	w := e.toWatched()
+	if w.UID != "u1" || w.Count != 7 || !w.First.Equal(e.EventTime) || !w.Last.Equal(e.Series.LastObservedTime) || w.Name != "api-1" {
+		t.Fatalf("watched = %+v", w)
+	}
+	var single rawEvent
+	if single.toWatched().Count != 1 {
+		t.Fatal("an event with no count is one occurrence")
+	}
+}

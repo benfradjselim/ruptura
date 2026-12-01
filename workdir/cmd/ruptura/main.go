@@ -251,6 +251,10 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	if inf != nil {
 		snapSources.Events, snapSources.Changes = inf, inf.RecentChanges
 	}
+	if rec := startEventLog(ctx, inf, store); rec != nil {
+		snapSources.EventLog = eventLogReader(rec, store)
+		handlers.SetEventLog(eventLogStats{rec: rec, store: store})
+	}
 	if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 		if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {
 			snapSources.Prometheus = source

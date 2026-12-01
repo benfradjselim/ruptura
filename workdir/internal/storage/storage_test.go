@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/eventlog"
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/internal/snapshot"
@@ -327,5 +328,41 @@ func TestEnforceSnapshotCap(t *testing.T) {
 	after, _ = s.ListSnapshots(time.Time{})
 	if len(after) != 1 || after[0].ID != "feedback-unscorable" || !res.ProtectedOverCap {
 		t.Fatalf("after a tiny cap: %+v %+v", after, res)
+	}
+}
+
+func TestEventLogRoundTrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+	if _, ok, err := s.EventMark(); ok || err != nil {
+		t.Fatalf("mark before any: %v %v", ok, err)
+	}
+	g := eventlog.Group{ID: "g", Kind: "Pod", Namespace: "shop", Name: "api-1", Reason: "BackOff", Count: 3, First: at, Last: at.Add(time.Minute)}
+	if err := s.PutEventGroup(g); err != nil {
+		t.Fatal(err)
+	}
+	g.Count, g.Last = 5, at.Add(2*time.Minute)
+	_ = s.PutEventGroup(g) // same group, updated
+	_ = s.PutEventLoss(eventlog.Loss{Namespace: "noisy", Minute: at, Dropped: 7})
+	_ = s.PutEventMark(at.Add(2 * time.Minute))
+	groups, err := s.ListEventGroups(at.Add(90*time.Second), at.Add(time.Hour))
+	if err != nil || len(groups) != 1 || groups[0].Count != 5 {
+		t.Fatalf("groups = %+v %v", groups, err)
+	}
+	if none, _ := s.ListEventGroups(at.Add(time.Hour), at.Add(2*time.Hour)); len(none) != 0 {
+		t.Fatalf("groups after their last occurrence: %+v", none)
+	}
+	if losses, _ := s.ListEventLosses(at); len(losses) != 1 || losses[0].Dropped != 7 {
+		t.Fatalf("losses = %+v", losses)
+	}
+	if mark, ok, _ := s.EventMark(); !ok || !mark.Equal(at.Add(2*time.Minute)) {
+		t.Fatalf("mark = %v %v", mark, ok)
+	}
+	if n, b, _ := s.PrefixSize("ev:"); n != 1 || b == 0 {
+		t.Fatalf("ev: size = %d records %d bytes", n, b)
 	}
 }
