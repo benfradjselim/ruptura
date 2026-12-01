@@ -1,0 +1,4 @@
+# Pinned for reproducible bench runs (learning-engine.md section 13).
+pyarrow==17.0.0
+PyYAML==6.0.2
+pytest==8.3.3
