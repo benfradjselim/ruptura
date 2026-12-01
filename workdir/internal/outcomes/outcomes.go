@@ -268,6 +268,9 @@ type Summary struct {
 	// DetectOnly counts the failures not predictable by the current engine,
 	// such as a crash at start or an error exit: they are detected, not scored.
 	DetectOnly int `json:"detectOnly"`
+	// Confirmed and Rejected count the verdicts people gave on these alerts.
+	Confirmed int `json:"confirmed"`
+	Rejected  int `json:"rejected"`
 }
 
 // Summarize counts the outcomes of alerts first seen in [from, to] and the

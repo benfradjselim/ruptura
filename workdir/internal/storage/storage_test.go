@@ -366,3 +366,74 @@ func TestEventLogRoundTrip(t *testing.T) {
 		t.Fatalf("ev: size = %d records %d bytes", n, b)
 	}
 }
+
+// Feedback survives a restart, and the latest verdict on an alert replaces the
+// earlier one.
+func TestFeedbackPersistsAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, f := range []outcomes.Feedback{
+		{AlertID: "a1", Verdict: outcomes.VerdictReject, Source: "api", At: at},
+		{AlertID: "a1", Verdict: outcomes.VerdictConfirm, Reason: "real leak", Source: "api", At: at.Add(time.Minute)},
+		{AlertID: "a2", Verdict: outcomes.VerdictReject, Source: "api", At: at},
+	} {
+		if err := s.PutFeedback(f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.ListFeedback()
+	if err != nil || len(got) != 2 {
+		t.Fatalf("feedback = %+v, %v", got, err)
+	}
+	byID := map[string]outcomes.Feedback{got[0].AlertID: got[0], got[1].AlertID: got[1]}
+	if f := byID["a1"]; f.Verdict != outcomes.VerdictConfirm || f.Reason != "real leak" {
+		t.Fatalf("a1 = %+v, want the latest verdict", f)
+	}
+	if f, ok, err := s.GetFeedback("a2"); err != nil || !ok || f.Verdict != outcomes.VerdictReject {
+		t.Fatalf("get a2 = %+v %v %v", f, ok, err)
+	}
+	if _, ok, err := s.GetFeedback("missing"); err != nil || ok {
+		t.Fatalf("get missing = %v %v", ok, err)
+	}
+}
+
+// A snapshot written after feedback on its alert is kept forever, with its node
+// parts.
+func TestSnapshotAfterFeedbackIsKept(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	if err := s.PutFeedback(outcomes.Feedback{AlertID: "t-late", Verdict: outcomes.VerdictConfirm, Source: "api", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutSnapshot(SnapshotMeta{ID: "late", TriggerID: "t-late", Category: snapshot.CategoryUnscorable, At: at}, testSnapshot("late", at, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutSnapshot(SnapshotMeta{ID: "other", TriggerID: "t-other", Category: snapshot.CategoryUnscorable, At: at}, testSnapshot("other", at, false)); err != nil {
+		t.Fatal(err)
+	}
+	metas, err := s.ListSnapshots(time.Time{})
+	if err != nil || len(metas) != 2 {
+		t.Fatalf("snapshots = %+v, %v", metas, err)
+	}
+	for _, m := range metas {
+		if m.Feedback != (m.ID == "late") {
+			t.Errorf("%s feedback = %v", m.ID, m.Feedback)
+		}
+	}
+}

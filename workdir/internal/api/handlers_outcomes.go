@@ -14,6 +14,8 @@ type outcomesResponse struct {
 	Since   time.Time        `json:"since"`
 	Summary outcomes.Summary `json:"summary"`
 	Alerts  []outcomes.Alert `json:"alerts"`
+	// Feedback holds the verdicts given on these alerts.
+	Feedback []outcomes.Feedback `json:"feedback"`
 }
 
 // handleOutcomes returns the alerts shown since a time, each with its outcome,
@@ -44,5 +46,21 @@ func (h *Handlers) handleOutcomes(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "journal could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, outcomesResponse{Since: since.UTC(), Summary: outcomes.Summarize(alerts, failures, since, now), Alerts: alerts})
+	feedback, err := h.store.ListFeedback()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "feedback could not be read")
+		return
+	}
+	shown := make(map[string]bool, len(alerts))
+	for _, a := range alerts {
+		shown[a.ID] = true
+	}
+	given := []outcomes.Feedback{}
+	for _, f := range feedback {
+		if shown[f.AlertID] {
+			given = append(given, f)
+		}
+	}
+	summary := outcomes.WithFeedback(outcomes.Summarize(alerts, failures, since, now), alerts, given, since, now)
+	writeJSON(w, http.StatusOK, outcomesResponse{Since: since.UTC(), Summary: summary, Alerts: alerts, Feedback: given})
 }

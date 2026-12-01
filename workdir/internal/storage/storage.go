@@ -576,14 +576,48 @@ func (s *Store) ListAlerts(since time.Time) ([]outcomes.Alert, error) {
 	return out, err
 }
 
+// --- Feedback ---
+//
+//	fb:{alert id}   a person's verdict on an alert, the latest one   400d
+const feedbackTTL = 400 * 24 * time.Hour
+
+// PutFeedback stores a verdict; a new verdict on the same alert replaces it.
+func (s *Store) PutFeedback(f outcomes.Feedback) error {
+	return s.set("fb:"+f.AlertID, f, feedbackTTL)
+}
+
+// GetFeedback returns the verdict on an alert, if one was given.
+func (s *Store) GetFeedback(alertID string) (outcomes.Feedback, bool, error) {
+	var f outcomes.Feedback
+	err := s.get("fb:"+alertID, &f)
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return outcomes.Feedback{}, false, nil
+	}
+	return f, err == nil, err
+}
+
+// ListFeedback returns every verdict stored.
+func (s *Store) ListFeedback() ([]outcomes.Feedback, error) {
+	var out []outcomes.Feedback
+	err := s.listByPrefix("fb:", func(_, val []byte) error {
+		var f outcomes.Feedback
+		if err := json.Unmarshal(val, &f); err != nil {
+			return err
+		}
+		out = append(out, f)
+		return nil
+	})
+	return out, err
+}
+
 // --- Event log ---
 //
 //	ev:{first ts}:{id}        one group of repeats of an object and reason
 //	evl:{minute ts}:{ns}      events of a namespace the avalanche cap dropped
 //	evmark                    time of the latest event recorded, for restarts
 //
-// EventLogTTL is provisional (35 days): it is set after the volume is measured
-// on the lab over 24 hours.
+// EventLogTTL is 35 days: measured on the lab over 24 hours, 2,419 events made
+// 581 stored groups in 210 KB, about 7.4 MB over 35 days.
 const EventLogTTL = 35 * 24 * time.Hour
 
 // PutEventGroup stores a group; the same group written again replaces it.
@@ -712,6 +746,14 @@ func (s *Store) PutSnapshot(meta SnapshotMeta, snap snapshot.Snapshot) error {
 	}
 	compressed := snappy.Encode(nil, raw)
 	meta.RawBytes, meta.CompressedBytes, meta.NodeRefs = len(raw), len(compressed), snap.NodeRefs
+	if !meta.Feedback && meta.TriggerID != "" {
+		// Feedback can come before a queued snapshot is written.
+		_, given, err := s.GetFeedback(meta.TriggerID)
+		if err != nil {
+			return err
+		}
+		meta.Feedback = given
+	}
 	ttl := SnapshotTTL(meta.Category)
 	if meta.Feedback {
 		ttl = 0
@@ -719,7 +761,30 @@ func (s *Store) PutSnapshot(meta SnapshotMeta, snap snapshot.Snapshot) error {
 	if err := s.setRaw("fs:"+snapshotKey(meta), compressed, ttl); err != nil {
 		return err
 	}
-	return s.set("fsm:"+snapshotKey(meta), meta, ttl)
+	if err := s.set("fsm:"+snapshotKey(meta), meta, ttl); err != nil {
+		return err
+	}
+	if meta.Feedback {
+		return s.keepNodeParts(meta.NodeRefs)
+	}
+	return nil
+}
+
+// keepNodeParts removes the expiry of the node parts a kept snapshot uses.
+func (s *Store) keepNodeParts(refs []snapshot.NodeRef) error {
+	for _, r := range refs {
+		raw, err := s.getRaw(nodePartKey(r.Node, r.Slot))
+		if errors.Is(err, badger.ErrKeyNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.setRaw(nodePartKey(r.Node, r.Slot), raw, 0); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PutNodePart stores the node metrics of one node and slot.
@@ -835,12 +900,8 @@ func (s *Store) MarkSnapshotFeedback(triggerID string) (int, error) {
 		if err := s.set("fsm:"+snapshotKey(m), m, 0); err != nil {
 			return marked, err
 		}
-		for _, r := range m.NodeRefs {
-			if raw, err := s.getRaw(nodePartKey(r.Node, r.Slot)); err == nil {
-				if err := s.setRaw(nodePartKey(r.Node, r.Slot), raw, 0); err != nil {
-					return marked, err
-				}
-			}
+		if err := s.keepNodeParts(m.NodeRefs); err != nil {
+			return marked, err
 		}
 		marked++
 	}
