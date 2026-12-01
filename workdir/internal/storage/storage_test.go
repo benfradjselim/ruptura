@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/eventlog"
 	"github.com/benfradjselim/ruptura/internal/journal"
 	"github.com/benfradjselim/ruptura/internal/outcomes"
 	"github.com/benfradjselim/ruptura/internal/snapshot"
