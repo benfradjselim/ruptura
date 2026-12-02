@@ -37,6 +37,7 @@ def test_replay_matches_live_predict_linear(tmp_path):
     for i in ids:
         exp = read_experiment(tmp_path / i)
         replayed |= {(round(w.t), p05.workload_of_pod(w.object.split("/", 1)[1])) for w in replay.run(PredictLinear(), exp)}
+    # Live firings are per series too; both sides are compared per workload and instant.
     live = live_firings(os.path.join(RAW, "pl.txt"))
     union = live | replayed
     agreement = len(live & replayed) / len(union) if union else 1.0

@@ -32,22 +32,32 @@ def iso(s):
 
 
 def workload_of_pod(pod):
-    return f"{NS}/Deployment/" + re.sub(r"-[a-z0-9]+-[a-z0-9]+$", "", pod)
+    """The Deployment of a pod name, or of an incarnation object pod#container."""
+    return f"{NS}/Deployment/" + re.sub(r"-[a-z0-9]+-[a-z0-9]+$", "", pod.split("#")[0])
 
 
 def promtool_rows(path):
-    """(t, pod object, workload, value) from a promtool range dump, one series
-    per pod as Prometheus has it: a rollout overlaps two pods, each with its own
-    curve."""
-    rows, pod = [], None
+    """(t, object, workload, value) from a promtool range dump, one series per
+    container incarnation as Prometheus has it: a restarted container keeps its
+    pod name but gets a new container id, so the object is pod#container-id
+    when the dump has an id label, the pod otherwise (limits)."""
+    rows, obj = [], None
     for line in open(path):
         m = re.search(r'pod="([^"]+)"', line)
         if m:
-            pod = m.group(1)
+            cid = re.search(r"crio-([0-9a-f]{12})", line)
+            obj = f"{NS}/{m.group(1)}" + (f"#{cid.group(1)}" if cid else "")
         for v, t in re.findall(r"([0-9.e+-]+) @\[([0-9.]+)\]", line):
-            if pod:
-                rows.append((float(t), f"{NS}/{pod}", workload_of_pod(pod), float(v)))
+            if obj:
+                rows.append((float(t), obj, workload_of_pod(obj.split("/", 1)[1]), float(v)))
     return sorted(rows)
+
+
+def incarnation_of(kill_pod, started, series_starts):
+    """The incarnation object of a killed container: the series of that pod whose
+    first sample is the closest to the container's start time."""
+    candidates = [(abs(first - started), obj) for obj, first in series_starts.items() if obj.split("#")[0] == kill_pod]
+    return min(candidates)[1] if candidates else kill_pod
 
 
 def kills(path):
@@ -82,12 +92,18 @@ def convert(raw, out):
     written = []
     for name in POSITIVE + DECOYS + NEGATIVES:
         w = f"{NS}/Deployment/{name}"
-        series = [(t, pod, ROLE, v) for t, pod, wl, v in usage if wl == w]
+        series = [(t, obj, ROLE, v) for t, obj, wl, v in usage if wl == w]
         if not series:
             continue
-        failures = [{"type": "oom_killed", "level": "container", "object": pod, "workload": w, "start": k,
+        firsts = {}
+        for t, obj, _, _ in series:
+            firsts.setdefault(obj, t)
+        failures = [{"type": "oom_killed", "level": "container", "object": incarnation_of(pod, s, firsts), "workload": w, "start": k,
                      "groundTruth": {"start": s, "consequence": k, "consequenceKind": "restart"}, "source": "kubernetes lastState"}
                     for wl, pod, s, k in kill_rows if wl == w]
+        # Limits are per pod: give each incarnation its pod's limit.
+        pod_limits = [(t, pod, v) for t, pod, wl, v in limits if wl == w]
+        limit_rows = [(t, obj, ROLE, v) for obj in firsts for t, pod, v in pod_limits if pod == obj.split("#")[0]]
         inj = [{"fault": name, "object": w, "start": starts[w], "seed": 0}] if w in starts else []
         manifest = {
             "id": f"p05-{name}", "source": "lab", "licence": "LicenseRef-ruptura-internal", "converter": CONVERTER,
@@ -100,8 +116,7 @@ def convert(raw, out):
             "label": label_of(name),
         }
         labels = {"failures": failures, "injections": inj, "controls": [] if name in POSITIVE else [w]}
-        write_experiment(out / manifest["id"], manifest, labels, series,
-                         [(t, pod, ROLE, v) for t, pod, wl, v in limits if wl == w])
+        write_experiment(out / manifest["id"], manifest, labels, series, limit_rows)
         written.append(manifest["id"])
     return written
 
