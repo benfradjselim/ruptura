@@ -142,7 +142,7 @@ spec:
                   properties:
                     profile:
                       type: string
-                      enum: [minimal, standard, full, deep]
+                      enum: [minimal, standard, full, node, deep]
                       default: standard
                     prometheus:
                       type: object
@@ -493,7 +493,7 @@ rules:
   - apiGroups: ["ruptura.io"]
     resources: ["rupturainstances", "rupturainstances/status"]
     verbs: ["get", "list", "watch", "update", "patch"]
-  # Manage Deployments, and the node agent DaemonSet of the deep profile
+  # Manage Deployments, and the node agent DaemonSet of the node profile
   - apiGroups: ["apps"]
     resources: ["deployments", "daemonsets"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

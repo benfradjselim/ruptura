@@ -16,7 +16,16 @@ const (
 )
 
 // agentEnabled reports whether the instance asks for the node agent.
-func agentEnabled(spec RupturaInstanceSpec) bool { return spec.Input.Profile == "deep" }
+func agentEnabled(spec RupturaInstanceSpec) bool { return inputProfile(spec) == "node" }
+
+// inputProfile returns the instance's input profile, with the former name
+// "deep" read as "node".
+func inputProfile(spec RupturaInstanceSpec) string {
+	if spec.Input.Profile == "deep" {
+		return "node"
+	}
+	return spec.Input.Profile
+}
 
 func agentName(name string) string { return name + "-agent" }
 
@@ -32,7 +41,7 @@ func agentReaderBindingName(ns, name string) string {
 }
 
 // reconcileAgent deploys the node agent on every node when the instance uses
-// the deep profile, or removes it otherwise.
+// the node profile, or removes it otherwise.
 func reconcileAgent(c *k8sClient, ns, name, image string, isOCP bool, spec RupturaInstanceSpec, labels map[string]string) error {
 	if !agentEnabled(spec) {
 		return deleteAgent(c, ns, name)

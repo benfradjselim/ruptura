@@ -26,12 +26,15 @@ type Signal struct {
 const (
 	ProfileMinimal  = "minimal"
 	ProfileStandard = "standard"
-	// ProfileDeep adds the node agent's readings to the standard profile.
-	ProfileDeep = "deep"
+	// ProfileNode adds the node agent's readings to the standard profile.
+	ProfileNode = "node"
+	// ProfileDeepAlias is the former name of ProfileNode, still accepted from
+	// instances written for operator 1.5.0.
+	ProfileDeepAlias = "deep"
 )
 
 // profileRank orders the profiles: a wider one keeps the narrower ones.
-var profileRank = map[string]int{ProfileMinimal: 1, ProfileStandard: 2, ProfileDeep: 3}
+var profileRank = map[string]int{ProfileMinimal: 1, ProfileStandard: 2, ProfileNode: 3, ProfileDeepAlias: 3}
 
 // Role is one measure with a meaning, independent of the metric that provides it.
 type Role struct {

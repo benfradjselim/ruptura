@@ -650,7 +650,7 @@ cards:
     source: agent-node-pids
     horizon: 1h
     severity: critical
-    profile: deep
+    profile: node
     unit: count
     action: Find the pods that start many processes or threads on this node and set a PID limit, before new processes cannot start
   - id: pid-exhaustion-pod
@@ -661,7 +661,7 @@ cards:
     source: agent-pod-pids
     horizon: 1h
     severity: critical
-    profile: deep
+    profile: node
     unit: count
     action: Find the thread or process leak in this pod, or raise its PID limit, before it cannot start new threads
   - id: network-policy-drops-ovn
@@ -673,7 +673,7 @@ cards:
     raiseAfter: 10m
     clearAfter: 5m
     severity: warning
-    profile: deep
+    profile: node
     evidence: OVN-Kubernetes logs packets dropped by a network policy of this namespace (ACL audit logging on)
     action: Check the network policies changed recently and the traffic they now deny; allow it if the calls are wanted
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -11,7 +12,7 @@ const (
 	testAgentSAPath   = "/api/v1/namespaces/ruptura-system/serviceaccounts/ruptura-agent"
 	testAgentCRBPath  = "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/ruptura-ruptura-system-ri-agent-reader"
 	testAgentSCCPath  = "/apis/rbac.authorization.k8s.io/v1/namespaces/ruptura-system/rolebindings/ri-agent-scc"
-	testAgentProfile  = "deep"
+	testAgentProfile  = "node"
 	testAgentOTLPPort = "http://ri.ruptura-system:4318"
 )
 
@@ -72,11 +73,29 @@ func TestReconcile_AgentRemovedWithoutDeepProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := rec.get(http.MethodPatch, testAgentDSPath); ok {
-		t.Fatal("agent applied without the deep profile")
+		t.Fatal("agent applied without the node profile")
 	}
 	for _, path := range []string{testAgentDSPath, testAgentCRBPath} {
 		if _, ok := rec.get(http.MethodDelete, path); !ok {
 			t.Fatalf("%s not deleted", path)
+		}
+	}
+}
+
+// The former profile name "deep" still enables the agent and reaches the
+// engine as "node".
+func TestInputProfileDeepAlias(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{{"deep", "node"}, {"node", "node"}, {"standard", "standard"}, {"", ""}} {
+		spec := RupturaInstanceSpec{}
+		spec.Input.Profile = tc.in
+		if got := inputProfile(spec); got != tc.want {
+			t.Errorf("inputProfile(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		if agentEnabled(spec) != (tc.want == "node") {
+			t.Errorf("agentEnabled(%q) = %v", tc.in, agentEnabled(spec))
+		}
+		if err := validateSpec(spec); err != nil && strings.Contains(err.Error(), "input.profile") {
+			t.Errorf("validateSpec(%q): %v", tc.in, err)
 		}
 	}
 }
