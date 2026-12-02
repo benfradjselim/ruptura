@@ -72,5 +72,7 @@ def test_replay_matches_live_predict_linear(tmp_path):
     union = set(live) | replayed
     agreement = len(both) / len(union) if union else 1.0
     missed = [(k, o) for k, o in live.items() if k not in replayed]
+    # Shown whether the test passes or fails (run-lab.sh prints passed output).
+    print(f"W2 agreement {agreement:.4f}: live {len(live)}, replayed {len(replayed)}, both {len(both)}")
     assert agreement >= MIN_AGREEMENT, (f"agreement {agreement:.3f}: live {len(live)}, replayed {len(replayed)}, both {len(both)}; "
                                         + explain(missed, samples, limits))

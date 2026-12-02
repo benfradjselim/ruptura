@@ -16,5 +16,5 @@ podman run --rm --memory=4g $mount $env docker.io/library/python:3.11 sh -c "
   git clone -q --depth 3 --branch $BRANCH https://github.com/benfradjselim/ruptura /src && cd /src/bench || exit 1
   echo head \$(git rev-parse --short HEAD)
   pip install -q -r requirements.txt >/dev/null 2>&1 || { echo BENCH_FAIL pip; exit 1; }
-  python3 -m pytest -q tests 2>&1 | tail -25
+  python3 -m pytest -q -rP tests 2>&1 | tail -40
 "
