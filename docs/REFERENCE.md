@@ -23,6 +23,7 @@ The operator sets these from a `RupturaInstance`. Set them yourself only when yo
 | `RUPTURA_ALERTMANAGER_CA_FILE` | Extra CA file trusted for Alertmanager, such as the OpenShift service CA. |
 | `RUPTURA_INGEST_RPS` | Rate limit of the OTLP receiver, requests per second. |
 | `RUPTURA_EDITION` | Keep `community`. |
+| `RUPTURA_YOUNG_OOM` | `true` turns on the experimental OOM warning for pods younger than 10 minutes. Off by default. |
 | `LOG_LEVEL` | `debug`, `info`, `warn` or `error`. |
 
 Flags: `--port` for the HTTP API (default 8080), `--otlp-grpc-port` for OTLP gRPC (default 4317), `--otlp-http-port` for OTLP HTTP at `/v1/metrics`, `/v1/logs`, `/v1/traces` and Prometheus remote write at `/api/v1/write` (default 4318), `--storage` for the data directory.
