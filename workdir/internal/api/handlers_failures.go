@@ -172,8 +172,7 @@ func failureResult(workload, state string, est *failuremodes.Estimate, crashLoop
 		result.RecommendedAction = estimateAction(*est)
 		result.Evidence = failureEvidence(*est)
 		result.Kind = failureKindDetected
-		switch est.Mode {
-		case failuremodes.ModeSaturation, failuremodes.ModeMemoryBeyondUsual, failuremodes.ModeRecurrentFailure, failuremodes.ModeReleaseRegression, failuremodes.ModeReplicaDivergence:
+		if est.Mode.Forecast() {
 			result.Kind = failureKindPredicted
 			result.ETASeconds = int(est.ETF.Seconds())
 			result.ETAEarlySeconds = int(est.ETFEarly.Seconds())

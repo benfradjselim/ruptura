@@ -226,9 +226,38 @@ func (t *Tracker) ObserveCondition(workload, pod string, at time.Time, ratio flo
 func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.worstLocked(workload, now, nil)
+}
+
+// Forecasts returns every forecast the tracker holds for a workload now, the
+// candidates Worst weighs whose mode forecasts a failure, earliest first.
+func (t *Tracker) Forecasts(workload string, now time.Time) []Estimate {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var out []Estimate
+	t.worstLocked(workload, now, func(est Estimate) {
+		if est.Mode.Forecast() {
+			out = append(out, est)
+		}
+	})
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].ETF != out[j].ETF {
+			return out[i].ETF < out[j].ETF
+		}
+		return out[i].Confidence > out[j].Confidence
+	})
+	return out
+}
+
+// worstLocked picks the most urgent estimate of a workload; observe, when set,
+// sees every candidate weighed. The caller holds the lock.
+func (t *Tracker) worstLocked(workload string, now time.Time, observe func(Estimate)) (Estimate, bool) {
 	var worst Estimate
 	found := false
 	consider := func(est Estimate) {
+		if observe != nil {
+			observe(est)
+		}
 		if !found || est.urgency() < worst.urgency() {
 			worst, found = est, true
 		}
@@ -298,6 +327,16 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 		return oom, true
 	}
 	return worst, found
+}
+
+// Forecast reports whether a mode forecasts a failure, with a time to it,
+// rather than reporting one detected.
+func (m Mode) Forecast() bool {
+	switch m {
+	case ModeSaturation, ModeMemoryBeyondUsual, ModeRecurrentFailure, ModeReleaseRegression, ModeReplicaDivergence:
+		return true
+	}
+	return false
 }
 
 // symptom reports whether a mode describes a consequence that an OOM kill

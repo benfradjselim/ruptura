@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
@@ -105,6 +107,27 @@ func newCeilings(raw string) *ceilings {
 // once each.
 var failureModesOutage = outage.New("failure modes: Prometheus", warnf)
 
+// shadowForecasts turns on one log line per cycle and workload listing every
+// forecast the tracker holds, the reference of pre-registered API tests. Off
+// unless RUPTURA_SHADOW_FORECASTS=true.
+var shadowForecasts = os.Getenv("RUPTURA_SHADOW_FORECASTS") == "true"
+
+// logShadowForecasts writes the shadow line of each workload holding a forecast.
+func logShadowForecasts(tracker *failuremodes.Tracker, now time.Time) {
+	for _, workload := range tracker.Workloads(now) {
+		forecasts := tracker.Forecasts(workload, now)
+		if len(forecasts) == 0 {
+			continue
+		}
+		modes := make([]string, len(forecasts))
+		etas := make([]string, len(forecasts))
+		for i, f := range forecasts {
+			modes[i], etas[i] = string(f.Mode), strconv.Itoa(int(f.ETF.Seconds()))
+		}
+		logger.Default.Info("shadow forecasts", "workload", workload, "modes", strings.Join(modes, ","), "etas", strings.Join(etas, ","))
+	}
+}
+
 // youngLogSamples is the sample count at which an incarnation's young-pod
 // inputs are logged once, so they can be checked before a kill (W4).
 const youngLogSamples = 3
@@ -174,6 +197,9 @@ func pollFailureModes(ctx context.Context, source *sources.Thanos, catalog sourc
 	}
 	observeWarningEvents(ctx, inf, tracker)
 	tracker.Prune(now.Add(-failureModePodTTL))
+	if shadowForecasts {
+		logShadowForecasts(tracker, now)
+	}
 }
 
 func observeWarningEvents(ctx context.Context, inf *discovery.Informer, tracker *failuremodes.Tracker) {
