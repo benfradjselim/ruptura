@@ -240,13 +240,19 @@ func (t *Tracker) Forecasts(workload string, now time.Time) []Estimate {
 			out = append(out, est)
 		}
 	})
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].ETF != out[j].ETF {
-			return out[i].ETF < out[j].ETF
+	return earliestFirst(out)
+}
+
+// earliestFirst orders forecasts by time to failure, the higher confidence
+// first on a tie.
+func earliestFirst(forecasts []Estimate) []Estimate {
+	sort.SliceStable(forecasts, func(i, j int) bool {
+		if forecasts[i].ETF != forecasts[j].ETF {
+			return forecasts[i].ETF < forecasts[j].ETF
 		}
-		return out[i].Confidence > out[j].Confidence
+		return forecasts[i].Confidence > forecasts[j].Confidence
 	})
-	return out
+	return forecasts
 }
 
 // worstLocked picks the most urgent estimate of a workload; observe, when set,

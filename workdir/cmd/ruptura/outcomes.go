@@ -39,12 +39,7 @@ func newOutcomes(store *storage.Store) *outcomes.Recorder {
 // recordOutcomes notes the failures shown now, asks a snapshot of each new
 // alert, and resolves open forecasts against the journal.
 func recordOutcomes(rec *outcomes.Recorder, store *storage.Store, failures []*api.FailureResult, now time.Time, snaps *snapshotter) {
-	views := make([]outcomes.View, 0, len(failures))
-	for _, f := range failures {
-		views = append(views, outcomes.View{Level: f.Level, Target: f.Target, Workload: f.Workload,
-			Mode: f.FailureMode, Kind: f.Kind, ETASeconds: f.ETASeconds})
-	}
-	for _, a := range rec.Observe(views, now) {
+	for _, a := range rec.Observe(api.OutcomeViews(failures), now) {
 		snaps.Enqueue(snapshot.Request{Trigger: "alert", TriggerID: a.ID, Mode: a.Mode, Category: alertCategory(a), Level: a.Level, Target: a.Target, Workload: a.Workload, At: a.FirstSeen})
 	}
 	entries, err := store.ListJournal(now.Add(-outcomeLookback))

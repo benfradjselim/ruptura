@@ -32,6 +32,11 @@ type FailureEstimates interface {
 	RecentRestarts(workload string, now time.Time, window time.Duration) int
 }
 
+// ForecastSource lists every forecast held for a workload, earliest first.
+type ForecastSource interface {
+	Forecasts(workload string, now time.Time) []failuremodes.Estimate
+}
+
 // SetHorizon sets how long before a failure a workload turns degraded.
 func (h *Handlers) SetHorizon(horizon time.Duration) { h.horizon = horizon }
 

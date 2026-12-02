@@ -64,3 +64,19 @@ func (h *Handlers) handleOutcomes(w http.ResponseWriter, r *http.Request) {
 	summary := outcomes.WithFeedback(outcomes.Summarize(alerts, failures, since, now), alerts, given, since, now)
 	writeJSON(w, http.StatusOK, outcomesResponse{Since: since.UTC(), Summary: summary, Alerts: alerts, Feedback: given})
 }
+
+// OutcomeViews turns the items shown into the views the outcomes recorder
+// observes: one per item, and one more for a forecast nested in a detected
+// item, so a forecast shown beside a detection is recorded as an alert.
+func OutcomeViews(failures []*FailureResult) []outcomes.View {
+	views := make([]outcomes.View, 0, len(failures))
+	for _, f := range failures {
+		views = append(views, outcomes.View{Level: f.Level, Target: f.Target, Workload: f.Workload,
+			Mode: f.FailureMode, Kind: f.Kind, ETASeconds: f.ETASeconds})
+		if f.Forecast != nil {
+			views = append(views, outcomes.View{Level: f.Level, Target: f.Target, Workload: f.Workload,
+				Mode: f.Forecast.FailureMode, Kind: failureKindPredicted, ETASeconds: f.Forecast.ETASeconds})
+		}
+	}
+	return views
+}

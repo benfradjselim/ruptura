@@ -37,6 +37,38 @@ type FailureResult struct {
 	Evidence          []string `json:"evidence,omitempty"`
 	// Affects lists the workloads that call this one, directly or not.
 	Affects []string `json:"affects,omitempty"`
+	// Forecast is the earliest forecast of a workload whose item shows a
+	// detected failure, so a detection does not hide the next failure.
+	Forecast *ForecastResult `json:"forecast,omitempty"`
+}
+
+// ForecastResult is a forecast nested in an item that shows a detected failure.
+type ForecastResult struct {
+	FailureMode     string   `json:"failureMode"`
+	ETASeconds      int      `json:"etaSeconds"`
+	ETAEarlySeconds int      `json:"etaEarlySeconds,omitempty"`
+	ETALateSeconds  int      `json:"etaLateSeconds,omitempty"`
+	Confidence      float64  `json:"confidence,omitempty"`
+	Evidence        []string `json:"evidence,omitempty"`
+}
+
+// withForecast nests in a detected item the earliest of forecasts the warning
+// horizon reports, and returns it, nil when none. forecasts are earliest first.
+func withForecast(item *FailureResult, forecasts []failuremodes.Estimate, horizon time.Duration) *failuremodes.Estimate {
+	if item == nil || item.Kind != failureKindDetected {
+		return nil
+	}
+	for _, f := range forecasts {
+		reported := reportedEstimate(f, horizon)
+		if reported == nil {
+			continue
+		}
+		item.Forecast = &ForecastResult{FailureMode: string(f.Mode), ETASeconds: int(f.ETF.Seconds()),
+			ETAEarlySeconds: int(f.ETFEarly.Seconds()), ETALateSeconds: int(f.ETFLate.Seconds()),
+			Confidence: f.Confidence, Evidence: failureEvidence(f)}
+		return reported
+	}
+	return nil
 }
 
 // TrackRecorder reports how early failures were announced.

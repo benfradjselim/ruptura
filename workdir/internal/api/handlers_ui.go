@@ -135,10 +135,16 @@ func (h *Handlers) buildFleet() fleetResponse {
 		case "critical":
 			resp.CriticalHosts++
 		}
+		failure := failureResult(name, state, estimate, stateRestarts >= crashLoopRestartThreshold)
+		if source, ok := h.failureModes.(ForecastSource); ok {
+			if forecast := withForecast(failure, source.Forecasts(name, time.Now()), h.warningHorizon()); forecast != nil {
+				h.noteForecast(name, *forecast)
+			}
+		}
 		resp.Hosts = append(resp.Hosts, fleetHost{
 			Host: name, State: state, Risk: risk, RestartCount: restarts,
 			ETFSeconds: etfSeconds, FailureMode: failureMode,
-			Failure: failureResult(name, state, estimate, stateRestarts >= crashLoopRestartThreshold),
+			Failure: failure,
 		})
 	}
 	order := map[string]int{"critical": 0, "degraded": 1, "healthy": 2, "unknown": 3}
