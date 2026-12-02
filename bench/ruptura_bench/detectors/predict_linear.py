@@ -4,7 +4,7 @@ Mirrors `predict_linear(x[window:step], horizon) > limit`: at each step, an
 ordinary least squares line through the samples of the last `window` seconds,
 extrapolated `horizon` seconds past the current time, compared with the limit.
 Prometheus evaluates the regression relative to the evaluation time, which
-this does too.
+this does too, and its window is left-open, (t - window, t], since Prometheus 3.
 """
 from collections import deque
 
@@ -26,7 +26,8 @@ class PredictLinear:
                 continue
             q = self.points.setdefault(obj, deque())
             q.append((t, v))
-            while q and q[0][0] < t - self.window:
+            # Prometheus 3 range selectors are left-open: (t - window, t].
+            while q and q[0][0] <= t - self.window:
                 q.popleft()
             limit = limits.get((obj, role))
             if limit is None or len(q) < 2:
