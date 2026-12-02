@@ -36,27 +36,28 @@ def workload_of_pod(pod):
 
 
 def promtool_rows(path):
-    """(t, workload, value) from a promtool range dump; the max over the
-    workload's pods at the same instant (a rollout overlaps two pods)."""
-    best, workload = {}, None
+    """(t, pod object, workload, value) from a promtool range dump, one series
+    per pod as Prometheus has it: a rollout overlaps two pods, each with its own
+    curve."""
+    rows, pod = [], None
     for line in open(path):
         m = re.search(r'pod="([^"]+)"', line)
         if m:
-            workload = workload_of_pod(m.group(1))
+            pod = m.group(1)
         for v, t in re.findall(r"([0-9.e+-]+) @\[([0-9.]+)\]", line):
-            if workload:
-                key = (float(t), workload)
-                best[key] = max(best.get(key, float("-inf")), float(v))
-    return [(t, w, v) for (t, w), v in sorted(best.items())]
+            if pod:
+                rows.append((float(t), f"{NS}/{pod}", workload_of_pod(pod), float(v)))
+    return sorted(rows)
 
 
 def kills(path):
+    """(workload, pod object, start, kill) of each OOM kill."""
     seen = set()
     for line in open(path):
         parts = line.split()
         if len(parts) >= 6 and parts[3] == "OOMKilled":
-            seen.add((parts[1], iso(parts[4]), iso(parts[5])))
-    return sorted(seen, key=lambda k: k[2])
+            seen.add((parts[1], f"{NS}/{parts[2]}", iso(parts[4]), iso(parts[5])))
+    return sorted(seen, key=lambda k: k[3])
 
 
 def injections(path):
@@ -81,13 +82,13 @@ def convert(raw, out):
     written = []
     for name in POSITIVE + DECOYS + NEGATIVES:
         w = f"{NS}/Deployment/{name}"
-        series = [(t, w, ROLE, v) for t, wl, v in usage if wl == w]
+        series = [(t, pod, ROLE, v) for t, pod, wl, v in usage if wl == w]
         if not series:
             continue
-        failures = [{"type": "oom_killed", "level": "container", "object": w, "start": k,
+        failures = [{"type": "oom_killed", "level": "container", "object": pod, "workload": w, "start": k,
                      "groundTruth": {"start": s, "consequence": k, "consequenceKind": "restart"}, "source": "kubernetes lastState"}
-                    for wl, s, k in kill_rows if wl == w]
-        inj = [{"fault": name, "start": starts[w], "seed": 0}] if w in starts else []
+                    for wl, pod, s, k in kill_rows if wl == w]
+        inj = [{"fault": name, "object": w, "start": starts[w], "seed": 0}] if w in starts else []
         manifest = {
             "id": f"p05-{name}", "source": "lab", "licence": "LicenseRef-ruptura-internal", "converter": CONVERTER,
             "object": {"kind": "Deployment", "namespace": NS, "name": name},
@@ -100,7 +101,7 @@ def convert(raw, out):
         }
         labels = {"failures": failures, "injections": inj, "controls": [] if name in POSITIVE else [w]}
         write_experiment(out / manifest["id"], manifest, labels, series,
-                         [(t, w, ROLE, v) for t, wl, v in limits if wl == w])
+                         [(t, pod, ROLE, v) for t, pod, wl, v in limits if wl == w])
         written.append(manifest["id"])
     return written
 

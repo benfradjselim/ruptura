@@ -25,7 +25,7 @@ def synthetic(path, objects=60, hours=24, seed=7):
         kills = [k - k % STEP for k in kills]
         for k in kills:
             failures.append({"type": "oom_killed", "object": obj, "start": k})
-            injections.append({"fault": "leak", "start": k - 1200, "seed": seed})
+            injections.append({"fault": "leak", "object": obj, "start": k - 1200, "seed": seed})
         t = T0
         while t <= end:
             nxt = min([k for k in kills if k >= t], default=end + 1)

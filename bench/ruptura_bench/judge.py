@@ -67,14 +67,21 @@ def score(experiment, warnings, failure_type, lead, window, step):
         return Counts()
     start, end = series_t[0], series_t[-1]
     objects = sorted({r[1] for r in experiment.series})
-    injections = sorted(i["start"] for i in experiment.labels.get("injections", []))
-    failures, removed = {}, 0
+    injections = {}
+    for i in experiment.labels.get("injections", []):
+        injections.setdefault(i["object"], []).append(i["start"])
+    failures, excluded, removed = {}, {}, 0
     for f in experiment.labels.get("failures", []):
         if f["type"] != failure_type:
             continue
-        before = [i for i in injections if i <= f["start"]]
-        if before and f["start"] - before[-1] < lead:
-            removed += 1  # rule 13.7.2: not predictable at this lead
+        # An injection targets an object or its workload (a fault Deployment
+        # injects into each of its pods).
+        target = injections.get(f["object"], []) + injections.get(f.get("workload"), [])
+        before = [i for i in target if i <= f["start"]]
+        if before and f["start"] - max(before) < lead:
+            # Rule 13.7.2: not predictable at this lead; its window is not scored.
+            removed += 1
+            excluded.setdefault(f["object"], []).append(f["start"])
             continue
         failures.setdefault(f["object"], []).append(f["start"])
     warned = {}
@@ -84,9 +91,13 @@ def score(experiment, warnings, failure_type, lead, window, step):
     tp = fp = tn = fn = 0
     for obj in objects:
         starts, times = failures.get(obj, []), warned.get(obj, [])
+        skip = excluded.get(obj, [])
         a = start + lead  # the first window judged at an instant with data
         while a + window <= end:
             p = a - lead
+            if any(a <= s < a + window for s in skip):
+                a += window
+                continue
             actual = any(a <= s < a + window for s in starts)
             predicted = any(p - step < t <= p for t in times)
             if actual and predicted:
