@@ -1,0 +1,85 @@
+{
+  "both": [
+    {
+      "level": "workload",
+      "target": "fab/Deployment/leak",
+      "workload": "fab/Deployment/leak",
+      "failureMode": "crash_loop",
+      "kind": "detected",
+      "state": "critical",
+      "recommendedAction": "Read the logs of the previous container and fix the startup failure",
+      "evidence": [
+        "Repeated restarts in the last 30 minutes"
+      ]
+    }
+  ],
+  "detection only": [
+    {
+      "level": "workload",
+      "target": "fab/Deployment/oom",
+      "workload": "fab/Deployment/oom",
+      "pod": "fab/oom-1",
+      "failureMode": "oom_killed",
+      "kind": "detected",
+      "state": "critical",
+      "confidence": 1,
+      "recommendedAction": "Raise the memory limit or find the memory spike",
+      "evidence": [
+        "Last exit was OOMKilled"
+      ]
+    }
+  ],
+  "forecast only": [
+    {
+      "level": "workload",
+      "target": "fab/Deployment/leak",
+      "workload": "fab/Deployment/leak",
+      "pod": "fab/leak-1",
+      "failureMode": "saturation",
+      "kind": "predicted",
+      "state": "critical",
+      "etaSeconds": 599,
+      "etaEarlySeconds": 599,
+      "etaLateSeconds": 600,
+      "confidence": 1,
+      "recommendedAction": "Review the memory limit or restart the pod before it is killed",
+      "evidence": [
+        "Memory at 80% of its limit"
+      ]
+    }
+  ],
+  "none": [],
+  "several workloads": [
+    {
+      "level": "workload",
+      "target": "fab/Deployment/leak",
+      "workload": "fab/Deployment/leak",
+      "pod": "fab/leak-1",
+      "failureMode": "saturation",
+      "kind": "predicted",
+      "state": "critical",
+      "etaSeconds": 599,
+      "etaEarlySeconds": 599,
+      "etaLateSeconds": 600,
+      "confidence": 1,
+      "recommendedAction": "Review the memory limit or restart the pod before it is killed",
+      "evidence": [
+        "Memory at 80% of its limit"
+      ]
+    },
+    {
+      "level": "workload",
+      "target": "fab/Deployment/loop",
+      "workload": "fab/Deployment/loop",
+      "pod": "fab/loop-1",
+      "failureMode": "oom_killed",
+      "kind": "detected",
+      "state": "critical",
+      "confidence": 1,
+      "recommendedAction": "Raise the memory limit or find the memory spike",
+      "evidence": [
+        "Last exit was OOMKilled"
+      ]
+    }
+  ]
+}
