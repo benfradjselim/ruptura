@@ -20,16 +20,22 @@ class PredictLinear:
         self.points = {}
 
     def step(self, t, values, limits, events):
+        for (obj, role), v in values.items():
+            if role == self.role:
+                self.points.setdefault(obj, deque()).append((t, v))
         out = []
-        for (obj, role), v in sorted(values.items()):
-            if role != self.role:
-                continue
-            q = self.points.setdefault(obj, deque())
-            q.append((t, v))
+        # As in Prometheus, a function over a window keeps a result while the
+        # window holds points, also after the series stopped: every object with
+        # points left is evaluated, not only those with a new sample.
+        for obj in sorted(self.points):
+            q = self.points[obj]
             # Prometheus 3 range selectors are left-open: (t - window, t].
             while q and q[0][0] <= t - self.window:
                 q.popleft()
-            limit = limits.get((obj, role))
+            if not q:
+                del self.points[obj]
+                continue
+            limit = limits.get((obj, self.role))
             if limit is None or len(q) < 2:
                 continue
             n = len(q)
