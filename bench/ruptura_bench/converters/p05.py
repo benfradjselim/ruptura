@@ -70,6 +70,17 @@ def kills(path):
     return sorted(seen, key=lambda k: k[3])
 
 
+def run_period(path):
+    """Start and end of the scored run: from \"controls started\" to \"run end\"."""
+    start = end = None
+    for line in open(path):
+        if line.rstrip().endswith("controls started"):
+            start = iso(line.split()[0])
+        if line.rstrip().endswith("run end"):
+            end = iso(line.split()[0])
+    return start, end
+
+
 def injections(path):
     out = {}
     for line in open(path):
@@ -89,6 +100,7 @@ def convert(raw, out):
     raw, out = Path(raw), Path(out)
     usage, limits = promtool_rows(raw / "usage.txt"), promtool_rows(raw / "limits.txt")
     kill_rows, starts = kills(raw / "kills.tsv"), injections(raw / "run.log")
+    start, end = run_period(raw / "run.log")
     written = []
     for name in POSITIVE + DECOYS + NEGATIVES:
         w = f"{NS}/Deployment/{name}"
@@ -113,6 +125,7 @@ def convert(raw, out):
             "injection": {"tool": "script", "spec": "scripts/prereg05/run.sh", "seed": 0} if inj else {"tool": "none"},
             "depth": "standard",
             "windows": [{"resolution": "30s", "families": ["metrics"]}],
+            "period": {"start": start, "end": end},
             "label": label_of(name),
         }
         labels = {"failures": failures, "injections": inj, "controls": [] if name in POSITIVE else [w]}

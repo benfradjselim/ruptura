@@ -20,9 +20,28 @@ class Warning:
     confidence: float = 0.0
 
 
+def _seconds(resolution):
+    units = {"s": 1, "m": 60, "h": 3600}
+    return float(resolution[:-1]) * units[resolution[-1]]
+
+
+def clock(experiment):
+    """The instants a detector is evaluated at. With a period and a resolution in
+    the manifest, a regular clock over the whole period, as Prometheus and the
+    engine evaluate: a detector keeps running when no series has a new sample.
+    Otherwise, the instants where a sample or an event exists."""
+    period = experiment.manifest.get("period") if hasattr(experiment, "manifest") else None
+    windows = experiment.manifest.get("windows", []) if hasattr(experiment, "manifest") else []
+    if period and windows and windows[0].get("resolution"):
+        step = _seconds(windows[0]["resolution"])
+        n = int((period["end"] - period["start"]) // step)
+        return [period["start"] + i * step for i in range(n + 1)]
+    return sorted({r[0] for r in experiment.series} | {r[0] for r in experiment.events})
+
+
 def steps(experiment):
     """Yields (t, values, limits, events) in time order. Limits carry forward."""
-    times = sorted({r[0] for r in experiment.series} | {r[0] for r in experiment.events})
+    times = clock(experiment)
     series = {}
     for t, obj, role, value in experiment.series:
         series.setdefault(t, {})[(obj, role)] = value
