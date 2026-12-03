@@ -153,6 +153,14 @@ func reportedEstimate(est failuremodes.Estimate, horizon time.Duration) *failure
 }
 
 func estimateAction(est failuremodes.Estimate) string {
+	if est.Mode == failuremodes.ModeOOMLoop {
+		switch est.Loop.Verdict {
+		case failuremodes.VerdictUndersized:
+			return fmt.Sprintf("Set the memory limit to %d MiB: the workload needs about %d MiB", mebibytes(est.Loop.RecommendedLimit), mebibytes(est.Loop.Plateau))
+		case failuremodes.VerdictLeak:
+			return "Fix the memory leak: a higher limit only delays the next kill"
+		}
+	}
 	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
 		return "Set a memory limit, or find why memory grows past its usual level"
 	}

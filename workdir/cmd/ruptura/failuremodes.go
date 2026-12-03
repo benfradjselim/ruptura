@@ -51,6 +51,9 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	tracker := failuremodes.NewTracker()
 	// The young-pod OOM path is experimental and off unless asked for.
 	tracker.SetYoungPath(os.Getenv("RUPTURA_YOUNG_OOM") == "true")
+	// The OOM loop recommendation is off unless asked for, until its
+	// pre-registered test is passed.
+	tracker.SetOOMLoop(os.Getenv("RUPTURA_OOM_LOOP") == "true")
 	restoreFailureHistory(tracker, store)
 	restoreTrackerState(tracker, store, time.Now())
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
