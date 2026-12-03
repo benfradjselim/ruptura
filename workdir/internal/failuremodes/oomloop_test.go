@@ -34,6 +34,7 @@ func syntheticIncarnation(rng *rand.Rand, start time.Time, curve func(time.Durat
 	}
 	if len(in.Points) > 0 {
 		in.last = start.Add(in.Points[len(in.Points)-1].Age)
+		in.ended = in.last
 	}
 	return in
 }

@@ -11,8 +11,9 @@ const (
 	// incarnationMaxPoints bounds the samples kept per incarnation: about
 	// 9 h at the lab's 62 s, more than any OOM loop the analysis reads.
 	incarnationMaxPoints = 512
-	// oomMarkWindow is how soon after an incarnation's last sample an OOM
-	// report names it: the last termination is the latest incarnation filed.
+	// oomMarkWindow is how soon after an incarnation is known to have ended
+	// an OOM report names it: the last termination is the latest incarnation
+	// filed.
 	oomMarkWindow = 3 * time.Minute
 )
 
@@ -34,6 +35,9 @@ type Incarnation struct {
 	OOM    bool
 	seen   time.Time
 	last   time.Time
+	// ended is when the incarnation is known to have ended: the start of the
+	// next one, or its last reading when its pod went away.
+	ended time.Time
 }
 
 // youngPart returns the samples of an incarnation taken in its first
@@ -90,7 +94,7 @@ func (y *youngState) markOOM(workload, pod string, at time.Time) {
 		if in.Pod != pod {
 			continue
 		}
-		if in.OOM || at.Before(in.last) || at.Sub(in.last) > oomMarkWindow {
+		if in.OOM || at.Before(in.ended) || at.Sub(in.ended) > oomMarkWindow {
 			return
 		}
 		in.OOM = true
@@ -116,15 +120,16 @@ func (y *youngState) loopEstimate(workload string, now time.Time) (Estimate, boo
 
 // ObserveYoung records a memory sample taken at at of a container started at
 // started. A new start time files the pod's previous incarnation under its
-// workload. Samples older than saturationMinSpan, and a sample read again,
-// are not recorded.
+// workload. A sample read again, one taken before the start, and a zero
+// reading (cAdvisor's value for a container it has not read yet) are not
+// recorded.
 func (t *Tracker) ObserveYoung(workload, pod string, at, started time.Time, usage, capacity float64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	y := &t.young
 	cur, ok := y.current[pod]
 	if ok && !cur.Start.Equal(started) {
-		y.file(y.workload[pod], *cur)
+		y.file(y.workload[pod], *cur, started)
 		delete(y.estimates, pod)
 		ok = false
 	}
@@ -135,7 +140,7 @@ func (t *Tracker) ObserveYoung(workload, pod string, at, started time.Time, usag
 	y.workload[pod] = workload
 	cur.seen = at
 	age := at.Sub(started)
-	if age < 0 || !at.After(cur.last) || len(cur.Points) >= incarnationMaxPoints {
+	if age < 0 || usage <= 0 || !at.After(cur.last) || len(cur.Points) >= incarnationMaxPoints {
 		return
 	}
 	cur.last = at
@@ -186,11 +191,13 @@ func copyIncarnation(in Incarnation) Incarnation {
 	return in
 }
 
-// file adds a finished incarnation to its workload, keeping the most recent.
-func (y *youngState) file(workload string, in Incarnation) {
+// file adds a finished incarnation, known to have ended at ended, to its
+// workload, keeping the most recent.
+func (y *youngState) file(workload string, in Incarnation, ended time.Time) {
 	if len(in.Points) == 0 {
 		return
 	}
+	in.ended = ended
 	list := append(y.previous[workload], copyIncarnation(in))
 	if over := len(list) - youngMaxIncarnations; over > 0 {
 		list = list[over:]
@@ -203,7 +210,7 @@ func (y *youngState) file(workload string, in Incarnation) {
 func (y *youngState) prune(cutoff time.Time) {
 	for pod, cur := range y.current {
 		if cur.seen.Before(cutoff) {
-			y.file(y.workload[pod], *cur)
+			y.file(y.workload[pod], *cur, cur.seen)
 			delete(y.current, pod)
 			delete(y.workload, pod)
 			delete(y.estimates, pod)
