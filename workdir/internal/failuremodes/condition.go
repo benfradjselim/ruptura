@@ -132,6 +132,9 @@ func (e Estimate) urgency() time.Duration {
 		return rolloutUrgency
 	case ModeOOMKilled:
 		return oomUrgency
+	case ModeOOMLoop:
+		// Shown instead of the OOM kill it explains.
+		return oomUrgency - oomLoopUrgencyOverOOM
 	}
 	return e.ETF
 }

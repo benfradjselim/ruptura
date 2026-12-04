@@ -91,6 +91,32 @@ func TestCollect(t *testing.T) {
 	}
 }
 
+// The sampled query gives each reading the time of its scrape; without it,
+// SampledAt is zero.
+func TestCollectSampledAt(t *testing.T) {
+	resp := map[string]string{"U": vec(row("a", "p1", "50")), "S": vec(row("a", "p1", "1699999950"))}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(resp[r.URL.Query().Get("query")]))
+	}))
+	defer srv.Close()
+	th := NewThanos(srv.URL, "tok", srv.Client())
+	for _, tc := range []struct {
+		sig  Signal
+		want int64
+	}{
+		{Signal{Usage: "U", Sampled: "S"}, 1699999950},
+		{Signal{Usage: "U"}, 0},
+	} {
+		got, err := th.Collect(context.Background(), tc.sig)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("%+v: %v %v", tc.sig, got, err)
+		}
+		if tc.want == 0 && !got[0].SampledAt.IsZero() || tc.want != 0 && got[0].SampledAt.Unix() != tc.want {
+			t.Errorf("%+v: SampledAt %v", tc.sig, got[0].SampledAt)
+		}
+	}
+}
+
 func TestCollectConnectionError(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	url := srv.URL

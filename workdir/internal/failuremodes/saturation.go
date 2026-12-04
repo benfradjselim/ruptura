@@ -51,6 +51,8 @@ type Estimate struct {
 	// memory limit is compared with.
 	Ceiling       float64
 	CeilingSource string
+	// Loop is the answer of the OOM loop analysis, for ModeOOMLoop.
+	Loop OOMLoop
 }
 
 type point struct {
