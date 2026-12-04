@@ -18,6 +18,26 @@ A predicted `saturation`, `release_regression` or `replica_divergence` also carr
 | `rollout_stuck` | detected | A Deployment passed its progress deadline. |
 | `cpu_throttling` | detected | A container throttled at least 25% of the time for 10 minutes. Clears after 5 minutes below. |
 
+## Experimental: OOM loop recommendation (`oom_loop`)
+
+Off by default. Set `RUPTURA_OOM_LOOP=true` on the engine to turn it on. It is experimental: tested on synthetic memory curves on one single-node lab cluster, not on real applications.
+
+When a workload is OOM killed at least 3 times in 24 hours with similar memory curves, the engine reports a detected `oom_loop` result with no ETA and one of two answers in `oomLoop.verdict`:
+
+- `undersized`: the memory levels off above the limit. `oomLoop.recommendedLimitBytes` is the limit to set: the plateau × 1.25, rounded up to the next 16 MiB.
+- `leak`: memory grows with no bend before the kill. No limit is recommended (`recommendedLimitBytes` is 0); a higher limit only delays the next kill.
+
+When the curves do not allow a decision, the verdict is unknown and nothing is shown: the workload keeps its usual `oom_killed` or `recurrent_failure` result. Ruptura never changes a limit.
+
+**Scope.** It answers only inside the scope it was tested on:
+
+- at least 6 samples per incarnation (median over the last 3); on a 62 s scrape interval this means kills after at least 7 min of life;
+- leaks up to about 17 MiB/min on a 128 MiB limit;
+- out of scope (faster kills or leaks), there is no answer;
+- the recommended limit is rounded up to 16 MiB; in the test, every recommended limit L stayed within L ≤ 1.6 × P, P being the true plateau, and ended the loop.
+
+Shapes other than a plateau or a straight line (steps, cache warm-up, garbage collection cycles) were not tested.
+
 ## Workload, node and namespace cards
 
 These failures come from catalog cards: each one is a Prometheus query in the engine catalog, read without card-specific code. Readings are dated by their Prometheus sample, since kube-state-metrics is often scraped only every one or two minutes. Node results are reported only by an instance that watches the whole cluster.
