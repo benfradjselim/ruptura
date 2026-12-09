@@ -30,7 +30,7 @@ Available patterns:
   memory-leak       Memory heading to its limit, out of memory in about 22 minutes
   cascade-failure   Crash loop
   traffic-surge     CPU throttled by its limit
-  slow-burn         Memory heading to its limit, in about 50 minutes`,
+  slow-burn         Memory heading to its limit, in about 30 minutes`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		pattern := args[0]

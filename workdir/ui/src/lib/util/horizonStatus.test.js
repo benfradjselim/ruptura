@@ -19,6 +19,10 @@ describe('warmup', () => {
   it('detects but does not forecast yet after 5 minutes', () => {
     expect(warmup(600, NOW)).toEqual({ startedMinutes: 10, detecting: true, forecastsAt: '10:20' })
   })
+
+  it('is none in demo mode, whose forecasts need no readings', () => {
+    expect(warmup(120, NOW, true)).toBe(null)
+  })
 })
 
 describe('confidenceLabel', () => {

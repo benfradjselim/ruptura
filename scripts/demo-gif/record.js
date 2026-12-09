@@ -17,17 +17,10 @@ const W = 1200, H = 750;
   await p.click('text=FLEET');
   await p.waitForSelector('text=kafka-connect');
   await p.waitForTimeout(1200);
-  const label = async text => p.evaluate(t => {
-    let el = document.getElementById('demo-step');
-    if (!el) {
-      el = document.createElement('div');
-      el.id = 'demo-step';
-      el.style.cssText = 'position:fixed;left:24px;bottom:20px;z-index:99999;padding:10px 16px;' +
-        'background:rgba(8,14,24,.92);border:1px solid #22d3ee;color:#e6f6ff;font:600 18px "IBM Plex Mono",monospace;';
-      document.body.appendChild(el);
-    }
-    el.textContent = t;
-  }, text);
+  // The step label is drawn by makegif.py in a band under the page, so it
+  // never covers a card.
+  let current = '';
+  const label = async text => { current = text; };
   const frames = [];
   let recording = true;
   const t0 = Date.now();
@@ -36,7 +29,7 @@ const W = 1200, H = 750;
     while (recording) {
       const f = `${out}/f${String(i).padStart(4, '0')}.png`;
       await p.screenshot({ path: f });
-      frames.push([f, Date.now() - t0]);
+      frames.push([f, Date.now() - t0, current]);
       i++;
     }
   })();

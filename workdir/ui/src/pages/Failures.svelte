@@ -43,7 +43,7 @@
       readAt = Date.now()
       missing = missingRoles(inputs || [])
       sources = readableInputs(inputs || [])
-      warm = warmup(health?.uptime_seconds, readAt)
+      warm = warmup(health?.uptime_seconds, readAt, health?.demo_mode === true)
       record = track
       protection = coverage
       history = past || []

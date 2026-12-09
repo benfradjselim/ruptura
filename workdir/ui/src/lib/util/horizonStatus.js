@@ -12,9 +12,11 @@ const clock = t => new Date(t).toTimeString().slice(0, 5)
 /**
  * @param {number | undefined} uptimeSeconds
  * @param {number} now milliseconds since the epoch
+ * @param {boolean} [demoMode] demo forecasts are synthetic and need no readings
  * @returns {{ startedMinutes: number, detecting: boolean, forecastsAt: string } | null}
  */
-export function warmup(uptimeSeconds, now) {
+export function warmup(uptimeSeconds, now, demoMode = false) {
+  if (demoMode) return null
   if (uptimeSeconds === undefined || uptimeSeconds === null || uptimeSeconds >= FORECAST_WARMUP_SECONDS) return null
   return {
     startedMinutes: Math.floor(uptimeSeconds / 60),
