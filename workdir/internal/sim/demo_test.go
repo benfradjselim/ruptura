@@ -70,3 +70,49 @@ func TestDemoInject(t *testing.T) {
 		t.Fatal("accepted an unknown pattern")
 	}
 }
+
+func TestDemoMemorySeriesRisesToTheForecastUsage(t *testing.T) {
+	tests := []struct {
+		name     string
+		workload string
+		at       time.Duration
+		points   int
+	}{
+		{"leak, 10 min in: readings since the leak started", "shop/Deployment/checkout", 10 * time.Minute, 21},
+		{"slow burn, 40 min in: the last 30 minutes", "ops/Deployment/batch-api", 40 * time.Minute, 61},
+		{"healthy workload: no readings", "shop/Deployment/frontend", 10 * time.Minute, 0},
+		{"crash loop: no memory estimate, no readings", "shop/Deployment/payments", 10 * time.Minute, 0},
+		{"during the OOM kill pause: no readings", "shop/Deployment/checkout", 23 * time.Minute, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			d := NewDemo(demoStart)
+			now := demoStart.Add(tt.at)
+
+			// Act
+			series := d.memorySeriesAt(tt.workload, now)
+
+			// Assert
+			if tt.points == 0 {
+				if len(series) != 0 {
+					t.Fatalf("got %d pods, want none", len(series))
+				}
+				return
+			}
+			if len(series) != 1 || series[0].Pod != podName(tt.workload) || len(series[0].Points) != tt.points {
+				t.Fatalf("got %+v, want one pod %s with %d points", series, podName(tt.workload), tt.points)
+			}
+			pts := series[0].Points
+			for i := 1; i < len(pts); i++ {
+				if !pts[i].At.After(pts[i-1].At) || pts[i].Usage <= pts[i-1].Usage {
+					t.Fatalf("point %d does not rise in time and usage: %+v then %+v", i, pts[i-1], pts[i])
+				}
+			}
+			est, _ := d.Worst(tt.workload, now)
+			if last := pts[len(pts)-1]; !last.At.Equal(now) || last.Usage != est.Usage {
+				t.Fatalf("last point %+v, want usage %v at now, as the estimate", last, est.Usage)
+			}
+		})
+	}
+}
