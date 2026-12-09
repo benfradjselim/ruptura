@@ -10,6 +10,11 @@
 </p>
 
 <p align="center">
+  <img src="assets/demo.gif" alt="Ruptura dashboard: a memory leak forecast before the OOM kill, the failure named with what to do, and healthy neighbours staying silent" width="900" /><br/>
+  <sub>Demo mode, simulated failures</sub>
+</p>
+
+<p align="center">
   <a href="https://github.com/benfradjselim/ruptura/releases"><img alt="Release" src="https://img.shields.io/github/v/release/benfradjselim/ruptura"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache%202.0-blue.svg"></a>
   <img alt="Go" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go">

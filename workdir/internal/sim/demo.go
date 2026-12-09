@@ -17,6 +17,10 @@ const (
 	// demoCrashRestarts is the restart count a crash looping demo workload
 	// reports, enough for the API to call it a crash loop.
 	demoCrashRestarts = 6
+	// demoSeriesWindow and demoSeriesStep shape the memory readings a demo
+	// leak shows: the last 30 minutes, one reading every 30 seconds.
+	demoSeriesWindow = 30 * time.Minute
+	demoSeriesStep   = 30 * time.Second
 )
 
 // demoWorkloads are the workloads demo mode shows, as namespace/Kind/name.
@@ -127,12 +131,48 @@ func (d *Demo) Worst(workload string, now time.Time) (failuremodes.Estimate, boo
 		left = f.lead
 	}
 	band := left / 8
-	usage := 1 - left.Minutes()/(f.lead.Minutes()*1.6)
+	usage := demoUsage(left, f.lead)
 	return failuremodes.Estimate{
 		Mode: failuremodes.ModeSaturation, Pod: podName(workload),
 		ETF: left, ETFEarly: left - band, ETFLate: left + band,
 		Confidence: 0.9, Usage: usage,
 	}, true
+}
+
+// demoUsage is a demo leak's memory, as a share of its limit, with left to
+// go before its OOM kill: it climbs in a straight line to the limit.
+func demoUsage(left, lead time.Duration) float64 {
+	return 1 - left.Minutes()/(lead.Minutes()*1.6)
+}
+
+// MemorySeries returns the memory readings behind a demo leak's forecast, so
+// the dashboard can draw the curve that rises to the limit.
+func (d *Demo) MemorySeries(workload string) []failuremodes.PodSeries {
+	return d.memorySeriesAt(workload, time.Now())
+}
+
+// memorySeriesAt is MemorySeries at now: one reading every demoSeriesStep,
+// ending at now, over the last demoSeriesWindow of the current leak. Only
+// memory leaks have readings, and none while the OOM kill is reported.
+func (d *Demo) memorySeriesAt(workload string, now time.Time) []failuremodes.PodSeries {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	f, ok := d.failures[workload]
+	if !ok || (f.pattern != PatternMemoryLeak && f.pattern != PatternSlowBurn) || !f.deadline.After(now) {
+		return nil
+	}
+	from := f.deadline.Add(-f.lead)
+	if earliest := now.Add(-demoSeriesWindow); from.Before(earliest) {
+		from = earliest
+	}
+	var points []failuremodes.SeriesPoint
+	for at := now; !at.Before(from); at = at.Add(-demoSeriesStep) {
+		points = append(points, failuremodes.SeriesPoint{At: at, Usage: demoUsage(f.deadline.Sub(at), f.lead)})
+	}
+	for i, j := 0, len(points)-1; i < j; i, j = i+1, j-1 {
+		points[i], points[j] = points[j], points[i]
+	}
+	return []failuremodes.PodSeries{{Pod: podName(workload), Points: points}}
 }
 
 // RecentRestarts reports restarts for crash looping demo workloads.
