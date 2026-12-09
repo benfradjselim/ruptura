@@ -67,7 +67,10 @@ func patternLead(pattern string) (time.Duration, error) {
 	case PatternMemoryLeak:
 		return 22 * time.Minute, nil
 	case PatternSlowBurn:
-		return 50 * time.Minute, nil
+		// At most the API's default warning horizon: a forecast beyond it
+		// leaves the workload healthy, and a healthy card with a forecast
+		// on it reads as a contradiction.
+		return 30 * time.Minute, nil
 	case PatternCascadeFailure, PatternTrafficSurge:
 		return 0, nil
 	}

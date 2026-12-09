@@ -79,7 +79,7 @@ func TestDemoMemorySeriesRisesToTheForecastUsage(t *testing.T) {
 		points   int
 	}{
 		{"leak, 10 min in: readings since the leak started", "shop/Deployment/checkout", 10 * time.Minute, 21},
-		{"slow burn, 40 min in: the last 30 minutes", "ops/Deployment/batch-api", 40 * time.Minute, 61},
+		{"slow burn, 25 min in: readings since the leak started", "ops/Deployment/batch-api", 25 * time.Minute, 51},
 		{"healthy workload: no readings", "shop/Deployment/frontend", 10 * time.Minute, 0},
 		{"crash loop: no memory estimate, no readings", "shop/Deployment/payments", 10 * time.Minute, 0},
 		{"during the OOM kill pause: no readings", "shop/Deployment/checkout", 23 * time.Minute, 0},
@@ -114,5 +114,17 @@ func TestDemoMemorySeriesRisesToTheForecastUsage(t *testing.T) {
 				t.Fatalf("last point %+v, want usage %v at now, as the estimate", last, est.Usage)
 			}
 		})
+	}
+}
+
+// The API keeps a workload healthy while its forecast is beyond the warning
+// horizon (30 min by default), so a longer demo lead would show a healthy
+// card with a forecast on it.
+func TestDemoLeadsStayWithinTheWarningHorizon(t *testing.T) {
+	for _, pattern := range AllPatterns {
+		lead, err := patternLead(pattern)
+		if err != nil || lead > 30*time.Minute {
+			t.Errorf("%s: lead %v, err %v; want at most 30 min", pattern, lead, err)
+		}
 	}
 }

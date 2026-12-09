@@ -1,21 +1,29 @@
-"""Assembles timed PNG frames into an optimized GIF of the given width."""
+"""Assembles timed PNG frames into an optimized GIF of the given width, with
+each frame's step label in a band under the page."""
 import json, sys
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
+
+BAND, BG, LINE, TEXT = 44, (5, 11, 20), (34, 211, 238), (230, 246, 255)
+FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 18)
+
+
+def with_band(page, text):
+    out = Image.new("RGB", (page.width, page.height + BAND), BG)
+    out.paste(page, (0, 0))
+    draw = ImageDraw.Draw(out)
+    draw.line([(0, page.height), (page.width, page.height)], fill=LINE, width=2)
+    draw.text((18, page.height + BAND // 2 + 1), text, font=FONT, fill=TEXT, anchor="lm")
+    return out
 src, dst, width = sys.argv[1], sys.argv[2], int(sys.argv[3])
 frames = json.load(open(f"{src}/frames.json"))
 imgs, durs = [], []
-for i, (path, t) in enumerate(frames):
+for i, (path, t, text) in enumerate(frames):
     nxt = frames[i + 1][1] if i + 1 < len(frames) else t + 2500  # hold the last frame
     im = Image.open(path).convert("RGB")
     im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
-    imgs.append(im)
+    imgs.append(with_band(im, text))
     durs.append(max(20, nxt - t))
-# One shared palette from a few frames keeps colours stable and the file small.
-picks = [round(k * (len(imgs) - 1) / 7) for k in range(8)]
-sample = Image.new("RGB", (width, imgs[0].height * len(picks)))
-for k, idx in enumerate(picks):
-    sample.paste(imgs[idx], (0, imgs[0].height * k))
-pal = sample.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
+# A palette per frame keeps each screen's colours true.
 q = [im.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE) for im in imgs]
 # Merge identical consecutive frames.
 outf, outd = [q[0]], [durs[0]]
