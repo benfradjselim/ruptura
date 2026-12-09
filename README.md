@@ -5,8 +5,8 @@
 <h1 align="center">Ruptura</h1>
 
 <p align="center">
-  <b>Predictive observability for Kubernetes and OpenShift.</b><br/>
-  Know what will fail, when, and why, before your users do.
+  <b>Know which Kubernetes failure is coming, and stay quiet when nothing is.</b><br/>
+  Open-source predictive observability for Kubernetes and OpenShift. It runs in your cluster, on the Prometheus you already have.
 </p>
 
 <p align="center">
@@ -18,25 +18,49 @@
 </p>
 
 <p align="center">
-  <a href="#getting-started">Getting started</a> ·
+  <a href="#try-it-in-60-seconds">Try it in 60 seconds</a> ·
+  <a href="#proof-not-promises">Proof</a> ·
+  <a href="#getting-started">Install</a> ·
   <a href="https://benfradjselim.github.io/ruptura/">Documentation</a> ·
-  <a href="#roadmap">Roadmap</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
 
-Ruptura runs in your cluster, on top of the monitoring stack you already have. It turns your telemetry into clear conclusions: the failure, the time left, the evidence, and the next step.
+Most memory alerts fail in one of two ways: they fire when the pod is already dead, or they fire all day on healthy pods until someone mutes them. Ruptura warns before the OOM kill, names the failure and what it will take down, and stays silent on workloads that are fine.
 
-## Why Ruptura
+## Try it in 60 seconds
 
-- **Conclusions first.** One structured result per failure, ready for your alerts and your tools, with a forecast chart and the time range when you want to see why.
-- **Knows what it takes down.** A call graph read from what your cluster already declares names the callers each failure can hit.
-- **Your scope, your rules.** Choose the level to watch, how deep to collect, and where results go.
-- **Learns each workload.** Compares every workload with its own history, not with a global threshold.
-- **Honest by design.** Separates predicted from detected failures, and reports the data it cannot see.
-- **Kubernetes native.** One custom resource, one operator, no external database.
-- **Open source.** Apache 2.0, runs entirely in your cluster.
+No cluster needed. The local demo runs the engine and the UI with simulated failures:
+
+```bash
+git clone https://github.com/benfradjselim/ruptura && cd ruptura
+docker compose up --build
+```
+
+Open <http://localhost:8081> and sign in with password `ruptura-local-dev`. To run it on a real cluster, see [Getting started](#getting-started).
+
+## Proof, not promises
+
+Our first public benchmark (16 November 2026) was **pre-registered**: rules, scripts and pass criteria were published before the runs, each part was scored once, and **losses are published like wins**. Memory failures against Prometheus `predict_linear`, on a single-node OpenShift lab:
+
+| On leak cycles | Ruptura | `predict_linear` quiet (30m/30m) | `predict_linear` fast (10m/30m) |
+|---|---|---|---|
+| Accelerating leaks warned before the OOM kill | **26 of 32** | 0 of 32 | 32 of 32 |
+| Median warning time | **15.4 min** | 7.0 min | 21.5 min |
+| False alerts on healthy pods | **0** | 0 | 67 |
+
+A quiet `predict_linear` rule misses fast leaks; a fast one catches them but fires on healthy pods. Ruptura caught most of them with no false alert. Startup faults (bad image, missing volume) were named in 18 to 35 seconds, against 16 to 18 minutes for the default rules.
+
+Three of the seven parts failed, and the full results say why: [benchmark/RESULTS.md](benchmark/RESULTS.md). A newer forecaster in development is tracked at [getruptura.dev/results](https://getruptura.dev/results/), limits included.
+
+## What Ruptura does
+
+- **Warns before it breaks.** Forecasts when a container, a node or a volume runs out, with the time left and its range.
+- **Stays quiet otherwise.** Compares each workload with its own history, not with a global threshold, so healthy sawtooth patterns do not page anyone.
+- **Names the failure.** One structured result per failure: what, when, the evidence, what it can take down, and the next step. 67 Kubernetes and OpenShift failures are catalogued in the open [failure catalog](failures/).
+- **Fits your stack.** Reads Prometheus/Thanos, OTLP and the Kubernetes API; sends to Alertmanager, including the OpenShift cluster Alertmanager, and answers AI assistants through a read-only [MCP server](https://docs.getruptura.dev/mcp/).
+- **Runs where your data is.** One operator, one custom resource, no external database, nothing leaves the cluster. Apache 2.0.
 
 ## One resource to describe it all
 
