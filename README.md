@@ -165,11 +165,11 @@ Then open <http://localhost:8081> and sign in with password `ruptura-local-dev`.
 
 | Status | Scope |
 |---|---|
-| **Now** | Pod and workload failures, Kubernetes Events, `RupturaInstance` configuration, Alertmanager, including the OpenShift cluster Alertmanager |
-| **Next** | Node level, pods without a memory limit, failure propagation along the call graph, logs |
-| **Later** | Namespace and cluster levels, traces, eBPF, OpenShift Console plugin |
+| **Now** | Pod, workload, node and namespace failures, pods without a memory limit, what each failure can take down (from the cluster configuration and OpenTelemetry traces), Kubernetes Events, `RupturaInstance` configuration, Alertmanager including the OpenShift cluster Alertmanager, read-only MCP server, OpenShift Console plugin |
+| **Next** | Failures named from logs, cluster level, failures spreading across levels |
+| **Later** | eBPF, Ruptura Autopilot: acting on failures (restart, scale, roll back) |
 
-Ruptura is in active development and not yet recommended for production. Early adopters are welcome.
+Early adopters are welcome.
 
 ## Community
 
