@@ -20,6 +20,11 @@ type Signal struct {
 	Usage    string `yaml:"usage"`
 	Capacity string `yaml:"capacity"`
 	Restarts string `yaml:"restarts"`
+	// Sampled, when set, gives the scrape time of each usage reading, the
+	// oldest of the series it sums: an aggregated instant query is stamped
+	// with the time it is evaluated, and a dead container's last scrape stays
+	// in the sum until it goes stale.
+	Sampled string `yaml:"sampled"`
 }
 
 // Input profiles, from the narrowest to the widest.
