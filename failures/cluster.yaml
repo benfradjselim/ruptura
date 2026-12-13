@@ -9,6 +9,8 @@
   predict:
     possible: yes
     precursor: Usage growing toward the quota
+  predictability: predictable
+  predictability_reason: Usage grows toward a fixed quota, so the time left can be forecast.
   propagates_to: [every workload of the namespace]
   action: Raise the quota or reduce requests
   sources: [kubernetes-mixin KubeQuotaExceeded, kubernetes-mixin KubeQuotaFullyUsed]
@@ -25,6 +27,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Read the refusal message and fix the quota, limit or policy
   sources: [Kubernetes event reason FailedCreate]
@@ -41,6 +45,8 @@
   predict:
     possible: partial
     precursor: The webhook's own pods failing
+  predictability: detect_only
+  predictability_reason: Only the failures of the webhook's own pods hint at it; detected until a test proves a lead.
   propagates_to: [every write through the webhook]
   action: Fix the webhook service or set its failure policy
   sources: [Kubernetes admission webhooks]
@@ -57,6 +63,8 @@
   predict:
     possible: partial
     precursor: etcd latency or request volume rising
+  predictability: detect_only
+  predictability_reason: Rising etcd latency or request volume is an indirect hint with no fixed limit.
   propagates_to: [every controller and operator]
   action: Find the noisy client or the slow etcd
   sources: [kubernetes-mixin KubeAPIErrorBudgetBurn]
@@ -73,6 +81,8 @@
   predict:
     possible: yes
     precursor: Steady growth of the database, days ahead
+  predictability: predictable
+  predictability_reason: The database grows for days toward a fixed backend quota.
   propagates_to: [the whole cluster]
   action: Compact and defragment, find what stores too many objects
   sources: [etcd-mixin etcdDatabaseQuotaLowSpace]
@@ -89,6 +99,8 @@
   predict:
     possible: partial
     precursor: Latency trending up with load
+  predictability: detect_only
+  predictability_reason: Latency follows load with no fixed limit to forecast against.
   propagates_to: [the whole cluster]
   action: Move etcd to faster disks or reduce load
   sources: [etcd-mixin etcdHighFsyncDurations, etcd-mixin etcdHighCommitDurations]
@@ -105,6 +117,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [the whole cluster]
   action: Restore the member before any other maintenance
   sources: [etcd-mixin etcdMembersDown, etcd-mixin etcdInsufficientMembers]
@@ -121,6 +135,8 @@
   predict:
     possible: yes
     precursor: The expiry date itself, weeks ahead
+  predictability: predictable
+  predictability_reason: The expiry date is known weeks ahead.
   propagates_to: [every client of the certificate]
   action: Renew the certificate and check its automation
   sources: [kubernetes-mixin KubeClientCertificateExpiration, kubernetes-mixin KubeletClientCertificateExpiration]
@@ -137,6 +153,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [workloads using that platform function]
   action: Read the operator's condition message and its pods
   sources: [OpenShift ClusterOperatorDegraded, OpenShift ClusterOperatorDown]
@@ -153,6 +171,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [nodes of the pool]
   action: Check the machine config daemon on the stuck node
   sources: [OpenShift MachineConfigPool]
@@ -169,6 +189,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [workloads managed by the operator]
   action: Read the CSV condition and the install plan
   sources: [Operator Lifecycle Manager ClusterServiceVersion]
@@ -185,6 +207,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [alerts and forecasts on that target]
   action: Fix the target or its ServiceMonitor
   sources: [kube-prometheus TargetDown]
@@ -201,6 +225,8 @@
   predict:
     possible: partial
     precursor: A predicted failure of the dependency, carried along the call graph
+  predictability: detect_only
+  predictability_reason: Lead time can only come from a predicted failure upstream; on its own it is detected.
   propagates_to: [the application]
   action: Fix the dependency first, add timeouts and fallbacks in callers
   sources: [OpenTelemetry service graph]
@@ -217,6 +243,8 @@
   predict:
     possible: partial
     precursor: Burn rate rising before the budget is gone
+  predictability: detect_only
+  predictability_reason: The burn rate hints at it, but no lead time is proven yet.
   propagates_to: [users]
   action: Find the component that fails or slows
   sources: [Google SRE multiwindow burn rate alerts]
@@ -233,6 +261,8 @@
   predict:
     possible: partial
     precursor: The burst itself, minutes before the failure, to be proven
+  predictability: detect_only
+  predictability_reason: The burst comes minutes ahead at best and is not proven yet.
   propagates_to: [callers of the workload]
   action: Read the lines and fix the cause before the crash
   sources: [Kubernetes container logs]

@@ -9,6 +9,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Check why the missing pods are not ready
   sources: [kubernetes-mixin KubeDeploymentReplicasMismatch]
@@ -25,6 +27,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Check the missing ordinal, its volume and its node
   sources: [kubernetes-mixin KubeStatefulSetReplicasMismatch]
@@ -41,6 +45,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [pods of the affected nodes]
   action: Check taints, resources and pod errors on the missing nodes
   sources: [kubernetes-mixin KubeDaemonSetRolloutStuck]
@@ -57,6 +63,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Inspect the new revision or roll back
   sources: [kubernetes-mixin KubeDeploymentRolloutStuck]
@@ -73,6 +81,8 @@
   predict:
     possible: yes
     precursor: The rate gap between versions, minutes after the rollout
+  predictability: predictable
+  predictability_reason: The growth-rate gap between versions shows minutes after the rollout, before the limit.
   propagates_to: [callers of the workload]
   action: Roll back to the previous version or fix the new one
   sources: [Kubernetes ReplicaSet revision]
@@ -89,6 +99,8 @@
   predict:
     possible: yes
     precursor: Replica count climbing toward the maximum with daily load
+  predictability: predictable
+  predictability_reason: The replica count climbs toward the maximum with daily load.
   propagates_to: [callers of the workload]
   action: Raise the maximum, add capacity, or reduce load per request
   sources: [kubernetes-mixin KubeHpaMaxedOut]
@@ -105,6 +117,8 @@
   predict:
     possible: partial
     precursor: Duration or memory growing run after run
+  predictability: detect_only
+  predictability_reason: Duration or memory growing run after run is a hint, not proven.
   propagates_to: [consumers of the job's output]
   action: Read the failed pod logs and fix the cause
   sources: [kubernetes-mixin KubeJobFailed]
@@ -121,6 +135,8 @@
   predict:
     possible: yes
     precursor: Run duration growing toward the schedule interval
+  predictability: predictable
+  predictability_reason: Run duration grows toward the schedule interval.
   propagates_to: [consumers of the job's output]
   action: Check suspension, concurrency policy and the last runs
   sources: [Kubernetes CronJob status]
@@ -137,6 +153,8 @@
   predict:
     possible: yes
     precursor: Replicas equal to minAvailable
+  predictability: predictable
+  predictability_reason: The budget already allows zero disruptions before any drain starts.
   propagates_to: [cluster upgrade]
   action: Add replicas or relax the budget
   sources: [Kubernetes PodDisruptionBudget]

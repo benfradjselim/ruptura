@@ -1,9 +1,13 @@
 # Roadmap
 
-| Status | Scope |
-|---|---|
-| **Now** | Pod and workload failures, Kubernetes Events, `RupturaInstance` configuration, Alertmanager, including the OpenShift cluster Alertmanager |
-| **Next** | Node level, noisy neighbours, failure propagation, logs |
-| **Later** | Namespace and cluster levels, traces, eBPF, OpenShift Console plugin |
+| Phase | Until | Scope |
+|---|---|---|
+| 0. Foundations | 20 December 2026 | `predictability` on every catalog card, this roadmap, the [open source and Autopilot](../open-source-and-autopilot.md) page, an RFC for log inputs |
+| 1. Complete detection | 15 January 2027 | Detection of the high-value `detect_only` failures, in batches of five; feedback buttons (real failure / false alarm) in the web console and the OpenShift console plugin |
+| 2. Log inputs | 28 February 2027 | `spec.input.logs` in `RupturaInstance`, pull from LokiStack then push over HTTP JSON, a first card reading metrics and logs |
+| 3. Proofs of prediction | 31 March 2027 | Five `predictable` failures tested one at a time against `predict_linear`, rules published before each run |
+| 4. Learning loop (Autopilot) | 30 April 2027 | A first card learned on a pilot cluster, checked by a person before it is switched on |
 
-Ruptura is in active development. Ideas and feedback are welcome in [Discussions](https://github.com/benfradjselim/ruptura/discussions).
+Every failure is either `predictable` or `detect_only`. Ruptura does not promise to predict everything: a failure becomes predictable when a test shows the lead time. What early adopters run into comes first, so dates can move.
+
+The full roadmap is in [ROADMAP.md](https://github.com/benfradjselim/ruptura/blob/main/ROADMAP.md). Ideas and feedback are welcome in [Discussions](https://github.com/benfradjselim/ruptura/discussions).

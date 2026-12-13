@@ -9,6 +9,8 @@
   predict:
     possible: no
     precursor: None, a new image reference is the cause
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload, rollout]
   action: Fix the image reference or the pull secret
   sources: [kubernetes-mixin KubeContainerWaiting, Kubernetes waiting reason ImagePullBackOff]
@@ -25,6 +27,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Fix the image reference
   sources: [Kubernetes event reason InvalidImageName]
@@ -41,6 +45,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Create the missing object or fix the volume
   sources: [Kubernetes event reason FailedMount]
@@ -57,6 +63,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Detach the volume from the old node or fix the storage driver
   sources: [Kubernetes event reason FailedAttachVolume]
@@ -73,6 +81,8 @@
   predict:
     possible: partial
     precursor: Requests growing toward node allocatable
+  predictability: detect_only
+  predictability_reason: Requests growing toward allocatable are covered by node-capacity-exhausted; the pending pod itself is detected.
   propagates_to: [callers of the workload, rollout]
   action: Free capacity, add nodes, or fix the constraints
   sources: [kubernetes-mixin KubePodNotReady, Kubernetes event reason FailedScheduling]
@@ -89,6 +99,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [every pod scheduled on the node]
   action: Check the network plugin and container runtime on the node
   sources: [Kubernetes event reason FailedCreatePodSandBox]
@@ -105,6 +117,8 @@
   predict:
     possible: yes
     precursor: The gap between the pod and its siblings
+  predictability: predictable
+  predictability_reason: The gap between one replica and its siblings grows before it fails; measured in the November 2026 benchmark.
   propagates_to: [requests routed to that pod]
   action: Restart or delete the pod and check its node and state
   sources: [Kubernetes ReplicaSet]
@@ -121,6 +135,8 @@
   predict:
     possible: yes
     precursor: Node available memory falling while pods grow beyond their requests
+  predictability: predictable
+  predictability_reason: Node available memory falls toward the eviction threshold while pods grow past their requests.
   propagates_to: [every pod of the node above its request]
   action: Set requests and limits, or add memory to the node pool
   sources: [Kubernetes node condition MemoryPressure, Kubernetes event reason Evicted]
@@ -137,6 +153,8 @@
   predict:
     possible: yes
     precursor: Local disk use growing toward its limit
+  predictability: predictable
+  predictability_reason: Local disk use grows toward its limit.
   propagates_to: [other pods of the node]
   action: Rotate logs, clean scratch space, or set an ephemeral storage limit
   sources: [Kubernetes event reason Evicted]
@@ -153,6 +171,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [StatefulSet ordering, volumes]
   action: Check finalizers and the node, force delete only when the node is gone
   sources: [Kubernetes pod deletion grace period]

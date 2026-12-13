@@ -163,13 +163,14 @@ Then open <http://localhost:8081> and sign in with password `ruptura-local-dev`.
 
 ## Roadmap
 
-| Status | Scope |
-|---|---|
-| **Now** | Pod, workload, node and namespace failures, pods without a memory limit, what each failure can take down (from the cluster configuration and OpenTelemetry traces), Kubernetes Events, `RupturaInstance` configuration, Alertmanager including the OpenShift cluster Alertmanager, read-only MCP server, OpenShift Console plugin |
-| **Next** | Failures named from logs, cluster level, failures spreading across levels |
-| **Later** | eBPF, Ruptura Autopilot: acting on failures (restart, scale, roll back) |
+| Phase | Until | Scope |
+|---|---|---|
+| 0. Foundations | 20 Dec 2026 | `predictability` on every catalog card, public roadmap, RFC for log inputs |
+| 1. Complete detection | 15 Jan 2027 | Detection of the high-value `detect_only` failures; real failure / false alarm buttons |
+| 2. Log inputs | 28 Feb 2027 | `spec.input.logs`: LokiStack pull, then HTTP JSON push |
+| 3. Proofs of prediction | 31 Mar 2027 | Five `predictable` failures tested against `predict_linear` |
 
-Early adopters are welcome.
+Details in [ROADMAP.md](ROADMAP.md). What is open source and what is in Ruptura Autopilot: [Open source and Autopilot](site/docs/open-source-and-autopilot.md). Early adopters are welcome.
 
 ## Community
 

@@ -9,6 +9,8 @@
   predict:
     possible: partial
     precursor: The failures of the pods behind it
+  predictability: detect_only
+  predictability_reason: It follows the failure of the pods behind it, which have their own cards.
   propagates_to: [callers of the Service]
   action: Fix the selector or the pods behind it
   sources: [Kubernetes Endpoints]
@@ -25,6 +27,8 @@
   predict:
     possible: partial
     precursor: The failure of the dependency, when it is predicted
+  predictability: detect_only
+  predictability_reason: It follows the failure of the dependency, which has its own card.
   propagates_to: [callers of the caller]
   action: Fix the dependency, add a timeout and a fallback
   sources: [OpenTelemetry span status, Istio request metrics]
@@ -41,6 +45,8 @@
   predict:
     possible: partial
     precursor: CoreDNS saturated or its upstream failing
+  predictability: detect_only
+  predictability_reason: CoreDNS saturation or upstream errors are indirect hints, not proven.
   propagates_to: [every workload that resolves names]
   action: Check CoreDNS pods, their limits and upstream resolvers
   sources: [CoreDNS CoreDNSErrorsHigh]
@@ -57,6 +63,8 @@
   predict:
     possible: partial
     precursor: Errors growing on an interface
+  predictability: detect_only
+  predictability_reason: Interface errors are an indirect hint with no fixed limit.
   propagates_to: [pods of the node]
   action: Check the interface, the MTU and the network fabric
   sources: [node-exporter NodeNetworkReceiveErrs, node-exporter NodeNetworkTransmitErrs]
@@ -73,6 +81,8 @@
   predict:
     possible: no
     precursor: None, a policy change is the cause
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the blocked workload]
   action: Allow the call in the policy or revert the change
   sources: [Kubernetes NetworkPolicy]
@@ -89,6 +99,8 @@
   predict:
     possible: partial
     precursor: The failures of the pods behind the Service
+  predictability: detect_only
+  predictability_reason: It follows the failure of the pods behind the Service, which have their own cards.
   propagates_to: [users]
   action: Fix the backend pods or the Route target
   sources: [OpenShift Route, Kubernetes Ingress]
@@ -105,6 +117,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [pods using the claim]
   action: Check the storage class, its provisioner and capacity
   sources: [Kubernetes PersistentVolumeClaim phase]
@@ -121,6 +135,8 @@
   predict:
     possible: yes
     precursor: Steady fall of free space, hours or days ahead
+  predictability: predictable
+  predictability_reason: Free space falls toward zero over hours or days.
   propagates_to: [pods using the volume, their callers]
   action: Grow the volume or clean old data
   sources: [kubernetes-mixin KubePersistentVolumeFillingUp]
@@ -137,6 +153,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [pods using the volume]
   action: Check the storage backend and the volume events
   sources: [kubernetes-mixin KubePersistentVolumeErrors]

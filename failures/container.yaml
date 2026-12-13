@@ -9,6 +9,8 @@
   predict:
     possible: yes
     precursor: Sustained growth of memory toward the limit
+  predictability: predictable
+  predictability_reason: Memory grows toward the container limit; lead time measured against predict_linear in the November 2026 benchmark.
   propagates_to: [callers of the workload]
   action: Raise the memory limit or fix the leak
   sources: [kubernetes-mixin KubePodCrashLooping, Kubernetes termination reason OOMKilled]
@@ -25,6 +27,8 @@
   predict:
     possible: yes
     precursor: Rising growth rate over a short window
+  predictability: predictable
+  predictability_reason: The growth rate rises toward the limit; lead time measured against predict_linear in the November 2026 benchmark.
   propagates_to: [callers of the workload]
   action: Raise the memory limit or find what accumulates
   sources: [Kubernetes termination reason OOMKilled]
@@ -41,6 +45,8 @@
   predict:
     possible: partial
     precursor: Only a regular rhythm of past kills; the jump itself gives no warning
+  predictability: detect_only
+  predictability_reason: The jump itself gives no warning; a rhythm of past kills is covered by recurrent-failure.
   propagates_to: [callers of the workload]
   action: Raise the memory limit or find the request that spikes memory
   sources: [Kubernetes termination reason OOMKilled]
@@ -57,6 +63,8 @@
   predict:
     possible: yes
     precursor: Regular interval between kills
+  predictability: predictable
+  predictability_reason: Kills repeat at a regular interval, so the next one can be forecast.
   propagates_to: [callers of the workload]
   action: Raise the memory limit or find the memory spike before the next kill
   sources: [kubernetes-mixin KubePodCrashLooping]
@@ -73,6 +81,8 @@
   predict:
     possible: no
     precursor: None before the first crash; a new release or configuration change is the usual cause
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Read the logs of the previous container and fix the startup failure
   sources: [kubernetes-mixin KubePodCrashLooping, Kubernetes waiting reason CrashLoopBackOff]
@@ -89,6 +99,8 @@
   predict:
     possible: yes
     precursor: The interval of past failures
+  predictability: predictable
+  predictability_reason: The interval of past failures forecasts the next one.
   propagates_to: [callers of the workload]
   action: Find what restarts the workload before the next failure
   sources: [kubernetes-mixin KubePodCrashLooping]
@@ -105,6 +117,8 @@
   predict:
     possible: partial
     precursor: CPU usage rising toward the limit
+  predictability: detect_only
+  predictability_reason: Throttling starts as soon as usage reaches the limit, leaving no useful lead time.
   propagates_to: [callers of the workload]
   action: Raise the CPU limit or reduce the workload's CPU demand
   sources: [kubernetes-mixin CPUThrottlingHigh]
@@ -121,6 +135,8 @@
   predict:
     possible: partial
     precursor: Probe latency rising with load or CPU throttling
+  predictability: detect_only
+  predictability_reason: Probe latency rising with load is an indirect hint, not proven.
   propagates_to: [callers of the workload]
   action: Relax the probe timeout or fix the slowness it measures
   sources: [Kubernetes event reason Unhealthy]
@@ -137,6 +153,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [workload replicas, rollout]
   action: Check what the probe tests, often a dependency or a slow start
   sources: [kubernetes-mixin KubePodNotReady]
@@ -153,6 +171,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Create the missing ConfigMap or Secret, or fix the reference
   sources: [kubernetes-mixin KubeContainerWaiting, Kubernetes waiting reason CreateContainerConfigError]
@@ -169,6 +189,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: A change or a discrete fault causes it, with no trend to forecast; the card detects it fast.
   propagates_to: [callers of the workload]
   action: Read the init container logs, often a dependency that is not reachable
   sources: [Kubernetes pod phase Pending with init containers]
@@ -185,6 +207,8 @@
   predict:
     possible: yes
     precursor: Thread or process count growing steadily
+  predictability: predictable
+  predictability_reason: The process or thread count grows toward a fixed PID limit.
   propagates_to: [callers of the workload, other pods of the node]
   action: Fix the thread leak or raise the PID limit
   sources: [Kubernetes node condition PIDPressure]

@@ -9,6 +9,8 @@
   predict:
     possible: partial
     precursor: Memory, disk or PID pressure on the node
+  predictability: detect_only
+  predictability_reason: Its precursors are the pressure conditions, which have their own predictable cards.
   propagates_to: [every pod of the node]
   action: Check the kubelet, the runtime and the node's resources
   sources: [kubernetes-mixin KubeNodeNotReady, kubernetes-mixin KubeNodeUnreachable]
@@ -25,6 +27,8 @@
   predict:
     possible: no
     precursor: None
+  predictability: detect_only
+  predictability_reason: It starts as a sudden state change with no measurable precursor; the card detects it fast.
   propagates_to: [every pod of the node]
   action: Check the network and the kubelet of the node
   sources: [kubernetes-mixin KubeNodeReadinessFlapping]
@@ -41,6 +45,8 @@
   predict:
     possible: yes
     precursor: Available memory falling toward the eviction threshold
+  predictability: predictable
+  predictability_reason: Available memory falls toward the eviction threshold.
   propagates_to: [pods of the node above their requests]
   action: Set requests and limits, or add memory
   sources: [Kubernetes node condition MemoryPressure]
@@ -57,6 +63,8 @@
   predict:
     possible: yes
     precursor: Sustained growth of memory in use (MemTotal minus MemAvailable) toward MemTotal
+  predictability: predictable
+  predictability_reason: Memory in use grows toward the node's total memory.
   propagates_to: [pods of the node, node daemons]
   action: Find the pods that grow on this node and set their requests and limits, or add memory
   sources: [node-exporter meminfo, kubernetes-mixin NodeMemoryHighUtilization]
@@ -73,6 +81,8 @@
   predict:
     possible: yes
     precursor: Node filesystem filling
+  predictability: predictable
+  predictability_reason: The node filesystem fills toward the eviction threshold.
   propagates_to: [every pod of the node]
   action: Clean images and logs, or grow the disk
   sources: [Kubernetes node condition DiskPressure]
@@ -89,6 +99,8 @@
   predict:
     possible: yes
     precursor: Process count growing on the node
+  predictability: predictable
+  predictability_reason: The process count grows toward the node PID limit.
   propagates_to: [every pod of the node]
   action: Find the pod that leaks processes and set PID limits
   sources: [Kubernetes node condition PIDPressure]
@@ -105,6 +117,8 @@
   predict:
     possible: yes
     precursor: Steady fall of free space, hours or days ahead
+  predictability: predictable
+  predictability_reason: Free space falls toward zero over hours or days.
   propagates_to: [every pod of the node]
   action: Find what writes, clean it, or grow the filesystem
   sources: [node-exporter NodeFilesystemSpaceFillingUp, node-exporter NodeFilesystemAlmostOutOfSpace]
@@ -121,6 +135,8 @@
   predict:
     possible: yes
     precursor: Steady fall of free inodes
+  predictability: predictable
+  predictability_reason: Free inodes fall toward zero.
   propagates_to: [every pod of the node]
   action: Remove the many small files, often logs or caches
   sources: [node-exporter NodeFilesystemFilesFillingUp, node-exporter NodeFilesystemAlmostOutOfFiles]
@@ -137,6 +153,8 @@
   predict:
     possible: yes
     precursor: Pod count growing toward maxPods
+  predictability: predictable
+  predictability_reason: The pod count grows toward maxPods.
   propagates_to: [scheduling of new pods]
   action: Add nodes or raise maxPods
   sources: [kubernetes-mixin KubeletTooManyPods]
@@ -153,6 +171,8 @@
   predict:
     possible: partial
     precursor: Offset growing after sync loss
+  predictability: detect_only
+  predictability_reason: The offset only grows once sync is lost, which is already the failure.
   propagates_to: [every pod of the node, etcd]
   action: Fix time synchronisation on the node
   sources: [node-exporter NodeClockNotSynchronising, node-exporter NodeClockSkewDetected]
@@ -169,6 +189,8 @@
   predict:
     possible: yes
     precursor: Entries climbing with connection churn
+  predictability: predictable
+  predictability_reason: Entries climb toward the conntrack table limit.
   propagates_to: [every pod of the node]
   action: Raise the conntrack limit or reduce connection churn
   sources: [node-exporter NodeHighNumberConntrackEntriesUsed]
@@ -185,6 +207,8 @@
   predict:
     possible: yes
     precursor: Requests growing week after week
+  predictability: predictable
+  predictability_reason: Requests grow toward node allocatable week after week.
   propagates_to: [scheduling of new pods]
   action: Add nodes or right-size requests
   sources: [kubernetes-mixin KubeCPUOvercommit, kubernetes-mixin KubeMemoryOvercommit]

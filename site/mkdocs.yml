@@ -37,6 +37,7 @@ nav:
   - RupturaInstance: rupturainstance.md
   - Failure modes: failures.md
   - How Ruptura decides: design.md
+  - Open source and Autopilot: open-source-and-autopilot.md
   - Alerting: alerting.md
   - Console plugin: console-plugin.md
   - MCP server: mcp.md
