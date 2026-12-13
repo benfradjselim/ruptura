@@ -18,6 +18,8 @@ The catalog is plain YAML, one file per level. Anyone can add a card or correct 
   predict:
     possible: yes                   # yes, partial, no
     precursor: Steady or accelerating growth toward the limit
+  predictability: predictable       # predictable, detect_only
+  predictability_reason: Memory grows toward a known limit, so the time left can be forecast
   propagates_to: [callers of the workload]
   action: Raise the memory limit or fix the leak
   sources:                          # alert rules, Kubernetes reasons, documentation
@@ -33,3 +35,10 @@ The catalog is plain YAML, one file per level. Anyone can add a card or correct 
 - `implemented`: the engine reports it, without a pre-registered test yet.
 - `planned`: on the roadmap.
 - `not-covered`: known, not handled.
+
+`predictability` is what Ruptura promises for the failure:
+
+- `predictable`: a measurable trend toward a known limit gives lead time. Only a card with `predict.possible: yes` can be predictable.
+- `detect_only`: no usable precursor, or one not proven yet. Ruptura aims to detect it fast, not to forecast it.
+
+Ruptura does not promise to predict every failure. A card moves from `detect_only` to `predictable` only when a test shows a lead time. `predictability_reason` says why, in one line.

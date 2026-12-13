@@ -30,10 +30,12 @@ type card struct {
 		Possible  string `yaml:"possible"`
 		Precursor string `yaml:"precursor"`
 	} `yaml:"predict"`
-	PropagatesTo []string `yaml:"propagates_to"`
-	Action       string   `yaml:"action"`
-	Sources      []string `yaml:"sources"`
-	Ruptura      struct {
+	Predictability       string   `yaml:"predictability"`
+	PredictabilityReason string   `yaml:"predictability_reason"`
+	PropagatesTo         []string `yaml:"propagates_to"`
+	Action               string   `yaml:"action"`
+	Sources              []string `yaml:"sources"`
+	Ruptura              struct {
 		Status string `yaml:"status"`
 		Mode   string `yaml:"mode"`
 	} `yaml:"ruptura"`
@@ -44,6 +46,9 @@ var (
 	levels    = set("container", "pod", "workload", "namespace", "node", "network", "storage", "control-plane", "cluster", "application")
 	possible  = set("yes", "partial", "no")
 	statuses  = set("tested", "implemented", "planned", "not-covered")
+	// predictabilities is what Ruptura promises for a failure: a forecast or
+	// fast detection only.
+	predictabilities = set("predictable", "detect_only")
 	// engineModes are the failure modes the engine reports: the detectors'
 	// modes, crash_loop set by the API from restarts and back-off events, and
 	// every mode of the engine's catalog cards.
@@ -110,7 +115,7 @@ func TestCatalogCards(t *testing.T) {
 			t.Errorf("card %q: id must be unique kebab-case", c.ID)
 		}
 		seen[c.ID] = true
-		for field, value := range map[string]string{"title": c.Title, "symptom": c.Symptom, "impact": c.Impact, "detect.rule": c.Detect.Rule, "predict.precursor": c.Predict.Precursor, "action": c.Action} {
+		for field, value := range map[string]string{"title": c.Title, "symptom": c.Symptom, "impact": c.Impact, "detect.rule": c.Detect.Rule, "predict.precursor": c.Predict.Precursor, "predictability_reason": c.PredictabilityReason, "action": c.Action} {
 			if value == "" {
 				t.Errorf("card %s: %s is empty", c.ID, field)
 			}
@@ -120,6 +125,12 @@ func TestCatalogCards(t *testing.T) {
 		}
 		if !levels[c.Level] || !possible[c.Predict.Possible] || !statuses[c.Ruptura.Status] {
 			t.Errorf("card %s: level %q, predict.possible %q or status %q not allowed", c.ID, c.Level, c.Predict.Possible, c.Ruptura.Status)
+		}
+		if !predictabilities[c.Predictability] {
+			t.Errorf("card %s: predictability %q not allowed", c.ID, c.Predictability)
+		}
+		if c.Predictability == "predictable" && c.Predict.Possible != "yes" {
+			t.Errorf("card %s: a predictable card needs predict.possible yes, got %q", c.ID, c.Predict.Possible)
 		}
 		if c.Ruptura.Mode != "" && !engineModes[c.Ruptura.Mode] {
 			t.Errorf("card %s: mode %q is not a failure mode of the engine", c.ID, c.Ruptura.Mode)
