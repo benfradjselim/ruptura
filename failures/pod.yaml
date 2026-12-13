@@ -1,6 +1,7 @@
 - id: image-pull-failure
   title: Image cannot be pulled
   level: pod
+  area: pod
   symptom: ErrImagePull then ImagePullBackOff, the tag does not exist, the registry refuses, or the secret is wrong
   impact: The pod never starts
   detect:
@@ -19,6 +20,7 @@
 - id: invalid-image-name
   title: Image name is not valid
   level: pod
+  area: pod
   symptom: Event InvalidImageName
   impact: The pod never starts
   detect:
@@ -37,6 +39,7 @@
 - id: volume-mount-failure
   title: Volume cannot be mounted
   level: pod
+  area: pod
   symptom: Event FailedMount, a ConfigMap, Secret or volume is missing or not ready
   impact: The pod stays in ContainerCreating
   detect:
@@ -55,6 +58,7 @@
 - id: volume-attach-failure
   title: Volume cannot be attached to the node
   level: pod
+  area: pod
   symptom: Event FailedAttachVolume, often a volume still attached elsewhere
   impact: The pod stays in ContainerCreating
   detect:
@@ -73,6 +77,7 @@
 - id: unschedulable-pod
   title: Pod cannot be scheduled
   level: pod
+  area: pod
   symptom: Event FailedScheduling, no node fits its requests, affinity, taints or volumes
   impact: The pod stays Pending
   detect:
@@ -91,6 +96,7 @@
 - id: sandbox-creation-failure
   title: Pod sandbox cannot be created
   level: pod
+  area: pod
   symptom: Event FailedCreatePodSandBox, network or runtime setup fails
   impact: The pod stays in ContainerCreating
   detect:
@@ -109,6 +115,7 @@
 - id: replica-divergence
   title: One replica grows while its siblings stay flat
   level: pod
+  area: pod
   symptom: Replicas of one version behave alike except one, whose memory climbs
   impact: That pod will be OOM killed, often from a bad node, a stuck connection or a skewed shard
   detect:
@@ -127,6 +134,7 @@
 - id: eviction-node-memory-pressure
   title: Pod evicted under node memory pressure
   level: pod
+  area: pod
   symptom: The kubelet evicts pods when the node runs low on memory, first those above their requests
   impact: Pods without a limit die without any OOM at their own level
   detect:
@@ -145,6 +153,7 @@
 - id: ephemeral-storage-eviction
   title: Pod evicted for using too much local disk
   level: pod
+  area: pod
   symptom: Logs or scratch files fill the ephemeral storage, the kubelet evicts the pod
   impact: The pod restarts elsewhere and may fill that node too
   detect:
@@ -163,6 +172,7 @@
 - id: pod-stuck-terminating
   title: Pod stuck in Terminating
   level: pod
+  area: pod
   symptom: The pod keeps its deletion timestamp, a finalizer or an unreachable node holds it
   impact: StatefulSet replacements and volume reattachment wait
   detect:

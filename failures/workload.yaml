@@ -1,6 +1,7 @@
 - id: replicas-unavailable
   title: Workload missing replicas
   level: workload
+  area: workload
   symptom: Fewer available replicas than desired for a sustained time
   impact: Less capacity, no redundancy left
   detect:
@@ -19,6 +20,7 @@
 - id: statefulset-replicas-unavailable
   title: StatefulSet missing replicas
   level: workload
+  area: workload
   symptom: Fewer ready StatefulSet replicas than desired
   impact: Quorum or shards at risk
   detect:
@@ -37,6 +39,7 @@
 - id: daemonset-pods-missing
   title: DaemonSet missing on some nodes
   level: workload
+  area: workload
   symptom: Fewer DaemonSet pods available than nodes that should run it
   impact: Nodes without logging, networking or monitoring agents
   detect:
@@ -55,6 +58,7 @@
 - id: rollout-stuck
   title: Rollout passes its progress deadline
   level: workload
+  area: workload
   symptom: New pods never become ready, Kubernetes sets Progressing to False
   impact: The new version is not served, the old one stays at reduced headroom
   detect:
@@ -73,6 +77,7 @@
 - id: release-memory-regression
   title: New release leaks memory the previous one did not
   level: workload
+  area: workload
   symptom: After a rollout, the new version grows much faster than the previous one did
   impact: OOM kills hours after a deploy that looked healthy
   detect:
@@ -91,6 +96,7 @@
 - id: hpa-maxed-out
   title: Autoscaler at its maximum
   level: workload
+  area: workload
   symptom: The HorizontalPodAutoscaler wants more replicas than its maximum
   impact: Load beyond capacity, latency and errors rise
   detect:
@@ -109,6 +115,7 @@
 - id: job-failed
   title: Job fails
   level: workload
+  area: workload
   symptom: The Job reaches its backoff limit
   impact: Batch work not done, data not produced
   detect:
@@ -127,6 +134,7 @@
 - id: cronjob-not-running
   title: CronJob misses its schedule
   level: workload
+  area: workload
   symptom: No successful run in the expected interval, runs overlap or are suspended
   impact: Scheduled work silently stops
   detect:
@@ -145,6 +153,7 @@
 - id: pdb-blocks-drain
   title: PodDisruptionBudget blocks node maintenance
   level: workload
+  area: workload
   symptom: No disruption allowed, node drains hang
   impact: Upgrades and maintenance stall
   detect:

@@ -1,6 +1,7 @@
 - id: memory-leak-to-oom
   title: Memory leak ends in an OOM kill
   level: container
+  area: container
   symptom: Container memory grows steadily until the kernel kills it at its limit
   impact: The container restarts and its in-flight requests fail
   detect:
@@ -19,6 +20,7 @@
 - id: accelerating-memory-growth
   title: Memory growth accelerates toward the limit
   level: container
+  area: container
   symptom: Memory grows faster and faster, a straight trend underestimates it
   impact: OOM kill earlier than a linear forecast says
   detect:
@@ -37,6 +39,7 @@
 - id: sudden-memory-spike
   title: Sudden memory jump past the limit
   level: container
+  area: container
   symptom: Memory jumps from a normal level past the limit with no trend before
   impact: OOM kill with no warning from a trend rule
   detect:
@@ -55,6 +58,7 @@
 - id: oom-crash-loop
   title: Container killed by OOM again and again
   level: container
+  area: container
   symptom: Repeated OOM kills, Kubernetes holds the container in CrashLoopBackOff
   impact: The workload is down most of the time
   detect:
@@ -73,6 +77,7 @@
 - id: crash-loop
   title: Container crashes at start, again and again
   level: container
+  area: container
   symptom: The container exits shortly after start, Kubernetes backs off its restarts
   impact: The workload never serves
   detect:
@@ -91,6 +96,7 @@
 - id: recurrent-failure
   title: Failures that come back at a regular interval
   level: container
+  area: container
   symptom: The same workload fails every N minutes or hours
   impact: Predictable outages, often from a batch, a leak or a scheduled job
   detect:
@@ -109,6 +115,7 @@
 - id: cpu-throttling
   title: Container throttled by its CPU limit
   level: container
+  area: container
   symptom: The container hits its CPU quota and waits for most periods
   impact: Latency rises, probes time out, requests queue
   detect:
@@ -126,7 +133,8 @@
 
 - id: liveness-probe-restarts
   title: Liveness probe kills a slow container
-  level: container
+  level: pod
+  area: container
   symptom: The kubelet restarts a container whose liveness probe fails, often under load
   impact: Restarts under load make the load worse
   detect:
@@ -144,7 +152,8 @@
 
 - id: readiness-probe-failing
   title: Pod running but never ready
-  level: container
+  level: pod
+  area: container
   symptom: The readiness probe keeps failing, the pod gets no traffic
   impact: Fewer serving replicas, rollout cannot progress
   detect:
@@ -162,7 +171,8 @@
 
 - id: config-error-at-start
   title: Container cannot start because of its configuration
-  level: container
+  level: pod
+  area: container
   symptom: Waiting reason CreateContainerConfigError, a ConfigMap, Secret or key is missing
   impact: The pod never starts
   detect:
@@ -180,7 +190,8 @@
 
 - id: init-container-failing
   title: Init container keeps failing
-  level: container
+  level: pod
+  area: container
   symptom: The pod stays in Init, its init container crashes or waits on a dependency
   impact: The pod never starts
   detect:
@@ -198,7 +209,8 @@
 
 - id: pid-exhaustion
   title: Container runs out of process IDs
-  level: container
+  level: pod
+  area: container
   symptom: fork fails, the process cannot start threads or children
   impact: Requests fail, the container may hang
   detect:

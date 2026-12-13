@@ -1,6 +1,7 @@
 - id: node-not-ready
   title: Node not ready
   level: node
+  area: node
   symptom: The kubelet stops reporting or reports NotReady
   impact: Pods of the node are evicted after the toleration period
   detect:
@@ -19,6 +20,7 @@
 - id: node-readiness-flapping
   title: Node flaps between Ready and NotReady
   level: node
+  area: node
   symptom: Ready changes several times in a short window
   impact: Pods rescheduled again and again
   detect:
@@ -37,6 +39,7 @@
 - id: node-memory-pressure
   title: Node under memory pressure
   level: node
+  area: node
   symptom: Node condition MemoryPressure, the kubelet starts evicting
   impact: Pods evicted, first those above their requests
   detect:
@@ -55,6 +58,7 @@
 - id: node-memory-exhaustion
   title: Node memory running out
   level: node
+  area: node
   symptom: Memory in use on the node climbs steadily toward the node total
   impact: The kubelet reaches its eviction threshold, then the kernel OOM killer picks processes, system daemons included
   detect:
@@ -73,6 +77,7 @@
 - id: node-disk-pressure
   title: Node under disk pressure
   level: node
+  area: node
   symptom: Node condition DiskPressure, image and container garbage collection runs
   impact: Pods evicted, new pods cannot start
   detect:
@@ -91,6 +96,7 @@
 - id: node-pid-pressure
   title: Node under PID pressure
   level: node
+  area: node
   symptom: Node condition PIDPressure
   impact: New processes and pods cannot start
   detect:
@@ -109,6 +115,7 @@
 - id: node-filesystem-filling
   title: Node filesystem filling up
   level: node
+  area: node
   symptom: Free space on a node filesystem falls
   impact: DiskPressure, evictions, then a node that cannot run pods
   detect:
@@ -127,6 +134,7 @@
 - id: inode-exhaustion
   title: Node runs out of inodes
   level: node
+  area: node
   symptom: Free inodes fall to zero while space remains
   impact: Files cannot be created, containers fail to start
   detect:
@@ -145,6 +153,7 @@
 - id: too-many-pods
   title: Kubelet at its pod limit
   level: node
+  area: node
   symptom: The node runs as many pods as its maxPods
   impact: No new pod fits on the node
   detect:
@@ -163,6 +172,7 @@
 - id: clock-not-synchronised
   title: Node clock drifts
   level: node
+  area: node
   symptom: NTP not synchronised, time offset grows
   impact: TLS, tokens and distributed locks fail in strange ways
   detect:
@@ -181,6 +191,7 @@
 - id: conntrack-table-full
   title: Connection tracking table full
   level: node
+  area: node
   symptom: New connections dropped, kernel log reports a full conntrack table
   impact: Random connection failures for every pod of the node
   detect:
@@ -199,6 +210,7 @@
 - id: node-capacity-exhausted
   title: Requests outgrow node allocatable
   level: node
+  area: node
   symptom: The sum of requests approaches what nodes can allocate
   impact: New pods unschedulable, autoscaling and rollouts stall
   detect:

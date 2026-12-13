@@ -1,6 +1,7 @@
 - id: service-without-endpoints
   title: Service with no ready endpoint
-  level: network
+  level: workload
+  area: network
   symptom: A Service selects no ready pod
   impact: Every caller of the Service fails
   detect:
@@ -18,7 +19,8 @@
 
 - id: dependency-call-failures
   title: Calls to a dependency fail
-  level: network
+  level: workload
+  area: network
   symptom: Connection refused, timeouts or resets toward one Service
   impact: The caller errors or queues
   detect:
@@ -36,7 +38,8 @@
 
 - id: dns-resolution-failures
   title: DNS resolution fails
-  level: network
+  level: cluster
+  area: network
   symptom: Lookups time out or return SERVFAIL
   impact: Calls between services fail across namespaces
   detect:
@@ -54,7 +57,8 @@
 
 - id: tcp-retransmits
   title: Network retransmits rise
-  level: network
+  level: node
+  area: network
   symptom: TCP retransmits and receive errors grow on a node or path
   impact: Latency and timeouts for everything crossing that path
   detect:
@@ -72,7 +76,8 @@
 
 - id: network-policy-blocks-traffic
   title: NetworkPolicy blocks a needed call
-  level: network
+  level: namespace
+  area: network
   symptom: A new or changed policy drops traffic between two workloads
   impact: The caller times out
   detect:
@@ -90,7 +95,8 @@
 
 - id: route-without-backend
   title: Route or Ingress has no healthy backend
-  level: network
+  level: workload
+  area: network
   symptom: External traffic gets 503 from the router
   impact: Users see the outage
   detect:
@@ -108,7 +114,8 @@
 
 - id: pvc-pending
   title: PersistentVolumeClaim stays Pending
-  level: storage
+  level: workload
+  area: storage
   symptom: No volume binds, the storage class cannot provision
   impact: Pods that need the claim never start
   detect:
@@ -126,7 +133,8 @@
 
 - id: persistent-volume-filling
   title: Persistent volume filling up
-  level: storage
+  level: workload
+  area: storage
   symptom: Free space on a volume falls
   impact: The database or queue on it stops writing
   detect:
@@ -144,7 +152,8 @@
 
 - id: persistent-volume-errors
   title: Persistent volume in error
-  level: storage
+  level: cluster
+  area: storage
   symptom: Volume phase Failed or Pending
   impact: Data not reachable for its pods
   detect:
