@@ -71,11 +71,11 @@ The Go memory detectors take their limit from the `memory.limit` role (`kube_pod
 
 ### Level
 
-`level` is where the failure lives. The engine reports on `workload` (pods included), `pod`, `node`, `namespace` and `cluster`. The public catalog uses a finer list (`container`, `network`, `storage`, `control-plane`, `application`, ...). 19 cards differ from their engine card of the same id, and so do the multi-rule cards for network policies, certificates and PIDs; see "Open points".
+`level` is where the failure lives. The engine reports on `workload` (pods included), `pod`, `node`, `namespace` and `cluster`. The public catalog uses a finer list (`container`, `network`, `storage`, `control-plane`, `application`, ...). 22 cards differ: 19 from their engine card of the same id, plus the multi-rule cards for network policies, certificates and PIDs; see "Open points".
 
 ### Predictability
 
-Unchanged from `failures/README.md`: `predictable` only with `predict.possible: yes`; `partial` stays `detect_only` until a test shows a lead time. `predictability` is what Ruptura promises for the failure; `engine[].kind` is what the engine runs today. A `predictable` card can still have only `detected` rules while its forecast waits for a proof.
+Unchanged from `failures/README.md`: `predictable` only with `predict.possible: yes`; a `partial` card stays `detect_only` until a test shows a lead time and moves it to `yes`. `predictability` is what Ruptura promises for the failure; `engine[].kind` is what the engine runs today. A `predictable` card can still have only `detected` rules while its forecast waits for a proof.
 
 ### Adversary
 
@@ -90,7 +90,7 @@ One `action` per card. Both files have one and the texts differ; the engine text
 
 ## Mapping: public cards, engine cards, Go detectors
 
-Engine cards are named with their `kind`. A Go detector is listed only when no engine card runs the failure. 46 public cards have engine cards (the 50 engine cards all map to a public card), 20 run only through Go detectors, 1 has neither.
+Engine cards are named with their `kind`. A Go detector is listed only when no engine card runs the failure. `young_detect.go` is the early estimate of `saturation` for pods younger than 10 minutes, off by default (`RUPTURA_YOUNG_OOM`). 46 public cards have engine cards (the 50 engine cards all map to a public card), 20 run only through Go detectors, 1 has neither.
 
 | Public card | Level | Predictability | Status | Engine card(s) | Go detector |
 |---|---|---|---|---|---|
@@ -165,12 +165,11 @@ Engine cards are named with their `kind`. A Go detector is listed only when no e
 Go code that runs outside any card:
 
 - `beyond.go`, mode `memory_beyond_usual`: pods with no memory limit growing past the usual level of their workload. No public card.
-- `young_detect.go`: an early OOM estimate for pods younger than 10 minutes, part of `saturation`, off by default (`RUPTURA_YOUNG_OOM`).
 - `journal:` (restarts, evictions, CrashLoopBackOff, full PVCs) and `roles:` feed the detectors above; `signals:` holds the memory saturation and CPU throttling queries.
 
 ## Open points
 
-1. **Level.** About 20 cards have a different level in each file (for example `etcd-slow-disk`: `control-plane` public, `cluster` engine). Proposal: `level` takes the engine value (the levels a `RupturaInstance` covers) and the finer public value becomes `area`.
+1. **Level.** 22 cards have a different level in each file (for example `etcd-slow-disk`: `control-plane` public, `cluster` engine). Proposal: `level` takes the engine value (the levels a `RupturaInstance` covers) and the finer public value becomes `area`.
 2. **Predictable cards the engine only detects.** `hpa-maxed-out`, `eviction-node-memory-pressure`, `node-memory-pressure`, `node-disk-pressure`, `node-pid-pressure` are `predictable` but run as `detected` rules. Proposal: keep them `predictable` (they are the phase 3 proofs) and let `engine[].kind` show the truth until then.
 3. **`dependency-failure-cascade`** says `implemented` with no engine card and no detector. Proposal: `planned` until the code that runs it is named.
 4. **`memory_beyond_usual`** has a detector and no card. Proposal: a public card for pods without a memory limit, written in step 4.
