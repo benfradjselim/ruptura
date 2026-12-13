@@ -133,7 +133,7 @@
     inputs: [kube_cronjob_status_last_schedule_time, kube_cronjob_next_schedule_time]
     rule: Last successful run older than the schedule allows
   predict:
-    possible: yes
+    possible: partial
     precursor: Run duration growing toward the schedule interval
   predictability: detect_only
   predictability_reason: Most missed schedules come from suspension, concurrency policy or the controller, with no trend to forecast.
@@ -151,7 +151,7 @@
     inputs: [kube_poddisruptionbudget_status_pod_disruptions_allowed]
     rule: Zero disruptions allowed while a drain waits
   predict:
-    possible: yes
+    possible: partial
     precursor: Replicas equal to minAvailable
   predictability: detect_only
   predictability_reason: Zero allowed disruptions is a static condition flagged as soon as it exists, not a trend toward a limit.
