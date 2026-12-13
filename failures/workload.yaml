@@ -133,10 +133,10 @@
     inputs: [kube_cronjob_status_last_schedule_time, kube_cronjob_next_schedule_time]
     rule: Last successful run older than the schedule allows
   predict:
-    possible: yes
+    possible: partial
     precursor: Run duration growing toward the schedule interval
-  predictability: predictable
-  predictability_reason: Run duration grows toward the schedule interval.
+  predictability: detect_only
+  predictability_reason: Most missed schedules come from suspension, concurrency policy or the controller, with no trend to forecast.
   propagates_to: [consumers of the job's output]
   action: Check suspension, concurrency policy and the last runs
   sources: [Kubernetes CronJob status]
@@ -151,10 +151,10 @@
     inputs: [kube_poddisruptionbudget_status_pod_disruptions_allowed]
     rule: Zero disruptions allowed while a drain waits
   predict:
-    possible: yes
+    possible: partial
     precursor: Replicas equal to minAvailable
-  predictability: predictable
-  predictability_reason: The budget already allows zero disruptions before any drain starts.
+  predictability: detect_only
+  predictability_reason: Zero allowed disruptions is a static condition flagged as soon as it exists, not a trend toward a limit.
   propagates_to: [cluster upgrade]
   action: Add replicas or relax the budget
   sources: [Kubernetes PodDisruptionBudget]
