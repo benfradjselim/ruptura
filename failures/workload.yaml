@@ -135,8 +135,8 @@
   predict:
     possible: yes
     precursor: Run duration growing toward the schedule interval
-  predictability: predictable
-  predictability_reason: Run duration grows toward the schedule interval.
+  predictability: detect_only
+  predictability_reason: Most missed schedules come from suspension, concurrency policy or the controller, with no trend to forecast.
   propagates_to: [consumers of the job's output]
   action: Check suspension, concurrency policy and the last runs
   sources: [Kubernetes CronJob status]
@@ -153,8 +153,8 @@
   predict:
     possible: yes
     precursor: Replicas equal to minAvailable
-  predictability: predictable
-  predictability_reason: The budget already allows zero disruptions before any drain starts.
+  predictability: detect_only
+  predictability_reason: Zero allowed disruptions is a static condition flagged as soon as it exists, not a trend toward a limit.
   propagates_to: [cluster upgrade]
   action: Add replicas or relax the budget
   sources: [Kubernetes PodDisruptionBudget]
