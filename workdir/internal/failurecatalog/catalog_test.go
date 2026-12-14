@@ -20,6 +20,7 @@ type card struct {
 	ID      string `yaml:"id"`
 	Title   string `yaml:"title"`
 	Level   string `yaml:"level"`
+	Area    string `yaml:"area"`
 	Symptom string `yaml:"symptom"`
 	Impact  string `yaml:"impact"`
 	Detect  struct {
@@ -43,9 +44,14 @@ type card struct {
 
 var (
 	idPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-	levels    = set("container", "pod", "workload", "namespace", "node", "network", "storage", "control-plane", "cluster", "application")
-	possible  = set("yes", "partial", "no")
-	statuses  = set("tested", "implemented", "planned", "not-covered")
+	// levels are the levels a RupturaInstance covers. A card the engine runs
+	// takes the level of its engine card; container and application remain
+	// for cards no engine card runs yet, until they become engine cards.
+	levels = set("pod", "workload", "namespace", "node", "cluster", "container", "application")
+	// areas are the finer grouping of the public catalog.
+	areas    = set("container", "pod", "workload", "namespace", "node", "network", "storage", "control-plane", "cluster", "application")
+	possible = set("yes", "partial", "no")
+	statuses = set("tested", "implemented", "planned", "not-covered")
 	// predictabilities is what Ruptura promises for a failure: a forecast or
 	// fast detection only.
 	predictabilities = set("predictable", "detect_only")
@@ -58,19 +64,35 @@ var (
 )
 
 func withCardModes(modes map[string]bool) map[string]bool {
+	for mode := range engineCardLevels() {
+		modes[mode] = true
+	}
+	return modes
+}
+
+// engineCardLevels maps each failure mode of the engine's catalog cards to
+// the levels of the cards that run it.
+func engineCardLevels() map[string]map[string]bool {
 	catalog, err := sources.LoadCatalog()
 	if err != nil {
 		panic("engine catalog: " + err.Error())
 	}
+	levels := map[string]map[string]bool{}
+	add := func(mode, level string) {
+		if levels[mode] == nil {
+			levels[mode] = map[string]bool{}
+		}
+		levels[mode][level] = true
+	}
 	for _, c := range catalog.Cards {
 		if c.FailureMode != "" {
-			modes[c.FailureMode] = true
+			add(c.FailureMode, c.Level)
 		}
 		for _, mode := range c.Modes {
-			modes[mode] = true
+			add(mode, c.Level)
 		}
 	}
-	return modes
+	return levels
 }
 
 func set(values ...string) map[string]bool {
@@ -123,6 +145,9 @@ func TestCatalogCards(t *testing.T) {
 		if len(c.Detect.Inputs) == 0 || len(c.Sources) == 0 || len(c.PropagatesTo) == 0 {
 			t.Errorf("card %s: detect.inputs, sources and propagates_to need at least one entry", c.ID)
 		}
+		if !areas[c.Area] {
+			t.Errorf("card %s: area %q not allowed", c.ID, c.Area)
+		}
 		if !levels[c.Level] || !possible[c.Predict.Possible] || !statuses[c.Ruptura.Status] {
 			t.Errorf("card %s: level %q, predict.possible %q or status %q not allowed", c.ID, c.Level, c.Predict.Possible, c.Ruptura.Status)
 		}
@@ -159,4 +184,23 @@ func TestEveryEngineModeHasACard(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("engine modes without a catalog card: %v", missing)
 	}
+}
+
+func TestLevelIsTheEngineLevel(t *testing.T) {
+	engine := engineCardLevels()
+	for _, c := range load(t) {
+		want, ok := engine[c.Ruptura.Mode]
+		if ok && !want[c.Level] {
+			t.Errorf("card %s: level %q, the engine runs mode %s on %v", c.ID, c.Level, c.Ruptura.Mode, keys(want))
+		}
+	}
+}
+
+func keys(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

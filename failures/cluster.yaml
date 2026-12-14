@@ -1,6 +1,7 @@
 - id: resource-quota-exhausted
   title: Namespace quota exhausted
   level: namespace
+  area: namespace
   symptom: New pods or objects are refused, the quota is used up
   impact: Scaling and rollouts fail in that namespace
   detect:
@@ -19,6 +20,7 @@
 - id: admission-refused
   title: Pods refused at creation
   level: namespace
+  area: namespace
   symptom: Event FailedCreate, a quota, LimitRange, policy or webhook refuses the pod
   impact: The workload cannot create pods
   detect:
@@ -36,7 +38,8 @@
 
 - id: webhook-failing
   title: Admission webhook down or slow
-  level: control-plane
+  level: cluster
+  area: control-plane
   symptom: Requests that hit a failing webhook are refused or time out
   impact: Deploys, scaling and sometimes every write in the cluster fail
   detect:
@@ -54,7 +57,8 @@
 
 - id: apiserver-errors-latency
   title: API server errors or slow requests
-  level: control-plane
+  level: cluster
+  area: control-plane
   symptom: 5xx responses and request latency rise
   impact: Controllers, operators and deploys slow down or fail
   detect:
@@ -72,7 +76,8 @@
 
 - id: etcd-database-quota
   title: etcd database reaches its quota
-  level: control-plane
+  level: cluster
+  area: control-plane
   symptom: The etcd database grows toward its space quota
   impact: The cluster becomes read-only
   detect:
@@ -90,7 +95,8 @@
 
 - id: etcd-slow-disk
   title: etcd disk too slow
-  level: control-plane
+  level: cluster
+  area: control-plane
   symptom: WAL fsync and commit durations rise
   impact: Leader elections, slow API, then an unavailable cluster
   detect:
@@ -108,7 +114,8 @@
 
 - id: etcd-member-down
   title: etcd member down
-  level: control-plane
+  level: cluster
+  area: control-plane
   symptom: A member stops answering, quorum shrinks
   impact: One more loss and the cluster stops
   detect:
@@ -125,9 +132,29 @@
   ruptura: {status: implemented, mode: etcd_member_down}
 
 - id: certificate-expiry
-  title: TLS certificate expires
+  title: Kubelet certificate expires
+  level: node
+  area: cluster
+  symptom: A kubelet client or serving certificate nears its expiry without being renewed
+  impact: The node goes NotReady when its client certificate expires; logs, exec and metrics of the node fail when its serving certificate does
+  detect:
+    inputs: [kubelet_certificate_manager_client_ttl_seconds, kubelet_certificate_manager_server_ttl_seconds, kubelet_certificate_manager_client_expiration_renew_errors]
+    rule: Time left inside a warning window, or renewal errors
+  predict:
+    possible: yes
+    precursor: The expiry date itself, weeks ahead
+  predictability: predictable
+  predictability_reason: The expiry date is known weeks ahead.
+  propagates_to: [every pod of the node]
+  action: Check why the kubelet did not renew (pending CSRs, approver) and renew before expiry
+  sources: [kubernetes-mixin KubeletClientCertificateExpiration, kubernetes-mixin KubeletServerCertificateExpiration, kubernetes-mixin KubeletClientCertificateRenewalErrors]
+  ruptura: {status: implemented, mode: certificate_expiry}
+
+- id: cluster-certificate-expiry
+  title: Certificate in a Secret or of an API server client expires
   level: cluster
-  symptom: A serving or client certificate reaches its notAfter date
+  area: cluster
+  symptom: A serving certificate stored in a Secret, or a client certificate used against the API server, reaches its notAfter date
   impact: Calls fail on TLS, often across the whole cluster for a control plane certificate
   detect:
     inputs: [certificate notAfter in Secrets, apiserver_client_certificate_expiration_seconds]
@@ -139,12 +166,13 @@
   predictability_reason: The expiry date is known weeks ahead.
   propagates_to: [every client of the certificate]
   action: Renew the certificate and check its automation
-  sources: [kubernetes-mixin KubeClientCertificateExpiration, kubernetes-mixin KubeletClientCertificateExpiration]
-  ruptura: {status: implemented, mode: certificate_expiry}
+  sources: [kubernetes-mixin KubeClientCertificateExpiration]
+  ruptura: {status: planned}
 
 - id: cluster-operator-degraded
   title: OpenShift cluster operator degraded
   level: cluster
+  area: cluster
   symptom: A ClusterOperator reports Degraded or not Available
   impact: The platform function it owns fails, from ingress to monitoring
   detect:
@@ -163,6 +191,7 @@
 - id: machine-config-pool-degraded
   title: Machine config pool degraded
   level: cluster
+  area: cluster
   symptom: A MachineConfigPool cannot roll its configuration to its nodes
   impact: Upgrades stall, nodes stay cordoned
   detect:
@@ -181,6 +210,7 @@
 - id: operator-install-failed
   title: OLM operator install fails
   level: cluster
+  area: cluster
   symptom: The ClusterServiceVersion reaches phase Failed
   impact: The operator and what it manages are missing
   detect:
@@ -199,6 +229,7 @@
 - id: monitoring-target-down
   title: Metrics target down
   level: cluster
+  area: cluster
   symptom: Prometheus cannot scrape a target
   impact: Every alert and forecast built on that target goes blind
   detect:
@@ -217,6 +248,7 @@
 - id: dependency-failure-cascade
   title: A failing dependency takes its callers down
   level: application
+  area: application
   symptom: One workload fails and the services that call it start to fail
   impact: An application outage from one component
   detect:
@@ -230,11 +262,12 @@
   propagates_to: [the application]
   action: Fix the dependency first, add timeouts and fallbacks in callers
   sources: [OpenTelemetry service graph]
-  ruptura: {status: implemented}
+  ruptura: {status: planned}
 
 - id: error-budget-burn
   title: Application error budget burns
-  level: application
+  level: workload
+  area: application
   symptom: Error rate or latency above its objective
   impact: Users see failures
   detect:
@@ -252,7 +285,8 @@
 
 - id: log-exception-burst
   title: Burst of errors in logs
-  level: application
+  level: workload
+  area: application
   symptom: OutOfMemoryError, panic, connection refused or timeout lines multiply
   impact: Often the first sign before a crash or an outage
   detect:

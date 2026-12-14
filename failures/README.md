@@ -2,14 +2,15 @@
 
 An open catalog of the failures that hit Kubernetes and OpenShift clusters, one card per failure. Each card says what the failure looks like, how to detect it, whether it can be seen coming, what it hits next, what to do, and where Ruptura stands on it.
 
-The catalog is plain YAML, one file per level. Anyone can add a card or correct one.
+The catalog is plain YAML, one file per group of areas. Anyone can add a card or correct one.
 
 ## Card
 
 ```yaml
 - id: memory-leak-to-oom            # unique, kebab-case
   title: Memory leak ends in an OOM kill
-  level: container                  # container, pod, workload, namespace, node, network, storage, control-plane, cluster, application
+  level: container                  # pod, workload, namespace, node, cluster; container and application for now, see below
+  area: container                   # container, pod, workload, namespace, node, network, storage, control-plane, cluster, application
   symptom: Container memory grows until the kernel kills it at its limit
   impact: The container restarts, in-flight requests fail
   detect:
@@ -28,6 +29,8 @@ The catalog is plain YAML, one file per level. Anyone can add a card or correct 
     status: tested                  # tested, implemented, planned, not-covered
     mode: saturation                # the engine failure mode, when there is one
 ```
+
+`level` is the level a `RupturaInstance` covers and the engine reports the failure on. A card the engine runs takes the level of its engine card. `area` is the finer grouping used to browse the catalog. Cards that no engine card runs yet (Go detectors, `planned` cards) keep `container` or `application` as their level until they move to engine cards.
 
 `status` reads:
 

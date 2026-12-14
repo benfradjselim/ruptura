@@ -63,7 +63,7 @@ Three of the seven parts failed, and the full results say why: [benchmark/RESULT
 
 - **Warns before it breaks.** Forecasts when a container, a node or a volume runs out, with the time left and its range.
 - **Stays quiet otherwise.** Compares each workload with its own history, not with a global threshold, so healthy sawtooth patterns do not page anyone.
-- **Names the failure.** One structured result per failure: what, when, the evidence, what it can take down, and the next step. 67 Kubernetes and OpenShift failures are catalogued in the open [failure catalog](failures/).
+- **Names the failure.** One structured result per failure: what, when, the evidence, what it can take down, and the next step. 68 Kubernetes and OpenShift failures are catalogued in the open [failure catalog](failures/).
 - **Fits your stack.** Reads Prometheus/Thanos, OTLP and the Kubernetes API; sends to Alertmanager, including the OpenShift cluster Alertmanager, and answers AI assistants through a read-only [MCP server](https://docs.getruptura.dev/mcp/).
 - **Runs where your data is.** One operator, one custom resource, no external database, nothing leaves the cluster. Apache 2.0.
 
@@ -108,7 +108,7 @@ Each failure is one structured result, from `GET /api/v2/failures`:
 }
 ```
 
-Failures covered today: memory saturation, a replica that diverges from its siblings, a release that leaks, OOM kill, crash loop, pod stuck at startup, unavailable replicas, stuck rollout, CPU throttling, failures recurring on a regular rhythm, an autoscaler stuck at its maximum, a disruption budget that blocks node drains, a failed Job, a node filesystem or node memory running out, a node not ready or under pressure, and a namespace quota running out. The [failure catalog](failures/) lists 67 Kubernetes and OpenShift failures and where Ruptura stands on each.
+Failures covered today: memory saturation, a replica that diverges from its siblings, a release that leaks, OOM kill, crash loop, pod stuck at startup, unavailable replicas, stuck rollout, CPU throttling, failures recurring on a regular rhythm, an autoscaler stuck at its maximum, a disruption budget that blocks node drains, a failed Job, a node filesystem or node memory running out, a node not ready or under pressure, and a namespace quota running out. The [failure catalog](failures/) lists 68 Kubernetes and OpenShift failures and where Ruptura stands on each.
 
 AI assistants can ask the same questions through the read-only [MCP server](https://docs.getruptura.dev/mcp/): what fails soon, why, and which services it can take down.
 
