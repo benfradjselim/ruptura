@@ -94,7 +94,7 @@ One `action` per card. Both files have one and the texts differ; the engine text
 
 ### Status
 
-A card is `implemented` only once it has caught a real failure caused on the lab: the injection script is committed, and the time from the failure to the detection is written down next to the time of the card's adversary rule. Running in the engine is not enough. `tested` keeps its meaning: a pre-registered test, results published.
+A card is `implemented` only once it has caught a real failure caused on the lab: the injection script is committed, and the time from the failure to the detection is written down, next to the time of the card's adversary rule when it has one. Running in the engine is not enough. `tested` keeps its meaning: a pre-registered test, results published.
 
 This rule applies from 14 December 2026. Cards marked `implemented` before that date are checked by the detection batches of phase 1 (#70 to #74, #82 to #85).
 

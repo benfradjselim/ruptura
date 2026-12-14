@@ -13,7 +13,7 @@ We work one phase at a time. What early adopters run into comes first, so dates 
 
 ## Phase 1: full coverage of one cluster (to 31 January 2027)
 
-The goal is simple: every failure in the catalog detected on one cluster, at the workload, node, namespace and cluster levels.
+The goal is simple: every failure in the catalog detected on one cluster, at the workload (pods included), node, namespace and cluster levels.
 
 - One catalog shared by the docs and the engine ([#78](https://github.com/benfradjselim/ruptura/issues/78)), done first
 - `node` and `cluster` levels selectable in `RupturaInstance`, with read-only access limited to each level ([#86](https://github.com/benfradjselim/ruptura/issues/86))
