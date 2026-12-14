@@ -15,7 +15,7 @@
   propagates_to: [callers of the workload]
   action: Check why the missing pods are not ready
   sources: [kubernetes-mixin KubeDeploymentReplicasMismatch]
-  ruptura: {status: implemented, mode: replicas_unavailable}
+  ruptura: {status: coded, mode: replicas_unavailable}
 
 - id: statefulset-replicas-unavailable
   title: StatefulSet missing replicas
@@ -34,7 +34,7 @@
   propagates_to: [callers of the workload]
   action: Check the missing ordinal, its volume and its node
   sources: [kubernetes-mixin KubeStatefulSetReplicasMismatch]
-  ruptura: {status: implemented, mode: replicas_unavailable}
+  ruptura: {status: coded, mode: replicas_unavailable}
 
 - id: daemonset-pods-missing
   title: DaemonSet missing on some nodes
@@ -53,7 +53,7 @@
   propagates_to: [pods of the affected nodes]
   action: Check taints, resources and pod errors on the missing nodes
   sources: [kubernetes-mixin KubeDaemonSetRolloutStuck]
-  ruptura: {status: implemented, mode: replicas_unavailable}
+  ruptura: {status: coded, mode: replicas_unavailable}
 
 - id: rollout-stuck
   title: Rollout passes its progress deadline
@@ -148,7 +148,7 @@
   propagates_to: [consumers of the job's output]
   action: Check suspension, concurrency policy and the last runs
   sources: [Kubernetes CronJob status]
-  ruptura: {status: implemented, mode: cronjob_not_running}
+  ruptura: {status: coded, mode: cronjob_not_running}
 
 - id: pdb-blocks-drain
   title: PodDisruptionBudget blocks node maintenance

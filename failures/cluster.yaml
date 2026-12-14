@@ -34,7 +34,7 @@
   propagates_to: [callers of the workload]
   action: Read the refusal message and fix the quota, limit or policy
   sources: [Kubernetes event reason FailedCreate]
-  ruptura: {status: implemented, mode: startup_stuck}
+  ruptura: {status: coded, mode: startup_stuck}
 
 - id: webhook-failing
   title: Admission webhook down or slow
@@ -53,7 +53,7 @@
   propagates_to: [every write through the webhook]
   action: Fix the webhook service or set its failure policy
   sources: [Kubernetes admission webhooks]
-  ruptura: {status: implemented, mode: webhook_failing}
+  ruptura: {status: coded, mode: webhook_failing}
 
 - id: apiserver-errors-latency
   title: API server errors or slow requests
@@ -72,7 +72,7 @@
   propagates_to: [every controller and operator]
   action: Find the noisy client or the slow etcd
   sources: [kubernetes-mixin KubeAPIErrorBudgetBurn]
-  ruptura: {status: implemented, mode: apiserver_errors_latency}
+  ruptura: {status: coded, mode: apiserver_errors_latency}
 
 - id: etcd-database-quota
   title: etcd database reaches its quota
@@ -91,7 +91,7 @@
   propagates_to: [the whole cluster]
   action: Compact and defragment, find what stores too many objects
   sources: [etcd-mixin etcdDatabaseQuotaLowSpace]
-  ruptura: {status: implemented, mode: etcd_database_quota}
+  ruptura: {status: coded, mode: etcd_database_quota}
 
 - id: etcd-slow-disk
   title: etcd disk too slow
@@ -110,7 +110,7 @@
   propagates_to: [the whole cluster]
   action: Move etcd to faster disks or reduce load
   sources: [etcd-mixin etcdHighFsyncDurations, etcd-mixin etcdHighCommitDurations]
-  ruptura: {status: implemented, mode: etcd_slow_disk}
+  ruptura: {status: coded, mode: etcd_slow_disk}
 
 - id: etcd-member-down
   title: etcd member down
@@ -129,7 +129,7 @@
   propagates_to: [the whole cluster]
   action: Restore the member before any other maintenance
   sources: [etcd-mixin etcdMembersDown, etcd-mixin etcdInsufficientMembers]
-  ruptura: {status: implemented, mode: etcd_member_down}
+  ruptura: {status: coded, mode: etcd_member_down}
 
 - id: certificate-expiry
   title: Kubelet certificate expires
@@ -148,7 +148,7 @@
   propagates_to: [every pod of the node]
   action: Check why the kubelet did not renew (pending CSRs, approver) and renew before expiry
   sources: [kubernetes-mixin KubeletClientCertificateExpiration, kubernetes-mixin KubeletServerCertificateExpiration, kubernetes-mixin KubeletClientCertificateRenewalErrors]
-  ruptura: {status: implemented, mode: certificate_expiry}
+  ruptura: {status: coded, mode: certificate_expiry}
 
 - id: cluster-certificate-expiry
   title: Certificate in a Secret or of an API server client expires
@@ -186,7 +186,7 @@
   propagates_to: [workloads using that platform function]
   action: Read the operator's condition message and its pods
   sources: [OpenShift ClusterOperatorDegraded, OpenShift ClusterOperatorDown]
-  ruptura: {status: implemented, mode: cluster_operator_degraded}
+  ruptura: {status: coded, mode: cluster_operator_degraded}
 
 - id: machine-config-pool-degraded
   title: Machine config pool degraded
@@ -205,7 +205,7 @@
   propagates_to: [nodes of the pool]
   action: Check the machine config daemon on the stuck node
   sources: [OpenShift MachineConfigPool]
-  ruptura: {status: implemented, mode: machine_config_pool_degraded}
+  ruptura: {status: coded, mode: machine_config_pool_degraded}
 
 - id: operator-install-failed
   title: OLM operator install fails
@@ -224,7 +224,7 @@
   propagates_to: [workloads managed by the operator]
   action: Read the CSV condition and the install plan
   sources: [Operator Lifecycle Manager ClusterServiceVersion]
-  ruptura: {status: implemented, mode: operator_install_failed}
+  ruptura: {status: coded, mode: operator_install_failed}
 
 - id: monitoring-target-down
   title: Metrics target down
@@ -243,7 +243,7 @@
   propagates_to: [alerts and forecasts on that target]
   action: Fix the target or its ServiceMonitor
   sources: [kube-prometheus TargetDown]
-  ruptura: {status: implemented, mode: monitoring_target_down}
+  ruptura: {status: coded, mode: monitoring_target_down}
 
 - id: dependency-failure-cascade
   title: A failing dependency takes its callers down
@@ -281,7 +281,7 @@
   propagates_to: [users]
   action: Find the component that fails or slows
   sources: [Google SRE multiwindow burn rate alerts]
-  ruptura: {status: implemented, mode: error_budget_burn}
+  ruptura: {status: coded, mode: error_budget_burn}
 
 - id: log-exception-burst
   title: Burst of errors in logs
@@ -300,4 +300,4 @@
   propagates_to: [callers of the workload]
   action: Read the lines and fix the cause before the crash
   sources: [Kubernetes container logs]
-  ruptura: {status: implemented, mode: log_exception_burst}
+  ruptura: {status: coded, mode: log_exception_burst}

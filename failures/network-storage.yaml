@@ -15,7 +15,7 @@
   propagates_to: [callers of the Service]
   action: Fix the selector or the pods behind it
   sources: [Kubernetes Endpoints]
-  ruptura: {status: implemented, mode: service_without_endpoints}
+  ruptura: {status: coded, mode: service_without_endpoints}
 
 - id: dependency-call-failures
   title: Calls to a dependency fail
@@ -34,7 +34,7 @@
   propagates_to: [callers of the caller]
   action: Fix the dependency, add a timeout and a fallback
   sources: [OpenTelemetry span status, Istio request metrics]
-  ruptura: {status: implemented, mode: dependency_call_failures}
+  ruptura: {status: coded, mode: dependency_call_failures}
 
 - id: dns-resolution-failures
   title: DNS resolution fails
@@ -53,7 +53,7 @@
   propagates_to: [every workload that resolves names]
   action: Check CoreDNS pods, their limits and upstream resolvers
   sources: [CoreDNS CoreDNSErrorsHigh]
-  ruptura: {status: implemented, mode: dns_resolution_failures}
+  ruptura: {status: coded, mode: dns_resolution_failures}
 
 - id: tcp-retransmits
   title: Network retransmits rise
@@ -72,7 +72,7 @@
   propagates_to: [pods of the node]
   action: Check the interface, the MTU and the network fabric
   sources: [node-exporter NodeNetworkReceiveErrs, node-exporter NodeNetworkTransmitErrs]
-  ruptura: {status: implemented, mode: tcp_retransmits}
+  ruptura: {status: coded, mode: tcp_retransmits}
 
 - id: network-policy-blocks-traffic
   title: NetworkPolicy blocks a needed call
@@ -91,7 +91,7 @@
   propagates_to: [callers of the blocked workload]
   action: Allow the call in the policy or revert the change
   sources: [Kubernetes NetworkPolicy]
-  ruptura: {status: implemented, mode: network_policy_blocks_traffic}
+  ruptura: {status: coded, mode: network_policy_blocks_traffic}
 
 - id: route-without-backend
   title: Route or Ingress has no healthy backend
@@ -110,7 +110,7 @@
   propagates_to: [users]
   action: Fix the backend pods or the Route target
   sources: [OpenShift Route, Kubernetes Ingress]
-  ruptura: {status: implemented, mode: route_without_backend}
+  ruptura: {status: coded, mode: route_without_backend}
 
 - id: pvc-pending
   title: PersistentVolumeClaim stays Pending
@@ -129,7 +129,7 @@
   propagates_to: [pods using the claim]
   action: Check the storage class, its provisioner and capacity
   sources: [Kubernetes PersistentVolumeClaim phase]
-  ruptura: {status: implemented, mode: pvc_pending}
+  ruptura: {status: coded, mode: pvc_pending}
 
 - id: persistent-volume-filling
   title: Persistent volume filling up
@@ -148,7 +148,7 @@
   propagates_to: [pods using the volume, their callers]
   action: Grow the volume or clean old data
   sources: [kubernetes-mixin KubePersistentVolumeFillingUp]
-  ruptura: {status: implemented, mode: persistent_volume_filling}
+  ruptura: {status: coded, mode: persistent_volume_filling}
 
 - id: persistent-volume-errors
   title: Persistent volume in error
@@ -167,4 +167,4 @@
   propagates_to: [pods using the volume]
   action: Check the storage backend and the volume events
   sources: [kubernetes-mixin KubePersistentVolumeErrors]
-  ruptura: {status: implemented, mode: persistent_volume_errors}
+  ruptura: {status: coded, mode: persistent_volume_errors}

@@ -96,7 +96,7 @@ One `action` per card. Both files have one and the texts differ; the engine text
 
 A card is `implemented` only once it has caught a real failure caused on the lab: the injection script is committed, and the time from the failure to the detection is written down, next to the time of the card's adversary rule when it has one. Running in the engine is not enough. `tested` keeps its meaning: a pre-registered test, results published.
 
-This rule applies from 14 December 2026. Cards marked `implemented` before that date are checked by the detection batches of phase 1 (#70 to #74, #82 to #85).
+A card the engine runs that has not caught such a failure yet is `coded`. On 14 December 2026, every `implemented` card without that proof moved to `coded`; the detection batches of phase 1 (#70 to #74, #82 to #85) move them back one by one. The five cards that stayed `implemented` were caught in published lab runs: `cpu-throttling` (benchmark part B), `release-memory-regression` (F2), `node-filesystem-filling` (catalog batch 1, T4), `resource-quota-exhausted` (T5) and `pdb-blocks-drain` (T2).
 
 Detection batches can move in parallel, one branch per batch. Proofs of prediction stay one at a time, each pre-registered before its run.
 
@@ -108,72 +108,72 @@ Engine cards are named with their `kind`. A Go detector is listed only when no e
 |---|---|---|---|---|---|---|
 | `memory-leak-to-oom` | container | container | `predictable` | tested | — | `saturation.go`, `young_detect.go` |
 | `accelerating-memory-growth` | container | container | `predictable` | tested | — | `saturation.go`, `young_detect.go` |
-| `sudden-memory-spike` | container | container | `detect_only` | implemented | — | `rollout_oom.go` |
-| `oom-crash-loop` | container | container | `predictable` | implemented | — | `recurrence.go` |
+| `sudden-memory-spike` | container | container | `detect_only` | coded | — | `rollout_oom.go` |
+| `oom-crash-loop` | container | container | `predictable` | coded | — | `recurrence.go` |
 | `crash-loop` | container | container | `detect_only` | tested | — | `api/handlers_failures.go` |
 | `recurrent-failure` | container | container | `predictable` | tested | — | `recurrence.go` |
 | `cpu-throttling` | container | container | `detect_only` | implemented | — | `condition.go` |
-| `liveness-probe-restarts` | pod | container | `detect_only` | implemented | `liveness-probe-restarts` (detected) | — |
-| `readiness-probe-failing` | pod | container | `detect_only` | implemented | `readiness-probe-failing` (detected) | — |
-| `config-error-at-start` | pod | container | `detect_only` | implemented | `config-error-at-start` (detected) | — |
-| `init-container-failing` | pod | container | `detect_only` | implemented | `init-container-failing` (detected) | — |
-| `pid-exhaustion` | pod | container | `predictable` | implemented | `pid-exhaustion-node` (predicted), `pid-exhaustion-pod` (predicted) | — |
+| `liveness-probe-restarts` | pod | container | `detect_only` | coded | `liveness-probe-restarts` (detected) | — |
+| `readiness-probe-failing` | pod | container | `detect_only` | coded | `readiness-probe-failing` (detected) | — |
+| `config-error-at-start` | pod | container | `detect_only` | coded | `config-error-at-start` (detected) | — |
+| `init-container-failing` | pod | container | `detect_only` | coded | `init-container-failing` (detected) | — |
+| `pid-exhaustion` | pod | container | `predictable` | coded | `pid-exhaustion-node` (predicted), `pid-exhaustion-pod` (predicted) | — |
 | `image-pull-failure` | pod | pod | `detect_only` | tested | — | `events.go` |
-| `invalid-image-name` | pod | pod | `detect_only` | implemented | — | `events.go` |
+| `invalid-image-name` | pod | pod | `detect_only` | coded | — | `events.go` |
 | `volume-mount-failure` | pod | pod | `detect_only` | tested | — | `events.go` |
-| `volume-attach-failure` | pod | pod | `detect_only` | implemented | — | `events.go` |
-| `unschedulable-pod` | pod | pod | `detect_only` | implemented | — | `events.go` |
-| `sandbox-creation-failure` | pod | pod | `detect_only` | implemented | — | `events.go` |
+| `volume-attach-failure` | pod | pod | `detect_only` | coded | — | `events.go` |
+| `unschedulable-pod` | pod | pod | `detect_only` | coded | — | `events.go` |
+| `sandbox-creation-failure` | pod | pod | `detect_only` | coded | — | `events.go` |
 | `replica-divergence` | pod | pod | `predictable` | tested | — | `divergence.go` |
-| `eviction-node-memory-pressure` | pod | pod | `predictable` | implemented | `eviction-node-memory-pressure` (detected) | — |
-| `ephemeral-storage-eviction` | pod | pod | `predictable` | implemented | `ephemeral-storage-eviction` (predicted) | — |
-| `pod-stuck-terminating` | pod | pod | `detect_only` | implemented | `pod-stuck-terminating` (detected) | — |
-| `replicas-unavailable` | workload | workload | `detect_only` | implemented | — | `replicas.go` |
-| `statefulset-replicas-unavailable` | workload | workload | `detect_only` | implemented | — | `replicas.go` |
-| `daemonset-pods-missing` | workload | workload | `detect_only` | implemented | — | `replicas.go` |
+| `eviction-node-memory-pressure` | pod | pod | `predictable` | coded | `eviction-node-memory-pressure` (detected) | — |
+| `ephemeral-storage-eviction` | pod | pod | `predictable` | coded | `ephemeral-storage-eviction` (predicted) | — |
+| `pod-stuck-terminating` | pod | pod | `detect_only` | coded | `pod-stuck-terminating` (detected) | — |
+| `replicas-unavailable` | workload | workload | `detect_only` | coded | — | `replicas.go` |
+| `statefulset-replicas-unavailable` | workload | workload | `detect_only` | coded | — | `replicas.go` |
+| `daemonset-pods-missing` | workload | workload | `detect_only` | coded | — | `replicas.go` |
 | `rollout-stuck` | workload | workload | `detect_only` | tested | — | `rollout_oom.go` |
 | `release-memory-regression` | workload | workload | `predictable` | implemented | — | `release.go` |
 | `hpa-maxed-out` | workload | workload | `predictable` | tested | `hpa-maxed-out` (detected) | — |
 | `job-failed` | workload | workload | `detect_only` | tested | `job-failed` (detected) | — |
-| `cronjob-not-running` | workload | workload | `detect_only` | implemented | `cronjob-not-running` (detected) | — |
+| `cronjob-not-running` | workload | workload | `detect_only` | coded | `cronjob-not-running` (detected) | — |
 | `pdb-blocks-drain` | workload | workload | `detect_only` | implemented | `pdb-blocks-drain` (detected) | — |
-| `node-not-ready` | node | node | `detect_only` | implemented | `node-condition` (detected) | — |
-| `node-readiness-flapping` | node | node | `detect_only` | implemented | `node-readiness-flapping` (detected) | — |
-| `node-memory-pressure` | node | node | `predictable` | implemented | `node-condition` (detected) | — |
-| `node-memory-exhaustion` | node | node | `predictable` | implemented | `node-memory-exhaustion` (predicted) | — |
-| `node-disk-pressure` | node | node | `predictable` | implemented | `node-condition` (detected) | — |
-| `node-pid-pressure` | node | node | `predictable` | implemented | `node-condition` (detected) | — |
+| `node-not-ready` | node | node | `detect_only` | coded | `node-condition` (detected) | — |
+| `node-readiness-flapping` | node | node | `detect_only` | coded | `node-readiness-flapping` (detected) | — |
+| `node-memory-pressure` | node | node | `predictable` | coded | `node-condition` (detected) | — |
+| `node-memory-exhaustion` | node | node | `predictable` | coded | `node-memory-exhaustion` (predicted) | — |
+| `node-disk-pressure` | node | node | `predictable` | coded | `node-condition` (detected) | — |
+| `node-pid-pressure` | node | node | `predictable` | coded | `node-condition` (detected) | — |
 | `node-filesystem-filling` | node | node | `predictable` | implemented | `node-filesystem-filling` (predicted) | — |
-| `inode-exhaustion` | node | node | `predictable` | implemented | `inode-exhaustion` (predicted) | — |
-| `too-many-pods` | node | node | `predictable` | implemented | `too-many-pods` (predicted) | — |
-| `clock-not-synchronised` | node | node | `detect_only` | implemented | `clock-not-synchronised` (detected) | — |
-| `conntrack-table-full` | node | node | `predictable` | implemented | `conntrack-table-full` (predicted) | — |
-| `node-capacity-exhausted` | node | node | `predictable` | implemented | `node-capacity-cpu` (predicted), `node-capacity-memory` (predicted) | — |
-| `service-without-endpoints` | workload | network | `detect_only` | implemented | `service-without-endpoints` (detected) | — |
-| `dependency-call-failures` | workload | network | `detect_only` | implemented | `dependency-call-failures` (detected) | — |
-| `dns-resolution-failures` | cluster | network | `detect_only` | implemented | `dns-resolution-failures` (detected) | — |
-| `tcp-retransmits` | node | network | `detect_only` | implemented | `tcp-retransmits` (detected) | — |
-| `network-policy-blocks-traffic` | namespace | network | `detect_only` | implemented | `network-policy-drops-cilium` (detected), `network-policy-drops-calico` (detected), `network-policy-drops-ovn` (detected) | — |
-| `route-without-backend` | workload | network | `detect_only` | implemented | `route-without-backend` (detected) | — |
-| `pvc-pending` | workload | storage | `detect_only` | implemented | `pvc-pending` (detected) | — |
-| `persistent-volume-filling` | workload | storage | `predictable` | implemented | `persistent-volume-filling` (predicted) | — |
-| `persistent-volume-errors` | cluster | storage | `detect_only` | implemented | `persistent-volume-errors` (detected) | — |
+| `inode-exhaustion` | node | node | `predictable` | coded | `inode-exhaustion` (predicted) | — |
+| `too-many-pods` | node | node | `predictable` | coded | `too-many-pods` (predicted) | — |
+| `clock-not-synchronised` | node | node | `detect_only` | coded | `clock-not-synchronised` (detected) | — |
+| `conntrack-table-full` | node | node | `predictable` | coded | `conntrack-table-full` (predicted) | — |
+| `node-capacity-exhausted` | node | node | `predictable` | coded | `node-capacity-cpu` (predicted), `node-capacity-memory` (predicted) | — |
+| `service-without-endpoints` | workload | network | `detect_only` | coded | `service-without-endpoints` (detected) | — |
+| `dependency-call-failures` | workload | network | `detect_only` | coded | `dependency-call-failures` (detected) | — |
+| `dns-resolution-failures` | cluster | network | `detect_only` | coded | `dns-resolution-failures` (detected) | — |
+| `tcp-retransmits` | node | network | `detect_only` | coded | `tcp-retransmits` (detected) | — |
+| `network-policy-blocks-traffic` | namespace | network | `detect_only` | coded | `network-policy-drops-cilium` (detected), `network-policy-drops-calico` (detected), `network-policy-drops-ovn` (detected) | — |
+| `route-without-backend` | workload | network | `detect_only` | coded | `route-without-backend` (detected) | — |
+| `pvc-pending` | workload | storage | `detect_only` | coded | `pvc-pending` (detected) | — |
+| `persistent-volume-filling` | workload | storage | `predictable` | coded | `persistent-volume-filling` (predicted) | — |
+| `persistent-volume-errors` | cluster | storage | `detect_only` | coded | `persistent-volume-errors` (detected) | — |
 | `resource-quota-exhausted` | namespace | namespace | `predictable` | implemented | `resource-quota-exhausted` (predicted) | — |
-| `admission-refused` | namespace | namespace | `detect_only` | implemented | — | `events.go` |
-| `webhook-failing` | cluster | control-plane | `detect_only` | implemented | `webhook-failing` (detected) | — |
-| `apiserver-errors-latency` | cluster | control-plane | `detect_only` | implemented | `apiserver-errors-latency` (detected) | — |
-| `etcd-database-quota` | cluster | control-plane | `predictable` | implemented | `etcd-database-quota` (predicted) | — |
-| `etcd-slow-disk` | cluster | control-plane | `detect_only` | implemented | `etcd-slow-disk` (detected) | — |
-| `etcd-member-down` | cluster | control-plane | `detect_only` | implemented | `etcd-member-down` (detected) | — |
-| `certificate-expiry` | node | cluster | `predictable` | implemented | `kubelet-client-certificate` (deadline), `kubelet-server-certificate` (deadline), `kubelet-certificate-renewal-errors` (detected) | — |
+| `admission-refused` | namespace | namespace | `detect_only` | coded | — | `events.go` |
+| `webhook-failing` | cluster | control-plane | `detect_only` | coded | `webhook-failing` (detected) | — |
+| `apiserver-errors-latency` | cluster | control-plane | `detect_only` | coded | `apiserver-errors-latency` (detected) | — |
+| `etcd-database-quota` | cluster | control-plane | `predictable` | coded | `etcd-database-quota` (predicted) | — |
+| `etcd-slow-disk` | cluster | control-plane | `detect_only` | coded | `etcd-slow-disk` (detected) | — |
+| `etcd-member-down` | cluster | control-plane | `detect_only` | coded | `etcd-member-down` (detected) | — |
+| `certificate-expiry` | node | cluster | `predictable` | coded | `kubelet-client-certificate` (deadline), `kubelet-server-certificate` (deadline), `kubelet-certificate-renewal-errors` (detected) | — |
 | `cluster-certificate-expiry` | cluster | cluster | `predictable` | planned | — | — |
-| `cluster-operator-degraded` | cluster | cluster | `detect_only` | implemented | `cluster-operator-degraded` (detected), `cluster-operator-down` (detected) | — |
-| `machine-config-pool-degraded` | cluster | cluster | `detect_only` | implemented | `machine-config-pool-degraded` (detected) | — |
-| `operator-install-failed` | cluster | cluster | `detect_only` | implemented | `operator-install-failed` (detected) | — |
-| `monitoring-target-down` | cluster | cluster | `detect_only` | implemented | `monitoring-target-down` (detected) | — |
+| `cluster-operator-degraded` | cluster | cluster | `detect_only` | coded | `cluster-operator-degraded` (detected), `cluster-operator-down` (detected) | — |
+| `machine-config-pool-degraded` | cluster | cluster | `detect_only` | coded | `machine-config-pool-degraded` (detected) | — |
+| `operator-install-failed` | cluster | cluster | `detect_only` | coded | `operator-install-failed` (detected) | — |
+| `monitoring-target-down` | cluster | cluster | `detect_only` | coded | `monitoring-target-down` (detected) | — |
 | `dependency-failure-cascade` | application | application | `detect_only` | planned | — | — |
-| `error-budget-burn` | workload | application | `detect_only` | implemented | `error-budget-burn` (detected) | — |
-| `log-exception-burst` | workload | application | `detect_only` | implemented | `log-exception-burst` (detected) | — |
+| `error-budget-burn` | workload | application | `detect_only` | coded | `error-budget-burn` (detected) | — |
+| `log-exception-burst` | workload | application | `detect_only` | coded | `log-exception-burst` (detected) | — |
 
 Go code that runs outside any card:
 

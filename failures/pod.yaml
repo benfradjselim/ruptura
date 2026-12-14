@@ -34,7 +34,7 @@
   propagates_to: [callers of the workload]
   action: Fix the image reference
   sources: [Kubernetes event reason InvalidImageName]
-  ruptura: {status: implemented, mode: startup_stuck}
+  ruptura: {status: coded, mode: startup_stuck}
 
 - id: volume-mount-failure
   title: Volume cannot be mounted
@@ -72,7 +72,7 @@
   propagates_to: [callers of the workload]
   action: Detach the volume from the old node or fix the storage driver
   sources: [Kubernetes event reason FailedAttachVolume]
-  ruptura: {status: implemented, mode: startup_stuck}
+  ruptura: {status: coded, mode: startup_stuck}
 
 - id: unschedulable-pod
   title: Pod cannot be scheduled
@@ -91,7 +91,7 @@
   propagates_to: [callers of the workload, rollout]
   action: Free capacity, add nodes, or fix the constraints
   sources: [kubernetes-mixin KubePodNotReady, Kubernetes event reason FailedScheduling]
-  ruptura: {status: implemented, mode: startup_stuck}
+  ruptura: {status: coded, mode: startup_stuck}
 
 - id: sandbox-creation-failure
   title: Pod sandbox cannot be created
@@ -110,7 +110,7 @@
   propagates_to: [every pod scheduled on the node]
   action: Check the network plugin and container runtime on the node
   sources: [Kubernetes event reason FailedCreatePodSandBox]
-  ruptura: {status: implemented, mode: startup_stuck}
+  ruptura: {status: coded, mode: startup_stuck}
 
 - id: replica-divergence
   title: One replica grows while its siblings stay flat
@@ -148,7 +148,7 @@
   propagates_to: [every pod of the node above its request]
   action: Set requests and limits, or add memory to the node pool
   sources: [Kubernetes node condition MemoryPressure, Kubernetes event reason Evicted]
-  ruptura: {status: implemented, mode: pod_evicted}
+  ruptura: {status: coded, mode: pod_evicted}
 
 - id: ephemeral-storage-eviction
   title: Pod evicted for using too much local disk
@@ -167,7 +167,7 @@
   propagates_to: [other pods of the node]
   action: Rotate logs, clean scratch space, or set an ephemeral storage limit
   sources: [Kubernetes event reason Evicted]
-  ruptura: {status: implemented, mode: ephemeral_storage_eviction}
+  ruptura: {status: coded, mode: ephemeral_storage_eviction}
 
 - id: pod-stuck-terminating
   title: Pod stuck in Terminating
@@ -186,4 +186,4 @@
   propagates_to: [StatefulSet ordering, volumes]
   action: Check finalizers and the node, force delete only when the node is gone
   sources: [Kubernetes pod deletion grace period]
-  ruptura: {status: implemented, mode: pod_stuck_terminating}
+  ruptura: {status: coded, mode: pod_stuck_terminating}

@@ -53,7 +53,7 @@
   propagates_to: [callers of the workload]
   action: Raise the memory limit or find the request that spikes memory
   sources: [Kubernetes termination reason OOMKilled]
-  ruptura: {status: implemented, mode: oom_killed}
+  ruptura: {status: coded, mode: oom_killed}
 
 - id: oom-crash-loop
   title: Container killed by OOM again and again
@@ -72,7 +72,7 @@
   propagates_to: [callers of the workload]
   action: Raise the memory limit or find the memory spike before the next kill
   sources: [kubernetes-mixin KubePodCrashLooping]
-  ruptura: {status: implemented, mode: recurrent_failure}
+  ruptura: {status: coded, mode: recurrent_failure}
 
 - id: crash-loop
   title: Container crashes at start, again and again
@@ -148,7 +148,7 @@
   propagates_to: [callers of the workload]
   action: Relax the probe timeout or fix the slowness it measures
   sources: [Kubernetes event reason Unhealthy]
-  ruptura: {status: implemented, mode: liveness_probe_restarts}
+  ruptura: {status: coded, mode: liveness_probe_restarts}
 
 - id: readiness-probe-failing
   title: Pod running but never ready
@@ -167,7 +167,7 @@
   propagates_to: [workload replicas, rollout]
   action: Check what the probe tests, often a dependency or a slow start
   sources: [kubernetes-mixin KubePodNotReady]
-  ruptura: {status: implemented, mode: readiness_probe_failing}
+  ruptura: {status: coded, mode: readiness_probe_failing}
 
 - id: config-error-at-start
   title: Container cannot start because of its configuration
@@ -186,7 +186,7 @@
   propagates_to: [callers of the workload]
   action: Create the missing ConfigMap or Secret, or fix the reference
   sources: [kubernetes-mixin KubeContainerWaiting, Kubernetes waiting reason CreateContainerConfigError]
-  ruptura: {status: implemented, mode: config_error_at_start}
+  ruptura: {status: coded, mode: config_error_at_start}
 
 - id: init-container-failing
   title: Init container keeps failing
@@ -205,7 +205,7 @@
   propagates_to: [callers of the workload]
   action: Read the init container logs, often a dependency that is not reachable
   sources: [Kubernetes pod phase Pending with init containers]
-  ruptura: {status: implemented, mode: init_container_failing}
+  ruptura: {status: coded, mode: init_container_failing}
 
 - id: pid-exhaustion
   title: Container runs out of process IDs
@@ -224,4 +224,4 @@
   propagates_to: [callers of the workload, other pods of the node]
   action: Fix the thread leak or raise the PID limit
   sources: [Kubernetes node condition PIDPressure]
-  ruptura: {status: implemented, mode: pid_exhaustion}
+  ruptura: {status: coded, mode: pid_exhaustion}
