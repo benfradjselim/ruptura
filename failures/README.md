@@ -26,7 +26,7 @@ The catalog is plain YAML, one file per group of areas. Anyone can add a card or
   sources:                          # alert rules, Kubernetes reasons, documentation
     - kubernetes-mixin KubePodCrashLooping
   ruptura:
-    status: tested                  # tested, implemented, planned, not-covered
+    status: tested                  # tested, implemented, coded, planned, not-covered
     mode: saturation                # the engine failure mode, when there is one
 ```
 
@@ -35,7 +35,8 @@ The catalog is plain YAML, one file per group of areas. Anyone can add a card or
 `status` reads:
 
 - `tested`: implemented and measured by a pre-registered test on the lab. Results are published with each benchmark.
-- `implemented`: the engine caught a real failure caused on the lab, with the injection script committed and the detection time written down (rule since 14 December 2026; older cards are being checked batch by batch in phase 1).
+- `implemented`: the engine caught a real failure caused on the lab, with the injection script committed and the detection time written down.
+- `coded`: the engine runs it, but it has not yet caught a failure caused on the lab. Phase 1 batches check these cards one by one.
 - `planned`: on the roadmap.
 - `not-covered`: known, not handled.
 

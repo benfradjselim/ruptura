@@ -51,7 +51,7 @@ var (
 	// areas are the finer grouping of the public catalog.
 	areas    = set("container", "pod", "workload", "namespace", "node", "network", "storage", "control-plane", "cluster", "application")
 	possible = set("yes", "partial", "no")
-	statuses = set("tested", "implemented", "planned", "not-covered")
+	statuses = set("tested", "implemented", "coded", "planned", "not-covered")
 	// predictabilities is what Ruptura promises for a failure: a forecast or
 	// fast detection only.
 	predictabilities = set("predictable", "detect_only")
