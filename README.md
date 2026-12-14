@@ -30,6 +30,8 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
+<p align="center">Tell us about your last Kubernetes incident (5 min, anonymous): <a href="https://getruptura.dev/en/incidents?ref=readme">https://getruptura.dev/en/incidents?ref=readme</a></p>
+
 ---
 
 Most memory alerts fail in one of two ways: they fire when the pod is already dead, or they fire all day on healthy pods until someone mutes them. Ruptura warns before the OOM kill, names the failure and what it will take down, and stays silent on workloads that are fine.
