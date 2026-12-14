@@ -30,7 +30,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-<p align="center">Tell us about your last Kubernetes incident (5 min, anonymous): https://getruptura.dev/en/incidents?ref=readme</p>
+<p align="center">Tell us about your last Kubernetes incident (5 min, anonymous): <a href="https://getruptura.dev/en/incidents?ref=readme">https://getruptura.dev/en/incidents?ref=readme</a></p>
 
 ---
 
