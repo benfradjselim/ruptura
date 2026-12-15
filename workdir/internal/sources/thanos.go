@@ -31,6 +31,9 @@ type Reading struct {
 	Capacity  float64
 	Restarts  int
 	At        time.Time
+	// SampledAt is when the usage was scraped, from the signal's sampled
+	// query; zero when the signal has none.
+	SampledAt time.Time
 	// RestartsOnly marks a pod with no usage reading, such as one in
 	// CrashLoopBackOff. Only Restarts is meaningful.
 	RestartsOnly bool
@@ -356,6 +359,10 @@ func (t *Thanos) Collect(ctx context.Context, sig Signal) ([]Reading, error) {
 	if err != nil {
 		return nil, err
 	}
+	sampled, err := t.optionalQuery(ctx, sig.Sampled)
+	if err != nil {
+		return nil, err
+	}
 	var restarts map[string]sample
 	var restartIDs map[string][2]string
 	if sig.Restarts != "" {
@@ -365,6 +372,10 @@ func (t *Thanos) Collect(ctx context.Context, sig Signal) ([]Reading, error) {
 	}
 	out := make([]Reading, 0, len(usage))
 	for key, u := range usage {
+		var sampledAt time.Time
+		if s, ok := sampled[key]; ok {
+			sampledAt = time.Unix(int64(s.v), 0)
+		}
 		out = append(out, Reading{
 			Namespace: ids[key][0],
 			Pod:       ids[key][1],
@@ -372,6 +383,7 @@ func (t *Thanos) Collect(ctx context.Context, sig Signal) ([]Reading, error) {
 			Capacity:  capacity[key].v,
 			Restarts:  int(restarts[key].v),
 			At:        u.at,
+			SampledAt: sampledAt,
 		})
 	}
 	for key, r := range restarts {

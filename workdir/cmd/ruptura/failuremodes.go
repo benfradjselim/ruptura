@@ -51,6 +51,9 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 	tracker := failuremodes.NewTracker()
 	// The young-pod OOM path is experimental and off unless asked for.
 	tracker.SetYoungPath(os.Getenv("RUPTURA_YOUNG_OOM") == "true")
+	// The OOM loop recommendation is off unless asked for, until its
+	// pre-registered test is passed.
+	tracker.SetOOMLoop(os.Getenv("RUPTURA_OOM_LOOP") == "true")
 	restoreFailureHistory(tracker, store)
 	restoreTrackerState(tracker, store, time.Now())
 	startCeilings(ctx, limits, source, inf, os.Getenv("RUPTURA_INFERRED_CEILINGS") == "false")
@@ -163,7 +166,14 @@ func pollFailureModes(ctx context.Context, source *sources.Thanos, catalog sourc
 			tracker.Observe(workload, pod, now, reading.Usage, reading.Capacity, reading.Restarts)
 			if signal.Name == youngSignal && reading.Capacity > 0 {
 				if started, ok := inf.PodStarted(reading.Namespace, reading.Pod); ok {
-					tracker.ObserveYoung(workload, pod, reading.At, started, reading.Usage, reading.Capacity)
+					// An incarnation's curve needs the scrape time: the query time
+					// repeats a scrape and gives a dead container's last scrape to
+					// its successor.
+					at := reading.SampledAt
+					if at.IsZero() {
+						at = reading.At
+					}
+					tracker.ObserveYoung(workload, pod, at, started, reading.Usage, reading.Capacity)
 					logYoungInputs(tracker, workload, pod)
 				}
 			}

@@ -270,6 +270,9 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			consider(t.startupEstimate(workload, pod, state.eventReason, now))
 		}
 	}
+	if est, ok := t.young.loopEstimate(workload, now); ok {
+		consider(est)
+	}
 	for pod, f := range t.young.estimates {
 		if t.young.workload[pod] != workload || now.Sub(f.at) > estimateMaxAge {
 			continue

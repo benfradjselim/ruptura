@@ -42,6 +42,20 @@ func (t *Tracker) ObserveOOM(workload, pod string, oom bool, at time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.podLocked(workload, pod).lastOOM = oom
+	if oom {
+		t.young.markOOM(workload, pod, at)
+	}
+}
+
+// SetOOMLoop turns the OOM loop analysis on or off. It is off by default
+// until the pre-registered OOM loop test is passed.
+func (t *Tracker) SetOOMLoop(enabled bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.young.loopEnabled = enabled
+	if !enabled {
+		t.young.loops = map[string]loopResult{}
+	}
 }
 
 func (s *podState) oomEstimate(pod string, now time.Time) (Estimate, bool) {

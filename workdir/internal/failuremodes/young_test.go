@@ -65,14 +65,17 @@ func TestYoungInputsDropsRepeatedSamples(t *testing.T) {
 	}
 }
 
-// Only the young part of a curve is kept, and at most youngMaxIncarnations
-// per workload, the most recent.
+// The young part of a curve is what the young path reads, and at most
+// youngMaxIncarnations are kept per workload, the most recent.
 func TestYoungInputsBounds(t *testing.T) {
 	tr := NewTracker()
 	start := youngT0
+	// The whole curve is kept (for the OOM loop analysis); the young-pod path
+	// reads only its first saturationMinSpan (youngPart).
 	tr.ObserveYoung("w", "p", start.Add(saturationMinSpan+time.Minute), start, 1*mib, 128*mib)
-	if cur, _, _ := tr.YoungInputs("w", "p"); len(cur.Points) != 0 {
-		t.Fatalf("an old sample was kept: %+v", cur.Points)
+	cur, _, _ := tr.YoungInputs("w", "p")
+	if len(cur.Points) != 1 || len(youngPart(cur).Points) != 0 {
+		t.Fatalf("whole curve %d points, young part %d", len(cur.Points), len(youngPart(cur).Points))
 	}
 	for i := 0; i < youngMaxIncarnations+3; i++ {
 		s := youngT0.Add(time.Duration(i) * 5 * time.Minute)

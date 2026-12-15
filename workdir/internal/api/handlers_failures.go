@@ -37,6 +37,15 @@ type FailureResult struct {
 	Evidence          []string `json:"evidence,omitempty"`
 	// Affects lists the workloads that call this one, directly or not.
 	Affects []string `json:"affects,omitempty"`
+	// OOMLoop is the answer for a workload OOM killed repeatedly with similar
+	// memory curves: the verdict and, for an undersized limit, the limit to set.
+	OOMLoop *OOMLoopResult `json:"oomLoop,omitempty"`
+}
+
+// OOMLoopResult is the structured part of an oom_loop result.
+type OOMLoopResult struct {
+	Verdict               string `json:"verdict"`
+	RecommendedLimitBytes int64  `json:"recommendedLimitBytes"`
 }
 
 // TrackRecorder reports how early failures were announced.
@@ -149,6 +158,16 @@ func failureEvidence(est failuremodes.Estimate) []string {
 		}
 	case failuremodes.ModeOOMKilled:
 		return []string{"Last exit was OOMKilled"}
+	case failuremodes.ModeOOMLoop:
+		loop := est.Loop
+		evidence := []string{fmt.Sprintf("%d OOM kills with similar memory curves", loop.Kills)}
+		switch loop.Verdict {
+		case failuremodes.VerdictUndersized:
+			evidence = append(evidence, fmt.Sprintf("Memory levels off near %d MiB, above the %d MiB limit", mebibytes(loop.Plateau), mebibytes(loop.Limit)))
+		case failuremodes.VerdictLeak:
+			evidence = append(evidence, fmt.Sprintf("Memory grows %.1f MiB per minute without levelling off", loop.Rate*60/1024/1024))
+		}
+		return evidence
 	}
 	return nil
 }
@@ -172,6 +191,9 @@ func failureResult(workload, state string, est *failuremodes.Estimate, crashLoop
 		result.RecommendedAction = estimateAction(*est)
 		result.Evidence = failureEvidence(*est)
 		result.Kind = failureKindDetected
+		if est.Mode == failuremodes.ModeOOMLoop {
+			result.OOMLoop = &OOMLoopResult{Verdict: est.Loop.Verdict, RecommendedLimitBytes: int64(est.Loop.RecommendedLimit)}
+		}
 		switch est.Mode {
 		case failuremodes.ModeSaturation, failuremodes.ModeMemoryBeyondUsual, failuremodes.ModeRecurrentFailure, failuremodes.ModeReleaseRegression, failuremodes.ModeReplicaDivergence:
 			result.Kind = failureKindPredicted
@@ -324,7 +346,8 @@ func oomExplained(est *failuremodes.Estimate) bool {
 	if est == nil {
 		return false
 	}
-	return est.Mode == failuremodes.ModeOOMKilled || (est.Mode == failuremodes.ModeRecurrentFailure && est.Reason == failuremodes.OOMReason)
+	return est.Mode == failuremodes.ModeOOMKilled || est.Mode == failuremodes.ModeOOMLoop ||
+		(est.Mode == failuremodes.ModeRecurrentFailure && est.Reason == failuremodes.OOMReason)
 }
 
 // NamespaceLabels returns the labels of a namespace, false when unknown.
