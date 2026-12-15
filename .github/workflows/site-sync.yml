@@ -33,18 +33,21 @@ jobs:
         run: |
           tag="${INPUT_TAG:-$REF_NAME}"
           if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::not a release tag: $tag"; exit 1
+            if [ -n "$INPUT_TAG" ]; then echo "::error::not a release tag: $tag"; exit 1; fi
+            echo "Pre-release or other tag $tag: no site sync"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Check out Ruptura at the tag
+        if: steps.tag.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           ref: ${{ steps.tag.outputs.tag }}
           path: ruptura
 
       - name: Check out the site
+        if: steps.tag.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           repository: benfradjselim/getruptura.dev
@@ -52,6 +55,7 @@ jobs:
           path: site
 
       - name: Regenerate version and catalog
+        if: steps.tag.outputs.skip != 'true'
         id: sync
         env:
           VERSION: ${{ steps.tag.outputs.version }}
@@ -68,6 +72,7 @@ jobs:
           python3 tools/sync_from_ruptura.py --failures ../ruptura/failures --version "$VERSION" --operator "$operator" --date "$released"
 
       - name: Open the pull request
+        if: steps.tag.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
