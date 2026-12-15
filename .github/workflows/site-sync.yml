@@ -63,7 +63,9 @@ jobs:
           echo "operator=$operator" >> "$GITHUB_OUTPUT"
           pip install --quiet pyyaml==6.0.2
           cd site
-          python3 tools/sync_from_ruptura.py --failures ../ruptura/failures --version "$VERSION" --operator "$operator"
+          # The date of the tagged commit, so a rerun for the same tag finds no diff.
+          released=$(git -C ../ruptura log -1 --format=%cs)
+          python3 tools/sync_from_ruptura.py --failures ../ruptura/failures --version "$VERSION" --operator "$operator" --date "$released"
 
       - name: Open the pull request
         env:
@@ -81,6 +83,9 @@ jobs:
           git checkout -B "$branch"
           git add -A
           git commit -m "site: sync with Ruptura $TAG (operator $OPERATOR)"
+          # sync/* branches belong to this workflow: fetch the remote one if it
+          # exists, so the lease knows its current tip.
+          git fetch origin "$branch" 2>/dev/null || true
           git push --force-with-lease origin "$branch"
           if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
             echo "Pull request already open, branch updated"; exit 0
