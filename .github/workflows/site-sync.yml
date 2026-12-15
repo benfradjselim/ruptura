@@ -1,0 +1,100 @@
+name: Sync getruptura.dev
+
+# On every release tag, open a pull request on getruptura.dev that sets the
+# version and regenerates the failure catalog pages from failures/. The
+# numbers come from the release, never from hand edits. Nothing is merged.
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to sync (for example v8.9.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag="${INPUT_TAG:-$REF_NAME}"
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [ -n "$INPUT_TAG" ]; then echo "::error::not a release tag: $tag"; exit 1; fi
+            echo "Pre-release or other tag $tag: no site sync"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out Ruptura at the tag
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          path: ruptura
+
+      - name: Check out the site
+        if: steps.tag.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: benfradjselim/getruptura.dev
+          token: ${{ secrets.SITE_SYNC_TOKEN }}
+          path: site
+
+      - name: Regenerate version and catalog
+        if: steps.tag.outputs.skip != 'true'
+        id: sync
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          operator=$(awk '/^version:/ {print $2; exit}' ruptura/helm/Chart.yaml | tr -d '"')
+          if ! [[ "$operator" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::operator version not found in helm/Chart.yaml"; exit 1
+          fi
+          echo "operator=$operator" >> "$GITHUB_OUTPUT"
+          pip install --quiet pyyaml==6.0.2
+          cd site
+          # The date of the tagged commit, so a rerun for the same tag finds no diff.
+          released=$(git -C ../ruptura log -1 --format=%cs)
+          python3 tools/sync_from_ruptura.py --failures ../ruptura/failures --version "$VERSION" --operator "$operator" --date "$released"
+
+      - name: Open the pull request
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SITE_SYNC_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          OPERATOR: ${{ steps.sync.outputs.operator }}
+        working-directory: site
+        run: |
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "Site already matches $TAG"; exit 0
+          fi
+          branch="sync/ruptura-$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add -A
+          git commit -m "site: sync with Ruptura $TAG (operator $OPERATOR)"
+          # sync/* branches belong to this workflow: fetch the remote one if it
+          # exists, so the lease knows its current tip.
+          git fetch origin "$branch" 2>/dev/null || true
+          git push --force-with-lease origin "$branch"
+          if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
+            echo "Pull request already open, branch updated"; exit 0
+          fi
+          gh pr create --base main --head "$branch" \
+            --title "site: sync with Ruptura $TAG" \
+            --body "Version ${TAG#v}, operator $OPERATOR, and the failure catalog regenerated from \`failures/\` of $TAG by \`tools/sync_from_ruptura.py\`. Opened by the release workflow of benfradjselim/ruptura; review the diff and merge by hand."
