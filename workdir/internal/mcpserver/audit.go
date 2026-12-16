@@ -1,0 +1,159 @@
+package mcpserver
+
+import (
+	"context"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// AuditFinding is one entry of the predictive audit report, flattened.
+type AuditFinding struct {
+	Section     string `json:"section" jsonschema:"ongoing (failure already there), deadline (risk with an estimated date) or configuration (no date)"`
+	ID          string `json:"id,omitempty"`
+	Level       string `json:"level"`
+	Target      string `json:"target"`
+	Card        string `json:"card"`
+	Severity    string `json:"severity,omitempty"`
+	Summary     string `json:"summary,omitempty"`
+	Deadline    string `json:"deadline,omitempty" jsonschema:"estimated date, RFC 3339; empty while calibrating or for configuration findings"`
+	Confidence  string `json:"confidence,omitempty"`
+	Calibration string `json:"calibration,omitempty" jsonschema:"calibrating (not enough history yet, see readyAt) or ready"`
+	ReadyAt     string `json:"readyAt,omitempty"`
+	Action      string `json:"action"`
+}
+
+// auditReport mirrors the fields of /api/v2/audit/report the tools read.
+type auditReport struct {
+	ID          string         `json:"id"`
+	Type        string         `json:"type"`
+	GeneratedAt string         `json:"generatedAt"`
+	Coverage    map[string]any `json:"coverage"`
+	Ongoing     []struct {
+		Card   string `json:"card"`
+		Level  string `json:"level"`
+		Target string `json:"target"`
+		Action string `json:"action"`
+	} `json:"ongoing"`
+	Risks    []auditRisk    `json:"risks"`
+	Findings []auditRisk    `json:"findings"`
+	Changes  map[string]any `json:"changes"`
+	Outcomes map[string]any `json:"outcomes"`
+}
+
+type auditRisk struct {
+	ID          string `json:"id"`
+	Level       string `json:"level"`
+	Target      string `json:"target"`
+	Card        string `json:"card"`
+	Severity    string `json:"severity"`
+	Summary     string `json:"summary"`
+	Deadline    string `json:"deadline"`
+	Confidence  string `json:"confidence"`
+	Calibration string `json:"calibration"`
+	ReadyAt     string `json:"readyAt"`
+	Action      string `json:"action"`
+}
+
+// AuditReport returns the latest predictive audit report.
+func (e *Engine) AuditReport(ctx context.Context) (auditReport, error) {
+	var out auditReport
+	err := e.get(ctx, "/api/v2/audit/report", &out)
+	return out, err
+}
+
+// ReportOutput is the latest report: summary counts, coverage and changes.
+type ReportOutput struct {
+	ID          string         `json:"id"`
+	Type        string         `json:"type" jsonschema:"initial, daily or weekly"`
+	GeneratedAt string         `json:"generatedAt"`
+	Ongoing     int            `json:"ongoing" jsonschema:"failures already there"`
+	Deadlines   int            `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
+	Findings    int            `json:"configurationFindings"`
+	Coverage    map[string]any `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
+	Changes     map[string]any `json:"changes"`
+	Outcomes    map[string]any `json:"outcomes" jsonschema:"predicted, missed and not happened"`
+}
+
+// FindingsInput selects audit entries.
+type FindingsInput struct {
+	Section string `json:"section,omitempty" jsonschema:"only ongoing, deadline or configuration"`
+	Level   string `json:"level,omitempty" jsonschema:"only workload, node, namespace or cluster"`
+	Limit   int    `json:"limit,omitempty" jsonschema:"most entries to return, 50 by default, at most 200"`
+}
+
+// FindingsOutput is a page of audit entries, in report order.
+type FindingsOutput struct {
+	Matched  int            `json:"matched"`
+	Findings []AuditFinding `json:"findings"`
+}
+
+func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotations) {
+	mcp.AddTool(server, &mcp.Tool{Name: "get_latest_report", Title: "Latest predictive audit report", Annotations: readOnly,
+		Description: "Summary of the latest predictive audit: how many failures are already there, risks with an estimated date, configuration findings, what Ruptura sees of the cluster, changes since the previous report and the predicted, missed and not happened balance."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, ReportOutput, error) {
+			r, err := engine.AuditReport(ctx)
+			if err != nil {
+				return nil, ReportOutput{}, err
+			}
+			for _, m := range []*map[string]any{&r.Coverage, &r.Changes, &r.Outcomes} {
+				if *m == nil {
+					*m = map[string]any{}
+				}
+			}
+			return nil, ReportOutput{ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing), Deadlines: len(r.Risks),
+				Findings: len(r.Findings), Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
+		})
+
+	mcp.AddTool(server, &mcp.Tool{Name: "list_findings", Title: "List audit findings", Annotations: readOnly,
+		Description: "Entries of the latest predictive audit, in report order: failures already there, then risks with an estimated date (earliest first), then configuration findings. A calibrating risk has no date yet and says when it will."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in FindingsInput) (*mcp.CallToolResult, FindingsOutput, error) {
+			r, err := engine.AuditReport(ctx)
+			if err != nil {
+				return nil, FindingsOutput{}, err
+			}
+			all := flatten(r)
+			page, matched := selectFindings(all, in)
+			return nil, FindingsOutput{Matched: matched, Findings: page}, nil
+		})
+}
+
+func flatten(r auditReport) []AuditFinding {
+	var out []AuditFinding
+	for _, o := range r.Ongoing {
+		out = append(out, AuditFinding{Section: "ongoing", Level: o.Level, Target: o.Target, Card: o.Card, Action: o.Action})
+	}
+	for _, section := range []struct {
+		name  string
+		risks []auditRisk
+	}{{"deadline", r.Risks}, {"configuration", r.Findings}} {
+		for _, k := range section.risks {
+			out = append(out, AuditFinding{Section: section.name, ID: k.ID, Level: k.Level, Target: k.Target, Card: k.Card,
+				Severity: k.Severity, Summary: k.Summary, Deadline: k.Deadline, Confidence: k.Confidence,
+				Calibration: k.Calibration, ReadyAt: k.ReadyAt, Action: k.Action})
+		}
+	}
+	return out
+}
+
+func selectFindings(all []AuditFinding, in FindingsInput) ([]AuditFinding, int) {
+	limit := in.Limit
+	if limit <= 0 {
+		limit = defaultLimit
+	}
+	if limit > maxLimit {
+		limit = maxLimit
+	}
+	out := []AuditFinding{}
+	matched := 0
+	for _, f := range all {
+		if (in.Section != "" && !strings.EqualFold(f.Section, in.Section)) || (in.Level != "" && !strings.EqualFold(f.Level, in.Level)) {
+			continue
+		}
+		matched++
+		if len(out) < limit {
+			out = append(out, f)
+		}
+	}
+	return out, matched
+}

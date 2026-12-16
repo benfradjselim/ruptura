@@ -318,7 +318,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			handlers.SetHorizon(parsed)
 		}
 	}
-	startAudit(ctx, store, cfg.Port, cfg.APIKey)
+	if auditor := startAudit(ctx, store, cfg.Port, cfg.APIKey); auditor != nil {
+		handlers.SetAudit(auditor)
+	}
 	handlers.SetEdition(cfg.Edition)
 	handlers.SetVersion(version)
 	handlers.SetDemoMode(cfg.DemoMode)
