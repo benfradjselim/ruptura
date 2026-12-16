@@ -123,6 +123,9 @@ func (r *Runner) Pass(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
 	now := r.Now()
+	if r.Prom != nil {
+		r.discovery.Depth = depth(ctx, r.Prom, now)
+	}
 	cluster, gaps := Collect(ctx, r.Kube, r.Prom, r.Store, r.discovery, now)
 	risks, findings, ongoing := Evaluate(cluster)
 	if r.Engine != nil {
@@ -136,9 +139,10 @@ func (r *Runner) Pass(ctx context.Context) {
 	typ, previous := r.due(now)
 	in := Input{ID: reportID(typ, now), Type: typ, Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
 	report, ledger := Build(in, r.ledger)
+	latest := report
 	r.mu.Lock()
 	r.ledger = pruneLedger(ledger, now)
-	r.latest = &report
+	r.latest = &latest
 	for _, k := range []string{TypeDaily, TypeWeekly} {
 		r.pending[k] = append(r.pending[k], report.Outcomes.Items...)
 	}
@@ -214,8 +218,16 @@ func (r *Runner) coverage(passGaps []Gap) Coverage {
 	return Coverage{
 		Platform: d.Platform, Version: d.Version, Nodes: d.Nodes,
 		Prometheus: redactURL(d.PromURL), Retention: d.Retention,
-		Seen: append([]string{}, d.Seen...), NotSeen: append(append([]Gap{}, d.Gaps...), passGaps...),
+		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), passGaps...),
 	}
+}
+
+// historyGap says how much history Prometheus holds while it is under a day.
+func historyGap(hasProm bool, depth time.Duration) []Gap {
+	if !hasProm || depth >= 24*time.Hour {
+		return nil
+	}
+	return []Gap{{What: "history", Reason: fmt.Sprintf("Prometheus holds %s; Ruptura keeps its own samples and gives deadlines once each target has enough", Human(depth))}}
 }
 
 func newest(reports ...*Report) *Report {

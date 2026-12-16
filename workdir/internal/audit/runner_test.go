@@ -9,53 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/sources"
 )
-
-// memStore is an in-memory ReportStore.
-type memStore struct {
-	samples map[string][]failuremodes.Sample
-	reports []string
-	ledger  []byte
-}
-
-func newMemStore() *memStore { return &memStore{samples: map[string][]failuremodes.Sample{}} }
-
-func (m *memStore) AppendAuditSample(key string, at time.Time, v float64) error {
-	m.samples[key] = append(m.samples[key], failuremodes.Sample{At: at, Ratio: v})
-	return nil
-}
-
-func (m *memStore) AuditSamples(key string, from time.Time) ([]failuremodes.Sample, error) {
-	var out []failuremodes.Sample
-	for _, s := range m.samples[key] {
-		if !s.At.Before(from) {
-			out = append(out, s)
-		}
-	}
-	return out, nil
-}
-
-func (m *memStore) PutAuditReport(_ time.Time, _ string, data []byte) error {
-	m.reports = append(m.reports, string(data))
-	return nil
-}
-
-func (m *memStore) LatestAuditReport(typ string) ([]byte, bool, error) {
-	for i := len(m.reports) - 1; i >= 0; i-- {
-		if typ == "" || strings.Contains(m.reports[i], `"type":"`+typ+`"`) {
-			return []byte(m.reports[i]), true, nil
-		}
-	}
-	return nil, false, nil
-}
-
-func (m *memStore) PutAuditLedger(data []byte) error { m.ledger = data; return nil }
-
-func (m *memStore) AuditLedger() ([]byte, bool, error) {
-	return m.ledger, m.ledger != nil, nil
-}
 
 type nopLog struct{}
 
@@ -172,5 +127,35 @@ func TestCRWriterPrunesAndTruncates(t *testing.T) {
 	data, _ := json.Marshal(status)
 	if status["truncated"] != true || len(data) > maxStatusBytes {
 		t.Fatalf("truncated %v, %d bytes", status["truncated"], len(data))
+	}
+}
+
+func TestHistoryGap(t *testing.T) {
+	if len(historyGap(false, 0)) != 0 || len(historyGap(true, 25*time.Hour)) != 0 {
+		t.Fatal("no gap expected")
+	}
+	if g := historyGap(true, 2*time.Hour); len(g) != 1 || !strings.Contains(g[0].Reason, "2 hours") {
+		t.Fatalf("gap = %+v", g)
+	}
+}
+
+func TestLatestIsNotChangedByTheWrite(t *testing.T) {
+	api := newFakeAPI()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	kube := NewKube(srv.URL, "", srv.Client())
+	store := newMemStore()
+	r := &Runner{Kube: kube, Store: store, Log: nopLog{}, Now: func() time.Time { return now }}
+	r.restore()
+	r.pending[TypeInitial] = []Outcome{{Key: "older", Result: OutcomePredicted}}
+
+	r.Pass(context.Background())
+
+	latest, _ := r.Latest()
+	if latest.Outcomes.Predicted != 0 {
+		t.Fatalf("latest pass shows the accumulated outcomes: %+v", latest.Outcomes)
+	}
+	if !strings.Contains(store.reports[0], `"predicted":1`) {
+		t.Fatalf("written report lacks the accumulated outcome: %s", store.reports[0])
 	}
 }
