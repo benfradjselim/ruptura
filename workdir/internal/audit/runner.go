@@ -137,7 +137,10 @@ func (r *Runner) Pass(ctx context.Context) {
 		risks = append(risks, forecasts...)
 	}
 	typ, previous := r.due(now)
-	in := Input{ID: reportID(typ, now), Type: typ, Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
+	r.mu.Lock()
+	lastPass := r.latest
+	r.mu.Unlock()
+	in := Input{PreviousPass: lastPass, ID: reportID(typ, now), Type: typ, Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()
