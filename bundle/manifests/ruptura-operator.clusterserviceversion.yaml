@@ -126,7 +126,7 @@ spec:
         version: v1alpha1
         kind: RupturaReport
         displayName: Ruptura Report
-        description: Predictive audit report written by a Ruptura engine (initial, daily, weekly). Created and pruned by the engine.
+        description: Predictive audit report written by a Ruptura engine (initial, daily, weekly), in the namespace of its RupturaInstance and owned by it. Created and pruned by the engine.
       - name: rupturainstances.ruptura.io
         version: v1alpha1
         kind: RupturaInstance
