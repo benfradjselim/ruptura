@@ -1,0 +1,83 @@
+package audit
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Markdown writes a report for people: the three sections, then coverage,
+// changes and outcomes.
+func Markdown(r Report) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Ruptura predictive audit (%s)\n\n", r.Type)
+	fmt.Fprintf(&b, "Generated %s. %s.\n\n", r.GeneratedAt.UTC().Format(time.RFC3339), r.Coverage.Calibration)
+
+	b.WriteString("## Ongoing failures\n\n")
+	if len(r.Ongoing) == 0 {
+		b.WriteString("None detected now.\n\n")
+	}
+	for _, o := range r.Ongoing {
+		forgotten := ""
+		if o.Forgotten {
+			forgotten = " (left alone for a while)"
+		}
+		fmt.Fprintf(&b, "- **%s** `%s` %s%s. %s Action: %s\n", o.Level, o.Target, o.Card, forgotten, strings.Join(o.Evidence, "; "), o.Action)
+	}
+	if len(r.Ongoing) > 0 {
+		b.WriteString("\n")
+	}
+
+	b.WriteString("## Risks with a deadline\n\n")
+	if len(r.Risks) == 0 {
+		b.WriteString("None found.\n\n")
+	} else {
+		b.WriteString("| Id | Level | Target | Deadline | Confidence | Summary | Action |\n|---|---|---|---|---|---|---|\n")
+		for _, k := range r.Risks {
+			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s | %s | %s |\n", k.ID, k.Level, k.Target, deadlineText(k, r.GeneratedAt), orNone(k.Confidence), k.Summary, k.Action)
+		}
+		b.WriteString("\n")
+	}
+
+	b.WriteString("## Configuration findings\n\n")
+	if len(r.Findings) == 0 {
+		b.WriteString("None found.\n\n")
+	}
+	for _, f := range r.Findings {
+		fmt.Fprintf(&b, "- **%s** %s `%s`: %s. Action: %s\n", f.ID, f.Level, f.Target, f.Summary, f.Action)
+		if len(f.Exposed) > 0 {
+			fmt.Fprintf(&b, "  Exposed first: %s\n", strings.Join(f.Exposed, ", "))
+		}
+	}
+	if len(r.Findings) > 0 {
+		b.WriteString("\n")
+	}
+
+	b.WriteString("## Coverage\n\n")
+	fmt.Fprintf(&b, "Platform %s %s, %d nodes. Prometheus: %s, retention %s.\n\n", r.Coverage.Platform, r.Coverage.Version, r.Coverage.Nodes, orNone(r.Coverage.Prometheus), orNone(r.Coverage.Retention))
+	if len(r.Coverage.Seen) > 0 {
+		fmt.Fprintf(&b, "Seen: %s.\n\n", strings.Join(r.Coverage.Seen, ", "))
+	}
+	for _, g := range r.Coverage.NotSeen {
+		fmt.Fprintf(&b, "- Not seen: %s (%s)\n", g.What, g.Reason)
+	}
+	if len(r.Coverage.NotSeen) > 0 {
+		b.WriteString("\n")
+	}
+
+	b.WriteString("## Changes\n\n")
+	fmt.Fprintf(&b, "New %d, resolved %d, still open %d, deadline now estimated %d.\n\n", len(r.Changes.New), len(r.Changes.Resolved), len(r.Changes.StillOpen), len(r.Changes.Calibrated))
+	b.WriteString("## Outcomes\n\n")
+	fmt.Fprintf(&b, "Predicted %d, missed %d, announced but not happened %d.\n", r.Outcomes.Predicted, r.Outcomes.Missed, r.Outcomes.NotHappened)
+	return b.String()
+}
+
+func deadlineText(k Risk, now time.Time) string {
+	if k.Calibration == Calibrating && k.ReadyAt != nil {
+		return "calibrating, deadline available in about " + Human(k.ReadyAt.Sub(now))
+	}
+	if k.Deadline == nil {
+		return "none"
+	}
+	return fmt.Sprintf("%s (in %s)", k.Deadline.UTC().Format("2006-01-02 15:04 MST"), Human(k.Deadline.Sub(now)))
+}

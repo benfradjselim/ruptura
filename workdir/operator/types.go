@@ -194,6 +194,7 @@ type RupturaInstanceStatus struct {
 type ObjectMeta struct {
 	Name              string            `json:"name"`
 	Namespace         string            `json:"namespace"`
+	UID               string            `json:"uid,omitempty"`
 	Generation        int64             `json:"generation,omitempty"`
 	ResourceVersion   string            `json:"resourceVersion,omitempty"`
 	DeletionTimestamp *string           `json:"deletionTimestamp,omitempty"`
