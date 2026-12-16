@@ -144,7 +144,7 @@ func TestDiscoverAndFindPrometheus(t *testing.T) {
 	for _, g := range d.Gaps {
 		gaps = append(gaps, g.What)
 	}
-	if got := strings.Join(gaps, ","); got != "poddisruptionbudgets,kube_resourcequota,history" {
+	if got := strings.Join(gaps, ","); got != "poddisruptionbudgets,kube_resourcequota" {
 		t.Fatalf("gaps = %s", got)
 	}
 	url := FindPrometheus(context.Background(), kube, func(u string) bool { return true })

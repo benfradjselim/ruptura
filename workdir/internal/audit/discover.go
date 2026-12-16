@@ -100,9 +100,6 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 		}
 		d.Gaps = append(d.Gaps, Gap{What: s.Name, Reason: "series absent: " + s.Risks + " not evaluated"})
 	}
-	if d.Depth < 24*time.Hour {
-		d.Gaps = append(d.Gaps, Gap{What: "history", Reason: fmt.Sprintf("Prometheus holds %s; Ruptura keeps its own samples and gives deadlines once each target has enough", Human(d.Depth))})
-	}
 	sort.Strings(d.Seen)
 	return d
 }
