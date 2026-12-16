@@ -1,0 +1,199 @@
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/benfradjselim/ruptura/internal/sources"
+)
+
+// DiscoverTimeout bounds discovery at start.
+const DiscoverTimeout = 5 * time.Minute
+
+// lookbackMax is the longest history the audit reads from Prometheus.
+const lookbackMax = 15 * 24 * time.Hour
+
+// RequiredSeries lists the series the minimal profile reads, and the risks
+// that need each one.
+var RequiredSeries = []struct {
+	Name  string
+	Risks string
+}{
+	{"container_memory_working_set_bytes", "W1, W2, W3, N2 eviction order"},
+	{"kube_pod_container_resource_limits", "evidence of limits"},
+	{"node_filesystem_avail_bytes", "N1"},
+	{"node_filesystem_size_bytes", "N1"},
+	{"kube_resourcequota", "NS1"},
+}
+
+// Prom is the Prometheus API the audit reads.
+type Prom interface {
+	QueryRange(ctx context.Context, q string, start, end time.Time, step time.Duration) ([]sources.RangeSeries, error)
+	QueryVector(ctx context.Context, q string) ([]sources.Series, error)
+	GetJSON(ctx context.Context, path string, out any) error
+}
+
+// Discovery is what the audit found at start.
+type Discovery struct {
+	Platform  string
+	Version   string
+	Nodes     int
+	PromURL   string
+	Retention string
+	// Depth is how far back Prometheus really holds samples, capped at 15 days.
+	Depth time.Duration
+	Has   map[string]bool
+	Seen  []string
+	Gaps  []Gap
+}
+
+// Discover reads the platform, the Prometheus retention and series, and which
+// objects the audit may read.
+func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now time.Time) Discovery {
+	d := Discovery{Platform: "kubernetes", PromURL: promURL, Has: map[string]bool{}}
+	var version struct {
+		GitVersion string `json:"gitVersion"`
+	}
+	if err := kube.Get(ctx, "/version", &version); err == nil {
+		d.Version = version.GitVersion
+	}
+	if err := kube.Get(ctx, "/apis/route.openshift.io", &json.RawMessage{}); err == nil {
+		d.Platform = "openshift"
+	}
+	for _, kind := range sortedKeys(objectPaths) {
+		var err error
+		if kind == "nodes" {
+			err = kube.List(ctx, objectPaths[kind], func(items []json.RawMessage) error {
+				d.Nodes += len(items)
+				return nil
+			})
+		} else {
+			// One item is enough to know the kind is readable.
+			err = kube.Get(ctx, objectPaths[kind]+"?limit=1", &json.RawMessage{})
+		}
+		switch {
+		case err == nil:
+			d.Seen = append(d.Seen, kind)
+		case errors.Is(err, ErrForbidden):
+			d.Gaps = append(d.Gaps, Gap{What: kind, Reason: "not readable: missing get/list in the reader ClusterRole"})
+		default:
+			d.Gaps = append(d.Gaps, Gap{What: kind, Reason: "API error: " + err.Error()})
+		}
+	}
+	if prom == nil {
+		d.Gaps = append(d.Gaps, Gap{What: "metrics", Reason: "no Prometheus found: set spec.input.prometheus.url; deadline risks are off"})
+		return d
+	}
+	d.Retention = retention(ctx, prom)
+	d.Depth = depth(ctx, prom, now)
+	for _, s := range RequiredSeries {
+		got, err := prom.QueryVector(ctx, "count("+s.Name+")")
+		if err == nil && len(got) > 0 && got[0].Value > 0 {
+			d.Has[s.Name] = true
+			d.Seen = append(d.Seen, s.Name)
+			continue
+		}
+		d.Gaps = append(d.Gaps, Gap{What: s.Name, Reason: "series absent: " + s.Risks + " not evaluated"})
+	}
+	sort.Strings(d.Seen)
+	return d
+}
+
+// retention reads the configured retention; a Thanos querier has no flags.
+func retention(ctx context.Context, prom Prom) string {
+	var flags map[string]string
+	if err := prom.GetJSON(ctx, "/api/v1/status/flags", &flags); err != nil {
+		return "unknown"
+	}
+	if r := flags["storage.tsdb.retention.time"]; r != "" && r != "0s" {
+		return r
+	}
+	return "default (15d)"
+}
+
+// depth finds the oldest sample of up within the lookback: the real history
+// the audit can read, whatever the retention says.
+func depth(ctx context.Context, prom Prom, now time.Time) time.Duration {
+	got, err := prom.QueryVector(ctx, "time() - min(min_over_time(timestamp(up)[15d:1h]))")
+	if err != nil || len(got) == 0 || got[0].Value <= 0 {
+		return 0
+	}
+	d := time.Duration(got[0].Value * float64(time.Second))
+	if d > lookbackMax {
+		d = lookbackMax
+	}
+	return d
+}
+
+// Prometheus service names tried on vanilla Kubernetes, most specific first.
+var promServiceNames = []string{"prometheus-operated", "kube-prometheus-stack-prometheus", "prometheus-k8s", "prometheus-server", "prometheus"}
+
+// FindPrometheus looks for a Prometheus service on vanilla Kubernetes and
+// returns the first URL that probe accepts.
+func FindPrometheus(ctx context.Context, kube *Kube, probe func(url string) bool) string {
+	type candidate struct {
+		rank int
+		url  string
+	}
+	var found []candidate
+	err := kube.List(ctx, "/api/v1/services", func(items []json.RawMessage) error {
+		for _, raw := range items {
+			var svc struct {
+				Metadata struct {
+					Name      string            `json:"name"`
+					Namespace string            `json:"namespace"`
+					Labels    map[string]string `json:"labels"`
+				} `json:"metadata"`
+				Spec struct {
+					Ports []struct {
+						Name string `json:"name"`
+						Port int    `json:"port"`
+					} `json:"ports"`
+				} `json:"spec"`
+			}
+			if json.Unmarshal(raw, &svc) != nil {
+				continue
+			}
+			rank := serviceRank(svc.Metadata.Name, svc.Metadata.Labels)
+			if rank < 0 {
+				continue
+			}
+			port := 9090
+			for _, p := range svc.Spec.Ports {
+				if p.Name == "web" || p.Name == "http" || p.Name == "http-web" {
+					port = p.Port
+					break
+				}
+			}
+			found = append(found, candidate{rank, fmt.Sprintf("http://%s.%s.svc:%d", svc.Metadata.Name, svc.Metadata.Namespace, port)})
+		}
+		return nil
+	})
+	if err != nil {
+		return ""
+	}
+	sort.SliceStable(found, func(i, j int) bool { return found[i].rank < found[j].rank })
+	for _, c := range found {
+		if probe(c.url) {
+			return c.url
+		}
+	}
+	return ""
+}
+
+func serviceRank(name string, labels map[string]string) int {
+	for i, n := range promServiceNames {
+		if name == n {
+			return i
+		}
+	}
+	if strings.Contains(labels["app.kubernetes.io/name"], "prometheus") && !strings.Contains(name, "operator") && !strings.Contains(name, "alertmanager") {
+		return len(promServiceNames)
+	}
+	return -1
+}

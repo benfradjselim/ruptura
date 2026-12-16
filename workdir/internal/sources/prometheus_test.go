@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"net/http"
@@ -193,5 +194,28 @@ func TestNewPrometheus_MutualTLS(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("%s: err = %v, want ok %v", tc.name, err, tc.ok)
 		}
+	}
+}
+
+func TestGetJSON(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/status/flags" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, `{"status":"success","data":{"storage.tsdb.retention.time":"15d"}}`)
+	}))
+	defer srv.Close()
+	source := NewThanos(srv.URL, "", nil)
+
+	var flags map[string]string
+	if err := source.GetJSON(context.Background(), "/api/v1/status/flags", &flags); err != nil {
+		t.Fatal(err)
+	}
+	if flags["storage.tsdb.retention.time"] != "15d" {
+		t.Fatalf("flags = %v", flags)
+	}
+	if err := source.GetJSON(context.Background(), "/api/v1/missing", &flags); err == nil {
+		t.Fatal("want an error on 404")
 	}
 }
