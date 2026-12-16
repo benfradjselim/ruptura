@@ -185,7 +185,9 @@ func TestValidateRejects(t *testing.T) {
 		{"planned with rules", func(c *Card) { c.Ruptura.Status = "planned"; c.Ruptura.Mode = "" }, "status planned"},
 		{"bad rule kind", func(c *Card) { c.Engine = []EngineRule{{ID: "r", Kind: "guessed"}} }, "kind"},
 		{"audit bad id", func(c *Card) { c.Audit = &Audit{ID: "X9", Kind: "finding", Condition: "c", Deadline: "none"} }, "id like N1"},
-		{"audit deadline without history", func(c *Card) { c.Audit = &Audit{ID: "N1", Kind: "deadline", Condition: "c", Deadline: "trend_to_limit"} }, "minHistory"},
+		{"audit deadline without history", func(c *Card) {
+			c.Audit = &Audit{ID: "N1", Kind: "deadline", Condition: "c", Deadline: "trend_to_limit"}
+		}, "minHistory"},
 		{"audit finding with deadline", func(c *Card) { c.Audit = &Audit{ID: "C1", Kind: "finding", Condition: "c", Deadline: "trend_to_limit"} }, "deadline none"},
 	}
 	for _, tt := range tests {
