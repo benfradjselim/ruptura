@@ -19,6 +19,12 @@ func fakeEngine(t *testing.T) *httptest.Server {
 		"/api/v2/callgraph": map[string]any{"edges": []Edge{{From: "shop/frontend", To: "shop/api", Source: "traces", CallsPerMinute: 84}}},
 		"/api/v2/coverage":  Coverage{Watched: 10, Protected: 8, Uncovered: 2, Unprotected: []string{"shop/legacy"}},
 		"/api/v2/health":    map[string]any{"status": "ready", "version": "8.7.11", "edition": "community"},
+		"/api/v2/audit/report": map[string]any{"id": "initial-20261216-1200", "type": "initial", "generatedAt": "2026-12-16T12:00:00Z",
+			"coverage": map[string]any{"calibration": "calibrating: 50 % of targets have enough history"},
+			"ongoing":  []map[string]any{{"card": "crash-loop", "level": "workload", "target": "shop/api", "action": "read logs"}},
+			"risks": []map[string]any{{"id": "N1", "level": "node", "target": "n1:/var", "card": "node-filesystem-filling", "deadline": "2026-12-18T09:00:00Z", "calibration": "ready", "action": "clean"},
+				{"id": "NS1", "level": "namespace", "target": "shop/q/pods", "card": "resource-quota-exhausted", "calibration": "calibrating", "readyAt": "2026-12-16T18:00:00Z", "action": "raise"}},
+			"findings": []map[string]any{{"id": "C1", "level": "cluster", "target": "shop/db", "card": "pdb-blocks-drain", "action": "allow one"}}},
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-key" {
@@ -80,7 +86,7 @@ func TestToolsAreReadOnlyAndCommunityOnly(t *testing.T) {
 		}
 	}
 	sort.Strings(names)
-	want := []string{"coverage", "engine_status", "failures_for", "impact_of", "list_failures"}
+	want := []string{"coverage", "engine_status", "failures_for", "get_latest_report", "impact_of", "list_failures", "list_findings"}
 	if len(names) != len(want) {
 		t.Fatalf("tools = %v, want %v", names, want)
 	}
@@ -146,5 +152,24 @@ func TestEngineTooLarge(t *testing.T) {
 	_, err := NewEngine(srv.URL, "k").Failures(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "larger than") {
 		t.Fatalf("err = %v, want a size error", err)
+	}
+}
+
+func TestAuditTools(t *testing.T) {
+	session := connect(t, NewEngine(fakeEngine(t).URL, "test-key"))
+	var report ReportOutput
+	call(t, session, "get_latest_report", nil, &report)
+	if report.Type != "initial" || report.Ongoing != 1 || report.Deadlines != 2 || report.Findings != 1 || report.Changes == nil {
+		t.Fatalf("get_latest_report = %+v", report)
+	}
+	var all FindingsOutput
+	call(t, session, "list_findings", nil, &all)
+	if all.Matched != 4 || all.Findings[0].Section != "ongoing" || all.Findings[3].Section != "configuration" {
+		t.Fatalf("list_findings = %+v", all)
+	}
+	var calibrating FindingsOutput
+	call(t, session, "list_findings", map[string]any{"section": "deadline", "level": "namespace"}, &calibrating)
+	if calibrating.Matched != 1 || calibrating.Findings[0].Calibration != "calibrating" || calibrating.Findings[0].Deadline != "" {
+		t.Fatalf("list_findings filtered = %+v", calibrating)
 	}
 }
