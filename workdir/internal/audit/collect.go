@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
@@ -120,6 +122,7 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 	}
 	start := c.Now.Add(-window)
 	stepText := fmt.Sprintf("%ds", int(step.Seconds()))
+	byIP := nodesByIP(c.Nodes)
 	queries := []struct {
 		need  string
 		query string
@@ -127,15 +130,18 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 		key   func(map[string]string) string
 	}{
 		{"container_memory_working_set_bytes", `max by (namespace, pod, container) (max_over_time(container_memory_working_set_bytes{container!="",container!="POD"}[` + stepText + `]))`, c.Series.ContainerMem,
-			func(l map[string]string) string { return l["namespace"] + "/" + l["pod"] + "/" + l["container"] }},
+			func(l map[string]string) string { return joinLabels(l, "namespace", "pod", "container") }},
 		{"container_memory_working_set_bytes", QueryNodeMem, c.Series.NodeMemBytes,
 			func(l map[string]string) string { return l["node"] }},
 		{"node_filesystem_avail_bytes", QueryDiskUsed, c.Series.DiskUsed,
-			func(l map[string]string) string { return nodeOf(l) + ":" + l["mountpoint"] }},
-		{"kube_resourcequota", QueryQuotaUsed, c.Series.QuotaUsed,
 			func(l map[string]string) string {
-				return l["namespace"] + "/" + l["resourcequota"] + "/" + l["resource"]
+				if l["mountpoint"] == "" {
+					return ""
+				}
+				return nodeOf(l, byIP) + ":" + l["mountpoint"]
 			}},
+		{"kube_resourcequota", QueryQuotaUsed, c.Series.QuotaUsed,
+			func(l map[string]string) string { return joinLabels(l, "namespace", "resourcequota", "resource") }},
 	}
 	var gaps []Gap
 	for _, q := range queries {
@@ -149,23 +155,57 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 		}
 		for _, s := range result {
 			key := q.key(s.Labels)
-			if key == "" || key[0] == ':' || key[len(key)-1] == '/' {
+			samples := toSamples(s.Points)
+			if !validKey(key) || len(samples) == 0 {
 				continue
 			}
-			q.into[key] = append(q.into[key], toSamples(s.Points)...)
+			q.into[key] = append(q.into[key], samples...)
 		}
 	}
 	return gaps
 }
 
-func nodeOf(l map[string]string) string {
-	for _, k := range []string{"node", "nodename", "instance"} {
+// nodeOf names the node of a node-exporter series: its node label when the
+// scrape config sets one, else the node whose address is the instance host.
+func nodeOf(l map[string]string, byIP map[string]string) string {
+	for _, k := range []string{"node", "nodename"} {
 		if l[k] != "" {
 			return l[k]
 		}
 	}
-	return ""
+	host := l["instance"]
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if name := byIP[host]; name != "" {
+		return name
+	}
+	return host
 }
+
+func nodesByIP(nodes []Node) map[string]string {
+	out := map[string]string{}
+	for _, n := range nodes {
+		for _, a := range n.Addresses {
+			out[a] = n.Name
+		}
+	}
+	return out
+}
+
+// joinLabels joins label values with "/", or returns "" when one is missing.
+func joinLabels(l map[string]string, names ...string) string {
+	parts := make([]string, len(names))
+	for i, n := range names {
+		if l[n] == "" {
+			return ""
+		}
+		parts[i] = l[n]
+	}
+	return strings.Join(parts, "/")
+}
+
+func validKey(key string) bool { return key != "" && key[0] != ':' }
 
 func toSamples(points []sources.Point) []failuremodes.Sample {
 	out := make([]failuremodes.Sample, 0, len(points))
@@ -208,6 +248,10 @@ func mergeOwn(store SampleStore, c *Cluster, now time.Time) []Gap {
 	failed := 0
 	for _, cl := range classes {
 		for key, series := range cl.m {
+			if len(series) == 0 {
+				delete(cl.m, key)
+				continue
+			}
 			sortSamples(series)
 			own, err := store.AuditSamples(cl.class+"|"+key, now.Add(-lookbackMax))
 			if err != nil {

@@ -92,3 +92,29 @@ func TestReportJSONAndMarkdown(t *testing.T) {
 		t.Fatal("sections out of order")
 	}
 }
+
+func TestOutcomesCountRecurrences(t *testing.T) {
+	risk := Risk{ID: "W3", Target: "a/leak/c", Level: LevelWorkload, Calibration: Ready}
+	oom := Ongoing{Card: CardOOMLoop, Target: "a/leak/c", Level: LevelWorkload}
+	ledger := NewLedger()
+	r1 := risk
+	r1.Deadline = at(time.Hour)
+	_, ledger = Build(Input{ID: "r1", Now: now, Risks: []Risk{r1}}, ledger)
+	r, ledger := Build(Input{ID: "r2", Now: now.Add(time.Hour), Ongoing: []Ongoing{oom}}, ledger)
+	if r.Outcomes.Predicted != 1 {
+		t.Fatalf("first failure: %+v", r.Outcomes)
+	}
+	// Still ongoing: not counted twice.
+	r, ledger = Build(Input{ID: "r3", Now: now.Add(2 * time.Hour), Ongoing: []Ongoing{oom}}, ledger)
+	if len(r.Outcomes.Items) != 0 {
+		t.Fatalf("ongoing failure counted again: %+v", r.Outcomes)
+	}
+	// Resolved, announced again, then back: a second prediction.
+	r4 := risk
+	r4.Deadline = at(5 * time.Hour)
+	_, ledger = Build(Input{ID: "r4", Now: now.Add(3 * time.Hour), Risks: []Risk{r4}}, ledger)
+	r, _ = Build(Input{ID: "r5", Now: now.Add(4 * time.Hour), Ongoing: []Ongoing{oom}}, ledger)
+	if r.Outcomes.Predicted != 1 || r.Outcomes.Items[0].LeadMin != 60 {
+		t.Fatalf("recurrence: %+v", r.Outcomes)
+	}
+}

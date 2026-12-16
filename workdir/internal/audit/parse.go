@@ -95,12 +95,19 @@ func parseNode(raw json.RawMessage) (Node, error) {
 		} `json:"spec"`
 		Status struct {
 			Allocatable map[string]string `json:"allocatable"`
+			Addresses   []struct {
+				Address string `json:"address"`
+			} `json:"addresses"`
 		} `json:"status"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return Node{}, fmt.Errorf("audit: node: %w", err)
 	}
-	return Node{Name: r.Metadata.Name, AllocMem: quantity(r.Status.Allocatable["memory"]), AllocCPU: quantity(r.Status.Allocatable["cpu"]), Unschedulable: r.Spec.Unschedulable}, nil
+	n := Node{Name: r.Metadata.Name, AllocMem: quantity(r.Status.Allocatable["memory"]), AllocCPU: quantity(r.Status.Allocatable["cpu"]), Unschedulable: r.Spec.Unschedulable}
+	for _, a := range r.Status.Addresses {
+		n.Addresses = append(n.Addresses, a.Address)
+	}
+	return n, nil
 }
 
 func parseQuota(raw json.RawMessage) (Quota, error) {

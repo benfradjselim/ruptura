@@ -170,7 +170,9 @@ func score(now time.Time, risks []Risk, ongoing []Ongoing, in Ledger) (Outcomes,
 		if r.Calibration != Ready || r.Deadline == nil {
 			continue
 		}
-		if _, known := ledger.Predictions[r.Key()]; known {
+		// A risk already announced keeps its first date until it is scored;
+		// once scored, a new announcement starts a new prediction.
+		if p, known := ledger.Predictions[r.Key()]; known && !p.Scored {
 			continue
 		}
 		late := *r.Deadline
@@ -178,6 +180,17 @@ func score(now time.Time, risks []Risk, ongoing []Ongoing, in Ledger) (Outcomes,
 			late = *r.DeadlineMax
 		}
 		ledger.Predictions[r.Key()] = Prediction{Key: r.Key(), ID: r.ID, Target: r.Target, FirstSeen: now, Deadline: *r.Deadline, Late: late}
+	}
+	// A failure is scored once while it lasts; once it is gone, a recurrence
+	// is a new failure.
+	open := map[string]bool{}
+	for _, o := range ongoing {
+		open[o.Key()] = true
+	}
+	for key := range ledger.Scored {
+		if !open[key] {
+			delete(ledger.Scored, key)
+		}
 	}
 	var out Outcomes
 	for _, o := range ongoing {

@@ -54,6 +54,8 @@ type Node struct {
 	AllocMem      float64
 	AllocCPU      float64
 	Unschedulable bool
+	// Addresses are the node IPs, to name nodes in series labelled by IP.
+	Addresses []string
 }
 
 // Quota is one ResourceQuota with its current status.
