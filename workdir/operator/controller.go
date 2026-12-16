@@ -103,6 +103,9 @@ func cleanup(c *k8sClient, inst RupturaInstance, isOCP bool) error {
 	if err := c.delete(readerBindingPath(ns, name)); err != nil {
 		return fmt.Errorf("delete reader ClusterRoleBinding: %w", err)
 	}
+	if err := deleteReportAccess(c, ns, name); err != nil {
+		return fmt.Errorf("delete report access: %w", err)
+	}
 	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", ns, generatedSecretName(name))); err != nil {
 		return fmt.Errorf("delete Secret: %w", err)
 	}
@@ -212,6 +215,10 @@ func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bo
 			return fmt.Errorf("Alertmanager access: %w", err)
 		}
 	}
+	if err := reconcileReportAccess(c, ns, name, labels); err != nil {
+		return fmt.Errorf("report access: %w", err)
+	}
+	inputs.env = append(inputs.env, instanceEnv(name, inst.Metadata.UID)...)
 	if err := reconcileDeployment(c, ns, name, image, edition, apiKeyRef, replicas, isOCP, inst.Spec, inputs, labels); err != nil {
 		return fmt.Errorf("Deployment: %w", err)
 	}

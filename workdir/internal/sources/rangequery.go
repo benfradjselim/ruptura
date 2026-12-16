@@ -113,3 +113,38 @@ func (t *Thanos) MetricNames(ctx context.Context) ([]string, error) {
 	}
 	return out.Data, nil
 }
+
+// GetJSON reads a Prometheus API document, such as /api/v1/status/flags, and
+// decodes its data field into out.
+func (t *Thanos) GetJSON(ctx context.Context, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.baseURL+path, nil)
+	if err != nil {
+		return fmt.Errorf("sources: build request: %w", err)
+	}
+	if err := t.authorize(req); err != nil {
+		return err
+	}
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("sources: %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("sources: %s: unexpected HTTP status %d", path, resp.StatusCode)
+	}
+	var doc struct {
+		Status string          `json:"status"`
+		Data   json.RawMessage `json:"data"`
+		Error  string          `json:"error"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&doc); err != nil {
+		return fmt.Errorf("sources: decode %s: %w", path, err)
+	}
+	if doc.Status != "success" {
+		return fmt.Errorf("sources: prometheus error on %s: %s", path, doc.Error)
+	}
+	if err := json.Unmarshal(doc.Data, out); err != nil {
+		return fmt.Errorf("sources: decode %s data: %w", path, err)
+	}
+	return nil
+}
