@@ -318,6 +318,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			handlers.SetHorizon(parsed)
 		}
 	}
+	startAudit(ctx, store, cfg.Port, cfg.APIKey)
 	handlers.SetEdition(cfg.Edition)
 	handlers.SetVersion(version)
 	handlers.SetDemoMode(cfg.DemoMode)

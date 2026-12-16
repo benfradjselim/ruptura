@@ -122,6 +122,11 @@ spec:
     operatorframework.io/os.linux: supported
   customresourcedefinitions:
     owned:
+      - name: rupturareports.ruptura.io
+        version: v1alpha1
+        kind: RupturaReport
+        displayName: Ruptura Report
+        description: Predictive audit report written by a Ruptura engine (initial, daily, weekly). Created and pruned by the engine.
       - name: rupturainstances.ruptura.io
         version: v1alpha1
         kind: RupturaInstance
@@ -225,6 +230,13 @@ spec:
             - apiGroups: ["ruptura.io"]
               resources: ["rupturainstances", "rupturainstances/status"]
               verbs: ["get", "list", "watch", "update", "patch"]
+            # Grant each instance a namespaced Role on its RupturaReport objects
+            - apiGroups: ["ruptura.io"]
+              resources: ["rupturareports", "rupturareports/status"]
+              verbs: ["get", "list", "create", "update", "delete"]
+            - apiGroups: ["rbac.authorization.k8s.io"]
+              resources: ["roles"]
+              verbs: ["get", "create", "update", "patch", "delete"]
             # Manage Deployments
             - apiGroups: ["apps"]
               resources: ["deployments", "daemonsets"]
