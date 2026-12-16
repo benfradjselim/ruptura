@@ -178,3 +178,33 @@ func TestQuantityAndWorkloadName(t *testing.T) {
 		t.Fatal("workloadName")
 	}
 }
+
+// stepProm holds up samples from first on: its coarse answer is rounded to the
+// hour step of the subquery, its range answer is exact.
+type stepProm struct {
+	fakeProm
+	first, now time.Time
+}
+
+func (p *stepProm) QueryVector(_ context.Context, q string) ([]sources.Series, error) {
+	coarse := p.first.Truncate(time.Hour).Add(time.Hour)
+	return []sources.Series{{Value: p.now.Sub(coarse).Seconds()}}, nil
+}
+
+func (p *stepProm) QueryRange(_ context.Context, _ string, start, end time.Time, step time.Duration) ([]sources.RangeSeries, error) {
+	var points []sources.Point
+	for t := start; !t.After(end); t = t.Add(step) {
+		if !t.Before(p.first) {
+			points = append(points, sources.Point{T: float64(t.Unix()), V: float64(p.first.Unix())})
+		}
+	}
+	return []sources.RangeSeries{{Points: points}}, nil
+}
+
+func TestDepthIsExactNotRoundedToTheHour(t *testing.T) {
+	first := now.Add(-3*time.Hour - 40*time.Minute)
+	got := depth(context.Background(), &stepProm{first: first, now: now}, now)
+	if got != 3*time.Hour+40*time.Minute {
+		t.Fatalf("depth = %s, want 3h40m0s", got)
+	}
+}

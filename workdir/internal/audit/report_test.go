@@ -118,3 +118,26 @@ func TestOutcomesCountRecurrences(t *testing.T) {
 		t.Fatalf("recurrence: %+v", r.Outcomes)
 	}
 }
+
+// A risk born after the last written report and calibrated since the previous
+// pass is listed as calibrated, not only as new.
+func TestCalibratedAgainstPreviousPass(t *testing.T) {
+	written := Report{ID: "initial"}
+	pass := Report{ID: "pass", Risks: []Risk{{ID: "N1", Target: "n:/fill", Level: LevelNode, Calibration: Calibrating}}}
+	in := Input{ID: "now", Now: now, Previous: &written, PreviousPass: &pass,
+		Risks: []Risk{{ID: "N1", Target: "n:/fill", Level: LevelNode, Calibration: Ready, Deadline: at(3 * time.Hour)}}}
+
+	r, _ := Build(in, NewLedger())
+
+	if strings.Join(r.Changes.Calibrated, ",") != "N1|n:/fill" {
+		t.Fatalf("calibrated = %v", r.Changes.Calibrated)
+	}
+	if strings.Join(r.Changes.New, ",") != "N1|n:/fill" || r.Changes.Previous != "initial" {
+		t.Fatalf("changes = %+v", r.Changes)
+	}
+
+	in.PreviousPass = &Report{ID: "pass", Risks: in.Risks}
+	if r, _ := Build(in, NewLedger()); len(r.Changes.Calibrated) != 0 {
+		t.Fatalf("already ready at the previous pass, calibrated = %v", r.Changes.Calibrated)
+	}
+}
