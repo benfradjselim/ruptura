@@ -38,6 +38,7 @@ type Handlers struct {
 	discovery         *discovery.Informer
 	infraRegistry     *dag.Registry
 	demoMode          bool
+	audit             AuditSource
 	injector          Injector
 	failureModes      FailureEstimates
 	callGraph         CallGraphSource
