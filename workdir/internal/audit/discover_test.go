@@ -1,0 +1,180 @@
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/benfradjselim/ruptura/internal/sources"
+)
+
+var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+// fakeAPI serves list fixtures and records RupturaReport writes.
+type fakeAPI struct {
+	mu        sync.Mutex
+	lists     map[string]string
+	forbidden map[string]bool
+	reports   map[string]map[string]any
+	created   int
+}
+
+func newFakeAPI() *fakeAPI {
+	return &fakeAPI{reports: map[string]map[string]any{}, forbidden: map[string]bool{}, lists: map[string]string{
+		"/api/v1/nodes": `[{"metadata":{"name":"n1"},"status":{"allocatable":{"memory":"8Gi","cpu":"4"}}},
+		                   {"metadata":{"name":"n2"},"status":{"allocatable":{"memory":"8Gi","cpu":"4"}}}]`,
+		"/api/v1/pods": `[{"metadata":{"name":"api-7d9f-x","namespace":"shop","ownerReferences":[{"kind":"ReplicaSet","name":"api-7d9f"}]},
+		                   "spec":{"nodeName":"n1","containers":[{"name":"app","resources":{"requests":{"memory":"256Mi"}}}]},
+		                   "status":{"phase":"Running","qosClass":"Burstable","containerStatuses":[{"name":"app","restartCount":0,"state":{}}]}},
+		                  {"metadata":{"name":"db-0","namespace":"shop","ownerReferences":[{"kind":"StatefulSet","name":"db"}]},
+		                   "spec":{"nodeName":"n2","containers":[{"name":"db","resources":{"limits":{"memory":"1Gi"},"requests":{"memory":"1Gi"}}}]},
+		                   "status":{"phase":"Running","qosClass":"Guaranteed","containerStatuses":[{"name":"db","restartCount":5,"state":{"waiting":{"reason":"CrashLoopBackOff"}},"lastState":{"terminated":{"reason":"OOMKilled","finishedAt":"2026-12-16T11:00:00Z"}}}]}}]`,
+		"/api/v1/namespaces":     `[{"metadata":{"name":"shop"}},{"metadata":{"name":"default"}}]`,
+		"/api/v1/resourcequotas": `[{"metadata":{"name":"compute","namespace":"shop"},"status":{"hard":{"pods":"10"},"used":{"pods":"7"}}}]`,
+		"/api/v1/limitranges":    `[]`,
+		"/apis/policy/v1/poddisruptionbudgets": `[{"metadata":{"name":"db","namespace":"shop"},"spec":{"maxUnavailable":0},
+		                   "status":{"expectedPods":1,"currentHealthy":1,"disruptionsAllowed":0}}]`,
+		"/api/v1/services": `[{"metadata":{"name":"prometheus-operated","namespace":"monitoring"},"spec":{"ports":[{"name":"web","port":9090}]}},
+		                      {"metadata":{"name":"grafana","namespace":"monitoring"},"spec":{"ports":[{"port":80}]}}]`,
+	}}
+}
+
+func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.forbidden[r.URL.Path] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	switch {
+	case r.URL.Path == "/version":
+		fmt.Fprint(w, `{"gitVersion":"v1.31.0"}`)
+	case strings.HasPrefix(r.URL.Path, "/apis/ruptura.io/"):
+		f.reportsAPI(w, r)
+	case f.lists[r.URL.Path] != "":
+		fmt.Fprintf(w, `{"metadata":{},"items":%s}`, f.lists[r.URL.Path])
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (f *fakeAPI) reportsAPI(w http.ResponseWriter, r *http.Request) {
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/apis/ruptura.io/v1alpha1/namespaces/ruptura/rupturareports"), "/")
+	name := ""
+	if len(parts) > 1 {
+		name = parts[1]
+	}
+	switch r.Method {
+	case http.MethodPost:
+		var obj map[string]any
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &obj)
+		md := obj["metadata"].(map[string]any)
+		f.created++
+		md["creationTimestamp"] = fmt.Sprintf("2026-12-16T00:%02d:00Z", f.created)
+		f.reports[md["name"].(string)] = obj
+		_ = json.NewEncoder(w).Encode(obj)
+	case http.MethodPut:
+		var obj map[string]any
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &obj)
+		f.reports[name] = obj
+		_ = json.NewEncoder(w).Encode(obj)
+	case http.MethodDelete:
+		delete(f.reports, name)
+	case http.MethodGet:
+		var items []map[string]any
+		for _, obj := range f.reports {
+			items = append(items, obj)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+	}
+}
+
+// fakeProm answers the discovery and range queries of the audit.
+type fakeProm struct {
+	depth  float64
+	series map[string][]sources.RangeSeries
+}
+
+func (p *fakeProm) QueryVector(_ context.Context, q string) ([]sources.Series, error) {
+	if strings.HasPrefix(q, "time()") {
+		return []sources.Series{{Value: p.depth}}, nil
+	}
+	if strings.Contains(q, "kube_resourcequota") {
+		return nil, nil
+	}
+	return []sources.Series{{Value: 3}}, nil
+}
+
+func (p *fakeProm) QueryRange(_ context.Context, q string, _, _ time.Time, _ time.Duration) ([]sources.RangeSeries, error) {
+	for k, v := range p.series {
+		if strings.Contains(q, k) {
+			return v, nil
+		}
+	}
+	return nil, nil
+}
+
+func (p *fakeProm) GetJSON(_ context.Context, path string, out any) error {
+	return json.Unmarshal([]byte(`{"storage.tsdb.retention.time":"2h"}`), out)
+}
+
+func TestDiscoverAndFindPrometheus(t *testing.T) {
+	api := newFakeAPI()
+	api.lists["/apis/route.openshift.io"] = "[]"
+	api.forbidden["/apis/policy/v1/poddisruptionbudgets"] = true
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	kube := NewKube(srv.URL, "t", srv.Client())
+
+	d := Discover(context.Background(), kube, &fakeProm{depth: 7200}, "http://prom", now)
+
+	if d.Platform != "openshift" || d.Version != "v1.31.0" || d.Nodes != 2 || d.Retention != "2h" || d.Depth != 2*time.Hour {
+		t.Fatalf("discovery = %+v", d)
+	}
+	var gaps []string
+	for _, g := range d.Gaps {
+		gaps = append(gaps, g.What)
+	}
+	if got := strings.Join(gaps, ","); got != "poddisruptionbudgets,kube_resourcequota,history" {
+		t.Fatalf("gaps = %s", got)
+	}
+	url := FindPrometheus(context.Background(), kube, func(u string) bool { return true })
+	if url != "http://prometheus-operated.monitoring.svc:9090" {
+		t.Fatalf("url = %s", url)
+	}
+	if got := FindPrometheus(context.Background(), kube, func(string) bool { return false }); got != "" {
+		t.Fatalf("no probe accepted, got %s", got)
+	}
+}
+
+func TestDiscoverWithoutPrometheus(t *testing.T) {
+	srv := httptest.NewServer(newFakeAPI())
+	defer srv.Close()
+
+	d := Discover(context.Background(), NewKube(srv.URL, "", srv.Client()), nil, "", now)
+
+	if d.Platform != "kubernetes" || len(d.Gaps) != 1 || d.Gaps[0].What != "metrics" {
+		t.Fatalf("discovery = %+v", d)
+	}
+}
+
+func TestQuantityAndWorkloadName(t *testing.T) {
+	tests := map[string]float64{"512Mi": 512 * mib, "1Gi": gib, "100m": 0.1, "2": 2, "1e3": 1000, "1.5G": 1.5e9, "": 0, "bad": 0, "xMi": 0}
+	for in, want := range tests {
+		if got := quantity(in); got != want {
+			t.Errorf("quantity(%q) = %v, want %v", in, got, want)
+		}
+	}
+	if workloadName("ReplicaSet", "api-7d9f") != "api" || workloadName("StatefulSet", "db") != "db" {
+		t.Fatal("workloadName")
+	}
+}
