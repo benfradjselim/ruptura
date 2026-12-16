@@ -184,6 +184,11 @@ func TestValidateRejects(t *testing.T) {
 		{"predictable without yes", func(c *Card) { c.Predict.Possible = "partial" }, "needs predict.possible yes"},
 		{"planned with rules", func(c *Card) { c.Ruptura.Status = "planned"; c.Ruptura.Mode = "" }, "status planned"},
 		{"bad rule kind", func(c *Card) { c.Engine = []EngineRule{{ID: "r", Kind: "guessed"}} }, "kind"},
+		{"audit bad id", func(c *Card) { c.Audit = &Audit{ID: "X9", Kind: "finding", Condition: "c", Deadline: "none"} }, "id like N1"},
+		{"audit deadline without history", func(c *Card) {
+			c.Audit = &Audit{ID: "N1", Kind: "deadline", Condition: "c", Deadline: "trend_to_limit"}
+		}, "minHistory"},
+		{"audit finding with deadline", func(c *Card) { c.Audit = &Audit{ID: "C1", Kind: "finding", Condition: "c", Deadline: "trend_to_limit"} }, "deadline none"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,5 +214,26 @@ func TestValidateRejectsDuplicateIDs(t *testing.T) {
 	}
 	if err := Validate(cards); err == nil || !strings.Contains(err.Error(), "unique") {
 		t.Errorf("duplicate id accepted: %v", err)
+	}
+}
+
+func TestAuditBlocks(t *testing.T) {
+	cards := loadCatalog(t)
+	ids := map[string]string{}
+	for _, c := range cards {
+		if c.Audit != nil {
+			ids[c.Audit.ID] = c.ID
+		}
+	}
+	for _, id := range []string{"W1", "W2", "W3", "N1", "N2", "NS1", "NS2", "C1", "C2"} {
+		if ids[id] == "" {
+			t.Errorf("no card carries audit risk %s", id)
+		}
+	}
+	dup := []Card{cards[0], cards[1]}
+	dup[0].Audit = &Audit{ID: "C9", Kind: "finding", Condition: "c", Deadline: "none"}
+	dup[1].Audit = &Audit{ID: "C9", Kind: "finding", Condition: "c", Deadline: "none"}
+	if err := Validate(dup); err == nil || !strings.Contains(err.Error(), "used twice") {
+		t.Fatalf("duplicate audit id: %v", err)
 	}
 }

@@ -149,6 +149,11 @@
   action: Set requests and limits, or add memory to the node pool
   sources: [Kubernetes node condition MemoryPressure, Kubernetes event reason Evicted]
   ruptura: {status: implemented, mode: pod_evicted}
+  audit:
+    id: N2
+    kind: finding
+    condition: Memory limits or requests of the pods on a node add up to more than its allocatable
+    deadline: none
 
 - id: ephemeral-storage-eviction
   title: Pod evicted for using too much local disk

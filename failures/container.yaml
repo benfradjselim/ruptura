@@ -16,6 +16,12 @@
   action: Raise the memory limit or fix the leak
   sources: [kubernetes-mixin KubePodCrashLooping, Kubernetes termination reason OOMKilled]
   ruptura: {status: tested, mode: saturation}
+  audit:
+    id: W3
+    kind: deadline
+    condition: Container working set rises steadily towards its memory limit
+    deadline: trend_to_limit
+    minHistory: 1h
 
 - id: accelerating-memory-growth
   title: Memory growth accelerates toward the limit
@@ -225,3 +231,28 @@
   action: Fix the thread leak or raise the PID limit
   sources: [Kubernetes node condition PIDPressure]
   ruptura: {status: implemented, mode: pid_exhaustion}
+
+- id: memory-limit-below-peak
+  title: Memory limit below the observed peaks
+  level: workload
+  area: container
+  symptom: The daily memory peak of a container comes within 10 percent of its limit
+  impact: The next peak a little higher than usual is OOM killed
+  detect:
+    inputs: [container_memory_working_set_bytes, kube_pod_container_resource_limits]
+    rule: 99th percentile of the working set over the lookback at 90 percent of the limit or more
+  predict:
+    possible: partial
+    precursor: Recurring peaks close to the limit
+  predictability: detect_only
+  predictability_reason: Peaks recur but their height is not a trend; the next peak time is an estimate until proven.
+  propagates_to: [callers of the workload]
+  action: Raise the memory limit above the peak, or find what makes the peak
+  sources: [kubernetes-mixin KubeContainerWaiting]
+  ruptura: {status: planned}
+  audit:
+    id: W2
+    kind: deadline
+    condition: 99th percentile of the working set at 90 percent of the memory limit or more
+    deadline: peak_vs_limit
+    minHistory: 24h

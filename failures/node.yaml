@@ -130,6 +130,12 @@
   action: Find what writes, clean it, or grow the filesystem
   sources: [node-exporter NodeFilesystemSpaceFillingUp, node-exporter NodeFilesystemAlmostOutOfSpace]
   ruptura: {status: implemented, mode: node_filesystem_filling}
+  audit:
+    id: N1
+    kind: deadline
+    condition: Node filesystem free space falls steadily
+    deadline: trend_to_limit
+    minHistory: 6h
 
 - id: inode-exhaustion
   title: Node runs out of inodes

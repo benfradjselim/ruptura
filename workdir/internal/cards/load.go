@@ -24,6 +24,9 @@ var (
 	// fast detection only.
 	predictabilities = set("predictable", "detect_only")
 	kinds            = set("detected", "predicted", "deadline")
+	auditIDPattern   = regexp.MustCompile(`^(W|N|NS|C)[0-9]+$`)
+	auditKinds       = set("deadline", "finding")
+	auditDeadlines   = set("trend_to_limit", "peak_vs_limit")
 )
 
 func set(values ...string) map[string]bool {
@@ -67,7 +70,15 @@ func Load(fsys fs.FS) ([]Card, error) {
 func Validate(cards []Card) error {
 	var errs []error
 	seen := map[string]bool{}
+	auditIDs := map[string]bool{}
 	for _, c := range cards {
+		if c.Audit != nil {
+			if auditIDs[c.Audit.ID] {
+				errs = append(errs, fmt.Errorf("card %s: audit id %s is used twice", c.ID, c.Audit.ID))
+			}
+			auditIDs[c.Audit.ID] = true
+			errs = append(errs, validateAudit(c.ID, *c.Audit)...)
+		}
 		if !idPattern.MatchString(c.ID) || seen[c.ID] {
 			errs = append(errs, fmt.Errorf("card %q: id must be unique kebab-case", c.ID))
 		}
@@ -118,6 +129,24 @@ func validateRule(cardID string, r EngineRule) []error {
 	}
 	if !kinds[r.Kind] {
 		errs = append(errs, fmt.Errorf("card %s: engine rule %s: kind %q not allowed", cardID, r.ID, r.Kind))
+	}
+	return errs
+}
+
+func validateAudit(cardID string, a Audit) []error {
+	var errs []error
+	if !auditIDPattern.MatchString(a.ID) || !auditKinds[a.Kind] || a.Condition == "" {
+		errs = append(errs, fmt.Errorf("card %s: audit needs an id like N1, a kind deadline or finding, and a condition", cardID))
+	}
+	switch a.Kind {
+	case "deadline":
+		if !auditDeadlines[a.Deadline] || a.MinHistory <= 0 {
+			errs = append(errs, fmt.Errorf("card %s: an audit deadline needs a deadline computation and a minHistory", cardID))
+		}
+	case "finding":
+		if a.Deadline != "none" || a.MinHistory != 0 {
+			errs = append(errs, fmt.Errorf("card %s: an audit finding has deadline none and no minHistory", cardID))
+		}
 	}
 	return errs
 }

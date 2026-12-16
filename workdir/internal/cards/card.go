@@ -34,6 +34,25 @@ type Card struct {
 	// Engine lists the rules the engine evaluates for the card, absent when
 	// the engine does not run it. Mode and level come from the card.
 	Engine []EngineRule `yaml:"engine"`
+	// Audit makes the card a risk of the predictive audit, absent otherwise.
+	Audit *Audit `yaml:"audit"`
+}
+
+// Audit is the predictive audit block of a card: the configuration or state
+// that makes the failure a risk, and how its deadline is computed. The
+// computation itself lives in the engine, one tested function per Deadline.
+type Audit struct {
+	// ID is the stable risk id in reports, such as N1.
+	ID string `yaml:"id"`
+	// Kind is deadline (a date computed on data) or finding (configuration,
+	// no date).
+	Kind      string `yaml:"kind"`
+	Condition string `yaml:"condition"`
+	// Deadline is trend_to_limit, peak_vs_limit or none.
+	Deadline string `yaml:"deadline"`
+	// MinHistory is the history a target needs before a deadline is shown;
+	// below it the risk is calibrating.
+	MinHistory time.Duration `yaml:"minHistory"`
 }
 
 // EngineRule is one rule the engine evaluates for a card.
