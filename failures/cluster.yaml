@@ -16,6 +16,12 @@
   action: Raise the quota or reduce requests
   sources: [kubernetes-mixin KubeQuotaExceeded, kubernetes-mixin KubeQuotaFullyUsed]
   ruptura: {status: implemented, mode: quota_exhaustion}
+  audit:
+    id: NS1
+    kind: deadline
+    condition: ResourceQuota use rises steadily towards its hard limit
+    deadline: trend_to_limit
+    minHistory: 6h
 
 - id: admission-refused
   title: Pods refused at creation
@@ -301,3 +307,51 @@
   action: Read the lines and fix the cause before the crash
   sources: [Kubernetes container logs]
   ruptura: {status: implemented, mode: log_exception_burst}
+
+- id: namespace-without-limitrange
+  title: Namespace without LimitRange running pods without memory limit
+  level: namespace
+  area: namespace
+  symptom: No LimitRange in the namespace and pods without a memory limit run there
+  impact: Every new pod may come without a limit and take a node's memory
+  detect:
+    inputs: [limitranges, pod spec resources.limits.memory]
+    rule: Namespace has no LimitRange and at least one running pod without a memory limit
+  predict:
+    possible: no
+    precursor: None
+  predictability: detect_only
+  predictability_reason: A configuration finding with no trend to forecast.
+  propagates_to: [pods of the nodes it runs on]
+  action: Add a LimitRange with a default memory limit
+  sources: [Kubernetes documentation LimitRange]
+  ruptura: {status: planned}
+  audit:
+    id: NS2
+    kind: finding
+    condition: No LimitRange and running pods without a memory limit
+    deadline: none
+
+- id: cluster-n-minus-1-capacity
+  title: Cluster cannot lose its busiest node
+  level: cluster
+  area: cluster
+  symptom: The memory requests of the pods on the busiest node do not fit in the free allocatable of the other nodes
+  impact: A node failure or an upgrade drain leaves pods pending
+  detect:
+    inputs: [pod spec resources.requests.memory, kube_node_status_allocatable]
+    rule: Movable requests of the busiest node above the free allocatable of the others
+  predict:
+    possible: no
+    precursor: None
+  predictability: detect_only
+  predictability_reason: A capacity finding on current requests; no trend is forecast yet.
+  propagates_to: [every workload of the cluster]
+  action: Add a node or lower requests that exceed real use
+  sources: [kubernetes-mixin KubeMemoryOvercommit]
+  ruptura: {status: planned}
+  audit:
+    id: C2
+    kind: finding
+    condition: Movable memory requests of the busiest node above the free allocatable of the other nodes
+    deadline: none

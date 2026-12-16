@@ -168,3 +168,33 @@
   action: Add replicas or relax the budget
   sources: [Kubernetes PodDisruptionBudget]
   ruptura: {status: implemented, mode: pdb_blocks_drain}
+  audit:
+    id: C1
+    kind: finding
+    condition: A PodDisruptionBudget allows no disruption while all its pods are healthy
+    deadline: none
+
+- id: pod-without-memory-limit
+  title: Pod without a memory limit on a node running out of memory
+  level: workload
+  area: pod
+  symptom: A container sets no memory limit and can take all the memory of its node
+  impact: Under node memory pressure the kubelet evicts pods, first the neighbours with the least guarantees
+  detect:
+    inputs: [pod spec resources.limits.memory, container_memory_working_set_bytes, kube_node_status_allocatable]
+    rule: Running container without a memory limit
+  predict:
+    possible: partial
+    precursor: Memory of the pods on its node rising towards the node allocatable
+  predictability: detect_only
+  predictability_reason: The missing limit is a configuration finding; the node trend that turns it into a failure is forecast only once proven.
+  propagates_to: [pods of the same node]
+  action: Set a memory limit near the observed peak, or a LimitRange default in the namespace
+  sources: [Polaris memoryLimitsMissing, kube-score container-resources]
+  ruptura: {status: planned}
+  audit:
+    id: W1
+    kind: deadline
+    condition: Running container without a memory limit; deadline when its node memory trends to the allocatable
+    deadline: trend_to_limit
+    minHistory: 6h

@@ -88,6 +88,21 @@ Every claim is measured against what a team would run without Ruptura. A card ha
 
 A field is added only for a card whose adversary cannot follow this rule.
 
+### Audit
+
+An optional `audit` block makes a card a risk of the predictive audit report. It names the configuration or state that makes the failure a risk and how its deadline is computed; the computation itself is Go code in the engine, one tested function per `deadline` value, so no formula lives in YAML.
+
+```yaml
+  audit:
+    id: N1                  # stable risk id in reports: W (workload), N (node), NS (namespace), C (cluster)
+    kind: deadline          # deadline (a date computed on data) or finding (configuration, no date)
+    condition: Node filesystem free space falls steadily
+    deadline: trend_to_limit   # trend_to_limit or peak_vs_limit; none for a finding
+    minHistory: 6h          # history a target needs before a deadline is shown
+```
+
+Below `minHistory`, or when the deadline would be more than three times the observed history away, the risk is reported as calibrating: what is observed now, no date, and when a date will be available. A finding never has a date and is never worded as a prediction.
+
 ### Action
 
 One `action` per card. Both files have one and the texts differ; the engine text is the one users see in alerts.
