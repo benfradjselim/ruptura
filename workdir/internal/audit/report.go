@@ -45,6 +45,8 @@ type Input struct {
 	Risks    []Risk
 	Findings []Risk
 	Previous *Report
+	// PreviousPass is the report of the pass before, written or not.
+	PreviousPass *Report
 }
 
 // Build assembles a report, compares it with the previous one and scores
@@ -66,7 +68,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 		ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
 		HistoryDepth: Duration(maxHistory(risks)),
 		Ongoing:      ongoing, Risks: risks, Findings: findings,
-		Changes: diff(in.Previous, risks, findings, ongoing),
+		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
 	report.Outcomes, ledger = score(in.Now, risks, ongoing, ledger)
 	return report, ledger
@@ -119,7 +121,10 @@ func maxHistory(risks []Risk) time.Duration {
 	return out
 }
 
-func diff(prev *Report, risks, findings []Risk, ongoing []Ongoing) Changes {
+// diff compares with the last written report. A risk also counts as
+// calibrated when it was calibrating at the previous pass, so a risk born
+// after the last written report still shows its switch to ready.
+func diff(prev, prevPass *Report, risks, findings []Risk, ongoing []Ongoing) Changes {
 	changes := Changes{New: []string{}, Resolved: []string{}, StillOpen: []string{}, Calibrated: []string{}}
 	now := map[string]string{}
 	for _, r := range append(append([]Risk(nil), risks...), findings...) {
@@ -128,22 +133,23 @@ func diff(prev *Report, risks, findings []Risk, ongoing []Ongoing) Changes {
 	for _, o := range ongoing {
 		now[o.Key()] = ""
 	}
-	before := map[string]string{}
+	before := calibrations(prev)
 	if prev != nil {
 		changes.Previous = prev.ID
-		for _, r := range append(append([]Risk(nil), prev.Risks...), prev.Findings...) {
-			before[r.Key()] = r.Calibration
-		}
 		for _, o := range prev.Ongoing {
 			before[o.Key()] = ""
 		}
 	}
+	lastPass := calibrations(prevPass)
 	for _, key := range sortedKeys(now) {
 		state, seen := before[key]
 		switch {
 		case !seen:
 			changes.New = append(changes.New, key)
-		case state == Calibrating && now[key] == Ready:
+			if lastPass[key] == Calibrating && now[key] == Ready {
+				changes.Calibrated = append(changes.Calibrated, key)
+			}
+		case now[key] == Ready && (state == Calibrating || lastPass[key] == Calibrating):
 			changes.Calibrated = append(changes.Calibrated, key)
 		default:
 			changes.StillOpen = append(changes.StillOpen, key)
@@ -155,6 +161,18 @@ func diff(prev *Report, risks, findings []Risk, ongoing []Ongoing) Changes {
 		}
 	}
 	return changes
+}
+
+// calibrations maps each risk and finding of a report to its calibration.
+func calibrations(r *Report) map[string]string {
+	out := map[string]string{}
+	if r == nil {
+		return out
+	}
+	for _, x := range append(append([]Risk(nil), r.Risks...), r.Findings...) {
+		out[x.Key()] = x.Calibration
+	}
+	return out
 }
 
 // score records new ready risks and checks ongoing failures against them.

@@ -116,18 +116,46 @@ func retention(ctx context.Context, prom Prom) string {
 	return "default (15d)"
 }
 
+// depthStep is the resolution of the second depth query.
+const depthStep = 30 * time.Second
+
 // depth finds the oldest sample of up within the lookback: the real history
-// the audit can read, whatever the retention says.
+// the audit can read, whatever the retention says. The 15-day subquery steps
+// by the hour, so its answer is up to one hour short; a range query over that
+// last hour then finds the oldest sample within depthStep.
 func depth(ctx context.Context, prom Prom, now time.Time) time.Duration {
 	got, err := prom.QueryVector(ctx, "time() - min(min_over_time(timestamp(up)[15d:1h]))")
 	if err != nil || len(got) == 0 || got[0].Value <= 0 {
 		return 0
 	}
 	d := time.Duration(got[0].Value * float64(time.Second))
+	if oldest, ok := oldestUp(ctx, prom, now.Add(-d)); ok && now.Sub(oldest) > d {
+		d = now.Sub(oldest)
+	}
 	if d > lookbackMax {
 		d = lookbackMax
 	}
-	return d
+	return d.Round(time.Second)
+}
+
+// oldestUp returns the oldest up sample in the hour before coarse.
+func oldestUp(ctx context.Context, prom Prom, coarse time.Time) (time.Time, bool) {
+	series, err := prom.QueryRange(ctx, "min(timestamp(up))", coarse.Add(-time.Hour-depthStep), coarse, depthStep)
+	if err != nil {
+		return time.Time{}, false
+	}
+	var oldest float64
+	for _, s := range series {
+		for _, p := range s.Points {
+			if p.V > 0 && (oldest == 0 || p.V < oldest) {
+				oldest = p.V
+			}
+		}
+	}
+	if oldest == 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(0, int64(oldest*float64(time.Second))), true
 }
 
 // Prometheus service names tried on vanilla Kubernetes, most specific first.
