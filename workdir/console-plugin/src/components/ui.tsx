@@ -56,3 +56,13 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
     </div>
   );
 }
+
+/** A count with its label; critical turns it red, quiet greys it. */
+export function Stat({ label, value, tone }: { label: string; value: number; tone?: 'critical' | 'quiet' }): JSX.Element {
+  return (
+    <div className={`ruptura-stat${tone ? ` is-${tone}` : ''}`}>
+      <span className="ruptura-stat__value">{value}</span>
+      <span className="ruptura-stat__label">{label}</span>
+    </div>
+  );
+}

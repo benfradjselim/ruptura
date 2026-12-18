@@ -38,7 +38,8 @@
     "description": "Failures the Ruptura engine names, predicted and detected, in the OpenShift console.",
     "exposedModules": {
       "RupturesPage": "./components/RupturesPage",
-      "WorkloadTab": "./components/WorkloadTab"
+      "WorkloadTab": "./components/WorkloadTab",
+      "AuditPage": "./components/AuditPage"
     },
     "dependencies": {
       "@console/pluginAPI": "*"

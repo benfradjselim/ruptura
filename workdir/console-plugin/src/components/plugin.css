@@ -688,7 +688,52 @@
 }
 
 /* Narrow screens: counters in two columns, rows as cards. */
+/* Predictive audit */
+.ruptura-list__static td:first-child {
+  box-shadow: inset 4px 0 0 var(--r-border);
+}
+.ruptura-list__static.is-critical td:first-child {
+  box-shadow: inset 4px 0 0 var(--r-danger);
+}
+.ruptura-list__static.is-degraded td:first-child {
+  box-shadow: inset 4px 0 0 var(--r-warning);
+}
+.ruptura-audit__target {
+  overflow-wrap: anywhere;
+  font-size: var(--r-font-sm);
+}
+.ruptura-audit__evidence {
+  margin-top: var(--r-sm);
+}
+.ruptura-audit__evidence summary {
+  cursor: pointer;
+  color: var(--r-brand);
+  font-size: var(--r-font-sm);
+}
+.ruptura-audit__evidence code {
+  overflow-wrap: anywhere;
+}
+.ruptura-audit__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--r-sm) var(--r-md);
+  margin: 0;
+  padding: var(--r-md);
+  font-size: var(--r-font-sm);
+}
+.ruptura-audit__facts dt {
+  color: var(--r-subtle);
+  font-weight: 600;
+}
+.ruptura-audit__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 768px) {
+  .ruptura-audit__facts {
+    grid-template-columns: 1fr;
+  }
   .ruptura-header,
   .ruptura-body {
     padding: var(--r-md);
