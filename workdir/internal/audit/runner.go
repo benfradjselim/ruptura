@@ -59,6 +59,10 @@ type Runner struct {
 	ledger    Ledger
 	written   map[string]*Report
 	pending   map[string][]Outcome
+	// lastPass and deadlines are the time and the deadlines, shown or
+	// withdrawn, of the previous pass, for holdReceding.
+	lastPass  time.Time
+	deadlines map[string]time.Time
 }
 
 // Latest returns the most recent pass, written or not.
@@ -136,6 +140,8 @@ func (r *Runner) Pass(ctx context.Context) {
 		ongoing = dedupe(append(live, ongoing...))
 		risks = append(risks, forecasts...)
 	}
+	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
+	r.lastPass = now
 	typ, previous := r.due(now)
 	r.mu.Lock()
 	lastPass := r.latest
