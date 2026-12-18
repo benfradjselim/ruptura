@@ -62,3 +62,72 @@ export interface EngineHealth {
   version?: string;
   uptime_seconds?: number;
 }
+
+/** One query and the value it returned, as evidence of an audit entry. */
+export interface AuditEvidence {
+  query?: string;
+  value: string;
+}
+
+export type AuditLevel = 'workload' | 'node' | 'namespace' | 'cluster';
+
+/** A risk with a deadline, or a configuration finding (never a deadline). */
+export interface AuditRisk {
+  id: string;
+  level: AuditLevel;
+  target: string;
+  card: string;
+  severity: 'critical' | 'warning' | 'info';
+  summary: string;
+  deadline?: string;
+  deadlineEarly?: string;
+  deadlineLate?: string;
+  confidence?: 'low' | 'medium' | 'high';
+  calibration?: 'calibrating' | 'ready';
+  readyAt?: string;
+  history?: string;
+  evidence?: AuditEvidence[];
+  action: string;
+  exposed?: string[];
+}
+
+/** A failure the engine detects now. */
+export interface AuditOngoing {
+  card: string;
+  level: AuditLevel;
+  target: string;
+  kind: string;
+  state?: string;
+  action: string;
+  evidence?: string[];
+  impact?: string[];
+  forgotten?: boolean;
+}
+
+export interface AuditCoverage {
+  platform?: string;
+  version?: string;
+  nodes?: number;
+  prometheus?: string;
+  retention?: string;
+  seen?: string[];
+  notSeen?: { what: string; reason: string }[];
+  calibratedPercent?: number;
+  calibration?: string;
+}
+
+/** GET /api/v2/audit/report through the plugin proxy. */
+export interface AuditReport {
+  id: string;
+  type: 'initial' | 'daily' | 'weekly';
+  generatedAt: string;
+  coverage: AuditCoverage;
+  historyDepth?: string;
+  ongoing: AuditOngoing[];
+  risks: AuditRisk[];
+  findings: AuditRisk[];
+  changes: { previous?: string; new: string[]; resolved: string[]; stillOpen: string[]; calibrated: string[] };
+  outcomes: { predicted: number; missed: number; notHappened: number };
+  /** Added by the proxy: cluster for a reader of every namespace, else namespaces. */
+  scope?: 'cluster' | 'namespaces';
+}
