@@ -122,13 +122,15 @@ const depthStep = 30 * time.Second
 // depth finds the oldest sample of up within the lookback: the real history
 // the audit can read, whatever the retention says. The 15-day subquery steps
 // by the hour, so its answer is up to one hour short; a range query over that
-// last hour then finds the oldest sample within depthStep.
+// last hour then finds the oldest sample within depthStep. A Prometheus younger
+// than the last whole hour has no step inside its data and the subquery returns
+// nothing: the range query over the last hour alone then gives the depth.
 func depth(ctx context.Context, prom Prom, now time.Time) time.Duration {
+	var d time.Duration
 	got, err := prom.QueryVector(ctx, "time() - min(min_over_time(timestamp(up)[15d:1h]))")
-	if err != nil || len(got) == 0 || got[0].Value <= 0 {
-		return 0
+	if err == nil && len(got) > 0 && got[0].Value > 0 {
+		d = time.Duration(got[0].Value * float64(time.Second))
 	}
-	d := time.Duration(got[0].Value * float64(time.Second))
 	if oldest, ok := oldestUp(ctx, prom, now.Add(-d)); ok && now.Sub(oldest) > d {
 		d = now.Sub(oldest)
 	}

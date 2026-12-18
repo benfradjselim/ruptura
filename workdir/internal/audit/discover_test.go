@@ -180,14 +180,21 @@ func TestQuantityAndWorkloadName(t *testing.T) {
 }
 
 // stepProm holds up samples from first on: its coarse answer is rounded to the
-// hour step of the subquery, its range answer is exact.
+// hour step of the subquery, and empty while no hour step falls inside the
+// data, as Prometheus answers; its range answer is exact.
 type stepProm struct {
 	fakeProm
 	first, now time.Time
 }
 
 func (p *stepProm) QueryVector(_ context.Context, q string) ([]sources.Series, error) {
-	coarse := p.first.Truncate(time.Hour).Add(time.Hour)
+	coarse := p.first.Truncate(time.Hour)
+	if coarse.Before(p.first) {
+		coarse = coarse.Add(time.Hour)
+	}
+	if coarse.After(p.now) {
+		return nil, nil
+	}
 	return []sources.Series{{Value: p.now.Sub(coarse).Seconds()}}, nil
 }
 
@@ -206,5 +213,14 @@ func TestDepthIsExactNotRoundedToTheHour(t *testing.T) {
 	got := depth(context.Background(), &stepProm{first: first, now: now}, now)
 	if got != 3*time.Hour+40*time.Minute {
 		t.Fatalf("depth = %s, want 3h40m0s", got)
+	}
+}
+
+func TestDepthBeforeTheFirstWholeHour(t *testing.T) {
+	young := now.Add(50 * time.Minute)
+	first := now.Add(20 * time.Minute)
+	got := depth(context.Background(), &stepProm{first: first, now: young}, young)
+	if got != 30*time.Minute {
+		t.Fatalf("depth = %s, want 30m0s", got)
 	}
 }
