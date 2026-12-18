@@ -43,6 +43,9 @@ func ForecastToLimit(samples []Sample, minAgreement float64) (Forecast, bool) {
 	if !sustained(points, slope) || decelerating(points, slope) {
 		return Forecast{}, false
 	}
+	if !lowsRising(points, slope) || riseStopped(points) {
+		return Forecast{}, false
+	}
 	last := points[len(points)-1].usage
 	remaining := 1 - last
 	if remaining < 0 {
@@ -78,4 +81,82 @@ func downsample(samples []Sample, max int) []point {
 		out = append(out, point{s.At, s.Ratio})
 	}
 	return out
+}
+
+const (
+	// lowsQuarters is how many slices of the window, by time, lowsRising compares.
+	lowsQuarters = 4
+	// minLowsRise is the share of the expected rise the low of each slice must
+	// gain over the low of the slice before.
+	minLowsRise = 0.25
+	// stallFactor times the usual gap between record highs is how long a series
+	// may go without a new high before its rise counts as stopped.
+	stallFactor = 1.5
+	// minStall keeps noise on a smooth rise, whose highs come every sample,
+	// from reading as a stop.
+	minStall = 15 * time.Minute
+)
+
+// lowsRising reports whether the low of each quarter of the window, by time,
+// is above the low of the quarter before by at least minLowsRise of what the
+// slope predicts. A leak lifts its troughs, even under a collector sawtooth;
+// a sawtooth over a flat baseline, or a warm-up followed by one, keeps them
+// level, while its ramps fool the slope.
+func lowsRising(points []point, slope float64) bool {
+	first, last := points[0].at, points[len(points)-1].at
+	quarter := last.Sub(first) / lowsQuarters
+	if quarter <= 0 {
+		return false
+	}
+	lows := make([]float64, lowsQuarters)
+	seen := make([]bool, lowsQuarters)
+	for _, p := range points {
+		i := int(p.at.Sub(first) / quarter)
+		if i >= lowsQuarters {
+			i = lowsQuarters - 1
+		}
+		if !seen[i] || p.usage < lows[i] {
+			lows[i], seen[i] = p.usage, true
+		}
+	}
+	need := slope * quarter.Seconds() * minLowsRise
+	prev := -1
+	for i := range lows {
+		if !seen[i] {
+			continue
+		}
+		if prev >= 0 && lows[i]-lows[prev] < need*float64(i-prev) {
+			return false
+		}
+		prev = i
+	}
+	return true
+}
+
+// riseStopped reports whether the series has gone without a new high for longer
+// than stallFactor times the median gap between its earlier highs, and longer
+// than minStall. A quota or disk that rose in steps and then stopped keeps a
+// positive slope over the window, so its deadline would recede pass after pass.
+func riseStopped(points []point) bool {
+	var highs []time.Time
+	top := points[0].usage
+	for _, p := range points[1:] {
+		if p.usage > top {
+			top = p.usage
+			highs = append(highs, p.at)
+		}
+	}
+	if len(highs) < 2 {
+		return false
+	}
+	gaps := make([]time.Duration, len(highs)-1)
+	for i := 1; i < len(highs); i++ {
+		gaps[i-1] = highs[i].Sub(highs[i-1])
+	}
+	sort.Slice(gaps, func(i, j int) bool { return gaps[i] < gaps[j] })
+	limit := time.Duration(float64(gaps[len(gaps)/2]) * stallFactor)
+	if limit < minStall {
+		limit = minStall
+	}
+	return points[len(points)-1].at.Sub(highs[len(highs)-1]) > limit
 }
