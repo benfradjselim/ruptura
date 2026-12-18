@@ -222,7 +222,10 @@ func memoryToLimit(c Cluster) []Risk {
 				Evidence: []Evidence{{Query: QueryContainerMem}},
 				Action:   "Find the leak (heap profile, recent release) or raise the limit before the deadline",
 			}
-			if risk, ok := trendRisk(base, ratios, FloorContainerTrend, c.Now); ok {
+			// Under its floor a working set cannot tell a leak from a sawtooth,
+			// so W3 is not listed while it calibrates on history alone.
+			risk, ok := trendRisk(base, ratios, FloorContainerTrend, c.Now)
+			if ok && time.Duration(risk.History) >= FloorContainerTrend {
 				out = append(out, risk)
 			}
 		}

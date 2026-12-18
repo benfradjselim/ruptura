@@ -28,7 +28,7 @@ const (
 // Calibration floors per rule: the history a target needs before a deadline
 // is shown. See docs/design in the internal notes for the reasons.
 const (
-	FloorContainerTrend = time.Hour
+	FloorContainerTrend = 2 * time.Hour
 	FloorNodeTrend      = 6 * time.Hour
 	FloorDiskTrend      = 6 * time.Hour
 	FloorQuotaTrend     = 6 * time.Hour
