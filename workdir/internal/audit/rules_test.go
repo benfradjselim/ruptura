@@ -111,12 +111,10 @@ func TestW3TrendAndCalibration(t *testing.T) {
 		calibration string
 		hasDeadline bool
 	}{
-		// 30 min at 60 % rising: below the 1 h floor.
-		{"short history", line(7, 5*time.Minute, 0.6*limit, 0.01*limit), Calibrating, false},
 		// 3 h from 50 % to 80 %: 10 %/h, 2 h left, within 3x history.
 		{"ready", line(37, 5*time.Minute, 0.5*limit, limit*0.3/36), Ready, true},
-		// 2 h rising slowly: deadline beyond 3x history stays calibrating.
-		{"too far", line(25, 5*time.Minute, 0.5*limit, limit*0.01/24), Calibrating, false},
+		// 2 h 30 rising slowly: deadline beyond 3x history stays calibrating.
+		{"too far", line(31, 5*time.Minute, 0.5*limit, limit*0.01/24), Calibrating, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,6 +135,40 @@ func TestW3TrendAndCalibration(t *testing.T) {
 			}
 			if w3.Calibration == Calibrating && (w3.ReadyAt == nil || !w3.ReadyAt.After(now)) {
 				t.Fatal("calibrating risk needs a future readyAt")
+			}
+		})
+	}
+}
+
+// W3 is not listed under its floor: 30 minutes of a working set cannot tell a
+// leak from a sawtooth, as the kindnet pods of run A2R showed.
+func TestW3UnderTheFloorIsNotListed(t *testing.T) {
+	limit := 50.0 * mib
+	mibs := func(vs ...float64) []failuremodes.Sample {
+		out := make([]failuremodes.Sample, len(vs))
+		for i, v := range vs {
+			out[i] = failuremodes.Sample{At: now.Add(-time.Duration(len(vs)-1-i) * 10 * time.Minute), Ratio: v * mib}
+		}
+		return out
+	}
+	tests := []struct {
+		name   string
+		series []failuremodes.Sample
+	}{
+		{"30 min at 60 % rising", line(7, 5*time.Minute, 0.6*limit, 0.01*limit)},
+		{"run A2R kindnet-b5ckg", mibs(11.6, 25.3, 27.1, 25.0)},
+		{"run A2R kindnet-j2cd8", mibs(11.4, 12.4, 21.9, 28.5)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Cluster{Now: now, LimitRanges: map[string]bool{"a": true},
+				Pods:   []Pod{running("a", "p", "n1", Container{Name: "c", MemLimit: limit})},
+				Series: Series{ContainerMem: map[string][]failuremodes.Sample{"a/p/c": tt.series}}}
+
+			risks, _, _ := Evaluate(c)
+
+			if len(risks) != 0 {
+				t.Fatalf("want no W3 under the floor, got %s", ids(risks))
 			}
 		})
 	}

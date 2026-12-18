@@ -159,3 +159,38 @@ func TestLatestIsNotChangedByTheWrite(t *testing.T) {
 		t.Fatalf("written report lacks the accumulated outcome: %s", store.reports[0])
 	}
 }
+
+func TestPassWithdrawsARecedingDeadline(t *testing.T) {
+	clock := now
+	ahead := 40 * time.Minute
+	engine := func(context.Context) ([]Ongoing, []Risk, error) {
+		return nil, []Risk{deadlineRisk("NS1", clock.Add(ahead))}, nil
+	}
+	srv := httptest.NewServer(newFakeAPI())
+	defer srv.Close()
+	r := &Runner{Kube: NewKube(srv.URL, "", srv.Client()), Store: newMemStore(), Log: nopLog{}, Engine: engine,
+		Now: func() time.Time { return clock }}
+	r.restore()
+	find := func() Risk {
+		latest, _ := r.Latest()
+		for _, x := range latest.Risks {
+			if x.ID == "NS1" {
+				return x
+			}
+		}
+		t.Fatal("no NS1 in the pass")
+		return Risk{}
+	}
+
+	r.Pass(context.Background())
+	if find().Deadline == nil {
+		t.Fatal("first pass: want the deadline shown")
+	}
+
+	// The trend stopped: the deadline stays 40 minutes ahead, 15 minutes later.
+	clock = clock.Add(PassInterval)
+	r.Pass(context.Background())
+	if got := find(); got.Deadline != nil || got.Calibration != Calibrating {
+		t.Fatalf("second pass: want no deadline, got %s %v", got.Calibration, got.Deadline)
+	}
+}
