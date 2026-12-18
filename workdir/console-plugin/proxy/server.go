@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ const (
 	bySeries                // one workload, named in the query
 	byGraph                 // nodes and edges
 	byHealth                // engine uptime and version only
+	byAudit                 // predictive audit report
 )
 
 var routes = map[string]route{
@@ -31,7 +33,11 @@ var routes = map[string]route{
 	"/api/v2/failures/series":  bySeries,
 	"/api/v2/callgraph":        byGraph,
 	"/api/v2/health":           byHealth,
+	"/api/v2/audit/report":     byAudit,
 }
+
+// maxReasonBytes bounds the engine message passed on with a 503.
+const maxReasonBytes = 256
 
 type handler struct {
 	backend string
@@ -87,6 +93,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "engine unreachable", http.StatusBadGateway)
 		return
 	}
+	if status == http.StatusServiceUnavailable && kind == byAudit {
+		unavailable(w, body)
+		return
+	}
 	if status != http.StatusOK {
 		log.Printf("engine %s: HTTP %d", r.URL.Path, status)
 		http.Error(w, fmt.Sprintf("engine answered %d", status), http.StatusBadGateway)
@@ -101,6 +111,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out, err = filterGraph(body, filter)
 	case byHealth:
 		out, err = healthSummary(body)
+	case byAudit:
+		out, err = filterAudit(body, filter)
 	default:
 		out = body
 	}
@@ -124,6 +136,23 @@ func (h *handler) failed(w http.ResponseWriter, err error) bool {
 	log.Printf("access check: %v", err)
 	http.Error(w, "access check failed", http.StatusBadGateway)
 	return true
+}
+
+// unavailable passes on the reason of an engine 503, such as an audit whose
+// first pass is not finished, so the page can say it instead of an error.
+func unavailable(w http.ResponseWriter, body []byte) {
+	var engine struct {
+		Error string `json:"error"`
+	}
+	reason := "engine not ready"
+	if json.Unmarshal(body, &engine) == nil && engine.Error != "" && len(engine.Error) <= maxReasonBytes {
+		reason = engine.Error
+	}
+	out, _ := json.Marshal(map[string]string{"error": reason})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = w.Write(out)
 }
 
 // fetch reads one engine endpoint with the API key.
