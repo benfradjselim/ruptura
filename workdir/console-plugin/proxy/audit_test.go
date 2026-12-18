@@ -30,7 +30,8 @@ const auditReport = `{
   "findings": [
     {"id": "NS2", "level": "namespace", "target": "shop", "card": "c", "severity": "info", "summary": "s", "action": "a"},
     {"id": "C1", "level": "cluster", "target": "shop/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a",
-     "evidence": [{"query": "poddisruptionbudget status", "value": "0 allowed"}], "exposed": ["hidden/db-0"], "drainNode": "worker-1"},
+     "evidence": [{"query": "poddisruptionbudget status", "value": "0 allowed"}, {"query": "pods of the PDB on nodes", "value": "worker-1, hidden/db-0"}],
+     "exposed": ["hidden/db-0"], "drainNode": "worker-1"},
     {"id": "C1", "level": "cluster", "target": "hidden/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a"},
     {"id": "C2", "level": "cluster", "target": "busiest node worker-1", "card": "c", "severity": "warning", "summary": "s", "action": "a"}
   ],
@@ -100,7 +101,7 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 		"evidence": []interface{}{map[string]interface{}{"query": "poddisruptionbudget status", "value": "0 allowed"}},
 	}
 	if !reflect.DeepEqual(pdb, wantPDB) {
-		t.Errorf("C1 = %v, want only its own fields, without exposed pods or node", pdb)
+		t.Errorf("C1 = %v, want only its own fields and the PDB status evidence, without exposed pods or node", pdb)
 	}
 	impact := got["ongoing"].([]interface{})[0].(map[string]interface{})["impact"]
 	if !reflect.DeepEqual(impact, []interface{}{"shop/Deployment/web"}) {

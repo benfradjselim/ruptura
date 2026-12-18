@@ -28,6 +28,10 @@ var namespacedClusterIDs = map[string]bool{"C1": true}
 
 var clusterEntryFields = []string{"id", "level", "target", "card", "severity", "summary", "evidence", "action"}
 
+// pdbStatusQuery is the only evidence of a C1 a namespace user gets: the
+// status of the PodDisruptionBudget itself.
+const pdbStatusQuery = "poddisruptionbudget status"
+
 // Coverage fields kept for a namespace user. The Prometheus address, node
 // count, retention and gaps describe the whole cluster.
 var namespaceCoverage = []string{"platform", "version", "seen", "calibratedPercent", "calibration"}
@@ -161,7 +165,7 @@ func visibleEntry(item json.RawMessage, e auditEntry, f *namespaceFilter) (json.
 		return nil, false, err
 	}
 	if clusterEntry {
-		reduced, err := keepFields(item, clusterEntryFields)
+		reduced, err := reducedClusterEntry(item)
 		return reduced, err == nil, err
 	}
 	rewritten, err := withVisibleRefs(item, "exposed", e.Exposed, f)
@@ -170,6 +174,38 @@ func visibleEntry(item json.RawMessage, e auditEntry, f *namespaceFilter) (json.
 	}
 	rewritten, err = withVisibleRefs(rewritten, "impact", e.Impact, f)
 	return rewritten, err == nil, err
+}
+
+// reducedClusterEntry keeps clusterEntryFields and, of the evidence, only the
+// PodDisruptionBudget status.
+func reducedClusterEntry(item json.RawMessage) (json.RawMessage, error) {
+	reduced, err := keepFields(item, clusterEntryFields)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(reduced, &fields); err != nil {
+		return nil, err
+	}
+	raw, ok := fields["evidence"]
+	if !ok {
+		return reduced, nil
+	}
+	var evidence []map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &evidence); err != nil {
+		return nil, err
+	}
+	kept := make([]map[string]json.RawMessage, 0, len(evidence))
+	for _, e := range evidence {
+		var query string
+		if json.Unmarshal(e["query"], &query) == nil && query == pdbStatusQuery {
+			kept = append(kept, e)
+		}
+	}
+	if fields["evidence"], err = json.Marshal(kept); err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
 }
 
 // entryKey is Risk.Key or Ongoing.Key of the engine: id or card, then target.
