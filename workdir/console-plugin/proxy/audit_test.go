@@ -17,7 +17,8 @@ const auditReport = `{
     "calibratedPercent": 50, "calibration": "half calibrated"},
   "historyDepth": "36h0m0s",
   "ongoing": [
-    {"card": "oom-loop", "level": "workload", "target": "shop/api-1/app", "kind": "detected", "action": "raise"},
+    {"card": "oom-loop", "level": "workload", "target": "shop/api-1/app", "kind": "detected", "action": "raise",
+     "impact": ["shop/Deployment/web", "hidden/Deployment/billing"]},
     {"card": "oom-loop", "level": "workload", "target": "hidden/db-0/db", "kind": "detected", "action": "raise"}
   ],
   "risks": [
@@ -89,6 +90,10 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 	}
 	if ts := targets(got["findings"]); !reflect.DeepEqual(ts, []string{"shop"}) {
 		t.Errorf("findings = %v (cluster finding must go)", ts)
+	}
+	impact := got["ongoing"].([]interface{})[0].(map[string]interface{})["impact"]
+	if !reflect.DeepEqual(impact, []interface{}{"shop/Deployment/web"}) {
+		t.Errorf("impact = %v", impact)
 	}
 	exposed := got["risks"].([]interface{})[0].(map[string]interface{})["exposed"]
 	if !reflect.DeepEqual(exposed, []interface{}{"shop/web-1"}) {
