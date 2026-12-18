@@ -157,3 +157,46 @@ func TestBearerToken(t *testing.T) {
 		}
 	}
 }
+
+func TestHandler_Audit(t *testing.T) {
+	pending := false
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/audit/report" || r.Header.Get("Authorization") != "Bearer the-key" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if pending {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error":"predictive audit: first pass not finished yet"}`)
+			return
+		}
+		_, _ = io.WriteString(w, auditReport)
+	}))
+	t.Cleanup(engine.Close)
+	h := newHandler(engine.URL, "the-key", &mapChecker{allowed: map[string]bool{"shop": true}}, 5*time.Second)
+	get := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/v2/audit/report", nil)
+		req.Header.Set("Authorization", "Bearer user")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := get()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "hidden/") || strings.Contains(rec.Body.String(), "worker-1") {
+		t.Fatalf("hidden entries leaked: %s", rec.Body.String())
+	}
+
+	pending = true
+	rec = get()
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("pending status %d, want 503", rec.Code)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] != "predictive audit: first pass not finished yet" {
+		t.Fatalf("pending body %q, want the engine message as JSON", rec.Body.String())
+	}
+}

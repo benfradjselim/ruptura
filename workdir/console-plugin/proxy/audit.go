@@ -1,0 +1,262 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// allNamespaces is the namespace asked for a cluster-wide decision: a
+// SelfSubjectAccessReview without a namespace asks for every namespace.
+const allNamespaces = ""
+
+// Values of the scope field the proxy adds to an audit report.
+const (
+	scopeCluster    = "cluster"
+	scopeNamespaces = "namespaces"
+)
+
+// Levels of audit entries a namespace user may see; node and cluster entries
+// are shown only to users who may list pods in every namespace.
+var namespacedLevels = map[string]bool{"workload": true, "namespace": true}
+
+// Coverage fields kept for a namespace user. The Prometheus address, node
+// count, retention and gaps describe the whole cluster.
+var namespaceCoverage = []string{"platform", "version", "seen", "calibratedPercent", "calibration"}
+
+// auditEntry is the part of a risk, finding or ongoing failure the filter reads.
+type auditEntry struct {
+	ID      string   `json:"id"`
+	Card    string   `json:"card"`
+	Level   string   `json:"level"`
+	Target  string   `json:"target"`
+	Exposed []string `json:"exposed"`
+}
+
+type auditOutcome struct {
+	Key    string `json:"key"`
+	Result string `json:"result"`
+}
+
+// firstSegment returns the namespace that starts an audit target or pod
+// reference, or "" when there is none.
+func firstSegment(ref string) string {
+	ns, _, _ := strings.Cut(ref, "/")
+	return ns
+}
+
+// clusterWide reports whether the user may list pods in every namespace.
+func (f *namespaceFilter) clusterWide() (bool, error) {
+	if ok, seen := f.known[allNamespaces]; seen {
+		return ok, nil
+	}
+	ok, err := f.checker.Allowed(f.ctx, f.token, allNamespaces)
+	if err != nil {
+		return false, err
+	}
+	f.known[allNamespaces] = ok
+	return ok, nil
+}
+
+// filterAudit passes the whole report to a cluster-wide reader. For anyone
+// else it keeps the workload and namespace entries of visible namespaces,
+// the changes and outcomes of those entries, and the coverage fields that do
+// not describe the whole cluster. Changes resolved since the last report are
+// dropped: their level is no longer known.
+func filterAudit(raw []byte, f *namespaceFilter) ([]byte, error) {
+	var report map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &report); err != nil {
+		return nil, err
+	}
+	cluster, err := f.clusterWide()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]json.RawMessage, len(report)+1)
+	for k, v := range report {
+		out[k] = v
+	}
+	if cluster {
+		out["scope"] = json.RawMessage(`"` + scopeCluster + `"`)
+		return json.Marshal(out)
+	}
+	out["scope"] = json.RawMessage(`"` + scopeNamespaces + `"`)
+
+	visible := map[string]bool{}
+	for _, list := range []string{"ongoing", "risks", "findings"} {
+		kept, keys, err := keepAuditEntries(report[list], f)
+		if err != nil {
+			return nil, err
+		}
+		out[list] = kept
+		for _, k := range keys {
+			visible[k] = true
+		}
+	}
+	steps := []struct {
+		field string
+		apply func(json.RawMessage, map[string]bool) (json.RawMessage, error)
+	}{
+		{"changes", filterChanges},
+		{"outcomes", filterOutcomes},
+	}
+	for _, s := range steps {
+		if out[s.field], err = s.apply(report[s.field], visible); err != nil {
+			return nil, err
+		}
+	}
+	if out["coverage"], err = keepFields(report["coverage"], namespaceCoverage); err != nil {
+		return nil, err
+	}
+	return json.Marshal(out)
+}
+
+// keepAuditEntries keeps the visible entries of a list and returns their keys
+// as the engine writes them in changes and outcomes.
+func keepAuditEntries(raw json.RawMessage, f *namespaceFilter) (json.RawMessage, []string, error) {
+	var items []json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil, nil, err
+		}
+	}
+	kept := make([]json.RawMessage, 0, len(items))
+	var keys []string
+	for _, item := range items {
+		var e auditEntry
+		if err := json.Unmarshal(item, &e); err != nil {
+			return nil, nil, err
+		}
+		if !namespacedLevels[e.Level] {
+			continue
+		}
+		ok, err := f.allowed(firstSegment(e.Target))
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			continue
+		}
+		rewritten, err := withVisibleExposed(item, e.Exposed, f)
+		if err != nil {
+			return nil, nil, err
+		}
+		kept = append(kept, rewritten)
+		keys = append(keys, entryKey(e))
+	}
+	out, err := json.Marshal(kept)
+	return out, keys, err
+}
+
+// entryKey is Risk.Key or Ongoing.Key of the engine: id or card, then target.
+func entryKey(e auditEntry) string {
+	if e.ID != "" {
+		return e.ID + "|" + e.Target
+	}
+	return e.Card + "|" + e.Target
+}
+
+// withVisibleExposed drops from exposed the pods of namespaces the user may
+// not see.
+func withVisibleExposed(item json.RawMessage, exposed []string, f *namespaceFilter) (json.RawMessage, error) {
+	if len(exposed) == 0 {
+		return item, nil
+	}
+	kept := make([]string, 0, len(exposed))
+	for _, ref := range exposed {
+		ok, err := f.allowed(firstSegment(ref))
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			kept = append(kept, ref)
+		}
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(item, &fields); err != nil {
+		return nil, err
+	}
+	list, err := json.Marshal(kept)
+	if err != nil {
+		return nil, err
+	}
+	fields["exposed"] = list
+	return json.Marshal(fields)
+}
+
+func filterChanges(raw json.RawMessage, visible map[string]bool) (json.RawMessage, error) {
+	var changes struct {
+		Previous   string   `json:"previous,omitempty"`
+		New        []string `json:"new"`
+		StillOpen  []string `json:"stillOpen"`
+		Calibrated []string `json:"calibrated"`
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &changes); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(map[string]interface{}{
+		"previous":   changes.Previous,
+		"new":        onlyVisible(changes.New, visible),
+		"resolved":   []string{},
+		"stillOpen":  onlyVisible(changes.StillOpen, visible),
+		"calibrated": onlyVisible(changes.Calibrated, visible),
+	})
+}
+
+func onlyVisible(keys []string, visible map[string]bool) []string {
+	kept := []string{}
+	for _, k := range keys {
+		if visible[k] {
+			kept = append(kept, k)
+		}
+	}
+	return kept
+}
+
+// filterOutcomes keeps the outcomes of visible entries and counts them again.
+func filterOutcomes(raw json.RawMessage, visible map[string]bool) (json.RawMessage, error) {
+	var outcomes struct {
+		Items []json.RawMessage `json:"items"`
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &outcomes); err != nil {
+			return nil, err
+		}
+	}
+	counts := map[string]int{"predicted": 0, "missed": 0, "notHappened": 0}
+	items := make([]json.RawMessage, 0, len(outcomes.Items))
+	for _, item := range outcomes.Items {
+		var o auditOutcome
+		if err := json.Unmarshal(item, &o); err != nil {
+			return nil, err
+		}
+		if !visible[o.Key] {
+			continue
+		}
+		items = append(items, item)
+		if _, known := counts[o.Result]; known {
+			counts[o.Result]++
+		}
+	}
+	return json.Marshal(map[string]interface{}{
+		"predicted": counts["predicted"], "missed": counts["missed"], "notHappened": counts["notHappened"], "items": items,
+	})
+}
+
+// keepFields returns the object with only the named fields.
+func keepFields(raw json.RawMessage, names []string) (json.RawMessage, error) {
+	var fields map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]json.RawMessage{}
+	for _, name := range names {
+		if v, ok := fields[name]; ok {
+			out[name] = v
+		}
+	}
+	return json.Marshal(out)
+}
