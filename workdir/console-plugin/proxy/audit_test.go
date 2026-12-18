@@ -29,7 +29,10 @@ const auditReport = `{
   ],
   "findings": [
     {"id": "NS2", "level": "namespace", "target": "shop", "card": "c", "severity": "info", "summary": "s", "action": "a"},
-    {"id": "C1", "level": "cluster", "target": "shop/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a"}
+    {"id": "C1", "level": "cluster", "target": "shop/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a",
+     "evidence": [{"query": "poddisruptionbudget status", "value": "0 allowed"}], "exposed": ["hidden/db-0"], "drainNode": "worker-1"},
+    {"id": "C1", "level": "cluster", "target": "hidden/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a"},
+    {"id": "C2", "level": "cluster", "target": "busiest node worker-1", "card": "c", "severity": "warning", "summary": "s", "action": "a"}
   ],
   "changes": {"previous": "initial-20261217-0400", "new": ["W1|shop/Deployment/api", "N1|worker-1/var"],
     "resolved": ["W2|shop/Deployment/web"], "stillOpen": ["NS1|hidden/quota", "oom-loop|shop/api-1/app"], "calibrated": ["N1|worker-1/var"]},
@@ -88,8 +91,16 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 	if ts := targets(got["risks"]); !reflect.DeepEqual(ts, []string{"shop/Deployment/api"}) {
 		t.Errorf("risks = %v (node risk and hidden namespace must go)", ts)
 	}
-	if ts := targets(got["findings"]); !reflect.DeepEqual(ts, []string{"shop"}) {
-		t.Errorf("findings = %v (cluster finding must go)", ts)
+	if ts := targets(got["findings"]); !reflect.DeepEqual(ts, []string{"shop", "shop/pdb"}) {
+		t.Errorf("findings = %v (C1 of a visible namespace stays, other cluster findings go)", ts)
+	}
+	pdb := got["findings"].([]interface{})[1].(map[string]interface{})
+	wantPDB := map[string]interface{}{
+		"id": "C1", "level": "cluster", "target": "shop/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a",
+		"evidence": []interface{}{map[string]interface{}{"query": "poddisruptionbudget status", "value": "0 allowed"}},
+	}
+	if !reflect.DeepEqual(pdb, wantPDB) {
+		t.Errorf("C1 = %v, want only its own fields, without exposed pods or node", pdb)
 	}
 	impact := got["ongoing"].([]interface{})[0].(map[string]interface{})["impact"]
 	if !reflect.DeepEqual(impact, []interface{}{"shop/Deployment/web"}) {

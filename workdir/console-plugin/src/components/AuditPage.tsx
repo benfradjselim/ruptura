@@ -36,7 +36,7 @@ export default function AuditPage(): JSX.Element {
         )}
         {report?.scope === 'namespaces' && (
           <Banner variant="info" title="Limited to your projects">
-            Node and cluster entries, and changes resolved since the last report, are shown only to users who may list pods in every namespace.
+            Node and cluster entries (except PodDisruptionBudgets in your projects), and changes resolved since the last report, are shown only to users who may list pods in every namespace.
           </Banner>
         )}
         {!loaded && <Loading label="Reading the audit report" />}

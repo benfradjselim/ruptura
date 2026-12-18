@@ -16,8 +16,17 @@ const (
 )
 
 // Levels of audit entries a namespace user may see; node and cluster entries
-// are shown only to users who may list pods in every namespace.
+// are shown only to users who may list pods in every namespace, except the
+// cluster entries below.
 var namespacedLevels = map[string]bool{"workload": true, "namespace": true}
+
+// Cluster entries about one namespaced object, with a namespace/name target:
+// C1, a PodDisruptionBudget that blocks drains. A namespace user sees them in
+// its namespaces, reduced to clusterEntryFields, so no node name nor other
+// namespace comes with them.
+var namespacedClusterIDs = map[string]bool{"C1": true}
+
+var clusterEntryFields = []string{"id", "level", "target", "card", "severity", "summary", "evidence", "action"}
 
 // Coverage fields kept for a namespace user. The Prometheus address, node
 // count, retention and gaps describe the whole cluster.
@@ -127,28 +136,40 @@ func keepAuditEntries(raw json.RawMessage, f *namespaceFilter) (json.RawMessage,
 		if err := json.Unmarshal(item, &e); err != nil {
 			return nil, nil, err
 		}
-		if !namespacedLevels[e.Level] {
-			continue
-		}
-		ok, err := f.allowed(firstSegment(e.Target))
+		rewritten, ok, err := visibleEntry(item, e, f)
 		if err != nil {
 			return nil, nil, err
 		}
 		if !ok {
 			continue
 		}
-		rewritten, err := withVisibleRefs(item, "exposed", e.Exposed, f)
-		if err != nil {
-			return nil, nil, err
-		}
-		if rewritten, err = withVisibleRefs(rewritten, "impact", e.Impact, f); err != nil {
-			return nil, nil, err
-		}
 		kept = append(kept, rewritten)
 		keys = append(keys, entryKey(e))
 	}
 	out, err := json.Marshal(kept)
 	return out, keys, err
+}
+
+// visibleEntry returns the entry as a namespace user may see it, or false.
+func visibleEntry(item json.RawMessage, e auditEntry, f *namespaceFilter) (json.RawMessage, bool, error) {
+	clusterEntry := e.Level == "cluster" && namespacedClusterIDs[e.ID]
+	if !namespacedLevels[e.Level] && !clusterEntry {
+		return nil, false, nil
+	}
+	ok, err := f.allowed(firstSegment(e.Target))
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	if clusterEntry {
+		reduced, err := keepFields(item, clusterEntryFields)
+		return reduced, err == nil, err
+	}
+	rewritten, err := withVisibleRefs(item, "exposed", e.Exposed, f)
+	if err != nil {
+		return nil, false, err
+	}
+	rewritten, err = withVisibleRefs(rewritten, "impact", e.Impact, f)
+	return rewritten, err == nil, err
 }
 
 // entryKey is Risk.Key or Ongoing.Key of the engine: id or card, then target.
