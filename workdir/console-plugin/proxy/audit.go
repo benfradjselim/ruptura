@@ -30,6 +30,7 @@ type auditEntry struct {
 	Level   string   `json:"level"`
 	Target  string   `json:"target"`
 	Exposed []string `json:"exposed"`
+	Impact  []string `json:"impact"`
 }
 
 type auditOutcome struct {
@@ -136,8 +137,11 @@ func keepAuditEntries(raw json.RawMessage, f *namespaceFilter) (json.RawMessage,
 		if !ok {
 			continue
 		}
-		rewritten, err := withVisibleExposed(item, e.Exposed, f)
+		rewritten, err := withVisibleRefs(item, "exposed", e.Exposed, f)
 		if err != nil {
+			return nil, nil, err
+		}
+		if rewritten, err = withVisibleRefs(rewritten, "impact", e.Impact, f); err != nil {
 			return nil, nil, err
 		}
 		kept = append(kept, rewritten)
@@ -155,14 +159,14 @@ func entryKey(e auditEntry) string {
 	return e.Card + "|" + e.Target
 }
 
-// withVisibleExposed drops from exposed the pods of namespaces the user may
-// not see.
-func withVisibleExposed(item json.RawMessage, exposed []string, f *namespaceFilter) (json.RawMessage, error) {
-	if len(exposed) == 0 {
+// withVisibleRefs drops from a list field (exposed pods, impacted callers)
+// the references in namespaces the user may not see.
+func withVisibleRefs(item json.RawMessage, field string, refs []string, f *namespaceFilter) (json.RawMessage, error) {
+	if len(refs) == 0 {
 		return item, nil
 	}
-	kept := make([]string, 0, len(exposed))
-	for _, ref := range exposed {
+	kept := make([]string, 0, len(refs))
+	for _, ref := range refs {
 		ok, err := f.allowed(firstSegment(ref))
 		if err != nil {
 			return nil, err
@@ -179,7 +183,7 @@ func withVisibleExposed(item json.RawMessage, exposed []string, f *namespaceFilt
 	if err != nil {
 		return nil, err
 	}
-	fields["exposed"] = list
+	fields[field] = list
 	return json.Marshal(fields)
 }
 
