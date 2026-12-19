@@ -34,6 +34,25 @@ func TestFailureResult_OOMLoop(t *testing.T) {
 	}
 }
 
+func TestFailureResult_OOMLoopOnALeak(t *testing.T) {
+	leak := failuremodes.Estimate{Mode: failuremodes.ModeSaturation, Pod: "n/p", ETF: 8 * time.Minute, Confidence: 0.9, Usage: 0.82, Failures: 8, Interval: 21 * time.Minute, Reason: failuremodes.OOMReason}
+
+	got := failureResult("n/Deployment/w", "critical", &leak, true)
+
+	if got == nil || got.FailureMode != "saturation" || got.Kind != failureKindPredicted || got.ETASeconds != 480 {
+		t.Fatalf("got %+v, want the saturation forecast, not a crash loop", got)
+	}
+	if len(got.Evidence) != 2 || got.Evidence[0] != "Memory at 82% of its limit" || got.Evidence[1] != "8 OOM kills, about every 21 min" {
+		t.Errorf("evidence %v", got.Evidence)
+	}
+	if got.RecommendedAction != "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill" {
+		t.Errorf("action %q", got.RecommendedAction)
+	}
+	if h := estimateHeadline("w", leak); h != "w keeps crashing because it leaks memory: memory limit in 8 minutes." {
+		t.Errorf("headline %q", h)
+	}
+}
+
 type backOffModes struct{ backOff bool }
 
 func (b backOffModes) Worst(string, time.Time) (failuremodes.Estimate, bool) {

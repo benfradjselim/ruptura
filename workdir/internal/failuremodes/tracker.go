@@ -290,6 +290,15 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			est.Reason = OOMReason
 		}
 		consider(est)
+		// OOM kills in rhythm on a workload that leaks: the leak is the
+		// cause, report one forecast that names it rather than the symptom.
+		// A release regression or a diverging replica already names a cause.
+		if saturation, leaking := t.saturationLocked(workload, now); leaking && est.Reason == OOMReason && !regressing && !diverging {
+			joined := leakLoop(saturation, est)
+			if joined.urgency() <= worst.urgency() {
+				worst = joined
+			}
+		}
 	}
 	// A recent OOM kill is the cause of the restarts, missing replicas or
 	// stalled rollout it brings: report the cause. A forecast of the next
@@ -298,6 +307,22 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 		return oom, true
 	}
 	return worst, found
+}
+
+// saturationLocked returns the earliest fresh saturation forecast of a
+// workload's live pods, the ones Worst considers. The caller holds the lock.
+func (t *Tracker) saturationLocked(workload string, now time.Time) (Estimate, bool) {
+	var best Estimate
+	found := false
+	for _, state := range t.pods {
+		if state.workload != workload || !state.valid || state.retiring || now.Sub(state.seen) > estimateMaxAge {
+			continue
+		}
+		if state.estimate.Mode == ModeSaturation && (!found || state.estimate.ETF < best.ETF) {
+			best, found = state.estimate, true
+		}
+	}
+	return best, found
 }
 
 // symptom reports whether a mode describes a consequence that an OOM kill

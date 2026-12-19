@@ -112,7 +112,11 @@ func replicaCount(n int) string {
 func failureEvidence(est failuremodes.Estimate) []string {
 	switch est.Mode {
 	case failuremodes.ModeSaturation:
-		return []string{fmt.Sprintf("Memory at %d%% of its limit", int(math.Round(est.Usage*100)))}
+		memory := fmt.Sprintf("Memory at %d%% of its limit", int(math.Round(est.Usage*100)))
+		if est.LeakLoop() {
+			return []string{memory, fmt.Sprintf("%d OOM kills, about every %d min", est.Failures, int(math.Round(est.Interval.Minutes())))}
+		}
+		return []string{memory}
 	case failuremodes.ModeMemoryBeyondUsual:
 		return []string{
 			"No memory limit set",
@@ -324,7 +328,7 @@ func oomExplained(est *failuremodes.Estimate) bool {
 	if est == nil {
 		return false
 	}
-	return est.Mode == failuremodes.ModeOOMKilled || (est.Mode == failuremodes.ModeRecurrentFailure && est.Reason == failuremodes.OOMReason)
+	return est.Mode == failuremodes.ModeOOMKilled || est.LeakLoop() || (est.Mode == failuremodes.ModeRecurrentFailure && est.Reason == failuremodes.OOMReason)
 }
 
 // NamespaceLabels returns the labels of a namespace, false when unknown.

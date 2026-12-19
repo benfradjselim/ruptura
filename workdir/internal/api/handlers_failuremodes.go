@@ -153,6 +153,9 @@ func reportedEstimate(est failuremodes.Estimate, horizon time.Duration) *failure
 }
 
 func estimateAction(est failuremodes.Estimate) string {
+	if est.LeakLoop() {
+		return "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill"
+	}
 	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
 		return "Set a memory limit, or find why memory grows past its usual level"
 	}
@@ -204,6 +207,9 @@ func podName(pod string) string {
 
 // estimateHeadline is the one-line description of a failure.
 func estimateHeadline(name string, est failuremodes.Estimate) string {
+	if est.LeakLoop() {
+		return fmt.Sprintf("%s keeps crashing because it leaks memory: memory limit in %d minutes.", name, int(math.Round(est.ETF.Minutes())))
+	}
 	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
 		return fmt.Sprintf("%s has no memory limit and is projected to pass its usual level of %d MiB in %d minutes.", name, mebibytes(est.Ceiling), int(math.Round(est.ETF.Minutes())))
 	}
