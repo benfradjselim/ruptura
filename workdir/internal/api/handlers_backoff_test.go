@@ -48,8 +48,24 @@ func TestFailureResult_OOMLoopOnALeak(t *testing.T) {
 	if got.RecommendedAction != "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill" {
 		t.Errorf("action %q", got.RecommendedAction)
 	}
-	if h := estimateHeadline("w", leak); h != "w keeps crashing because it leaks memory: memory limit in 8 minutes." {
-		t.Errorf("headline %q", h)
+}
+
+func TestEstimateHeadline_LeakLoopSaysWhereItsDateComesFrom(t *testing.T) {
+	leak := failuremodes.Estimate{Mode: failuremodes.ModeSaturation, ETF: 8 * time.Minute, Failures: 8, Interval: 21 * time.Minute, Reason: failuremodes.OOMReason}
+	byRhythm := leak
+	byRhythm.ByRhythm = true
+	tests := []struct {
+		name string
+		est  failuremodes.Estimate
+		want string
+	}{
+		{"dated by the OOM rhythm", byRhythm, "w: next OOM in ~8 min, because it leaks memory."},
+		{"dated by the saturation forecast", leak, "w keeps crashing because it leaks memory: memory limit in 8 min."},
+	}
+	for _, tc := range tests {
+		if got := estimateHeadline("w", tc.est); got != tc.want {
+			t.Errorf("%s: headline %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

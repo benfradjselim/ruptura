@@ -51,6 +51,9 @@ type Estimate struct {
 	// memory limit is compared with.
 	Ceiling       float64
 	CeilingSource string
+	// ByRhythm marks a leak loop dated by the rhythm of its OOM kills rather
+	// than by its saturation forecast.
+	ByRhythm bool
 }
 
 type point struct {

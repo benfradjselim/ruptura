@@ -38,6 +38,9 @@ func TestTracker_OOMLoopOnALeakNamesTheLeak(t *testing.T) {
 	if est.ETF != 8*time.Minute || est.Failures != 7 || est.Interval != 21*time.Minute || est.Usage != 0.8 {
 		t.Errorf("estimate = %+v, want the next kill in 8 min, 7 failures every 21 min, usage 0.8", est)
 	}
+	if !est.ByRhythm {
+		t.Errorf("the 8 min date comes from the OOM rhythm, ByRhythm is false")
+	}
 	if est.ETFEarly > est.ETF || est.ETFLate < est.ETF {
 		t.Errorf("bounds %v..%v do not hold the date %v", est.ETFEarly, est.ETFLate, est.ETF)
 	}
@@ -87,7 +90,7 @@ func TestLeakLoop_KeepsInputsAndTakesTheEarlierDate(t *testing.T) {
 
 	got := leakLoop(saturation, rhythm)
 
-	if got.ETF != 5*time.Minute || got.Confidence != 0.9 || got.Failures != 9 || got.Reason != OOMReason {
+	if got.ETF != 5*time.Minute || got.ByRhythm || got.Confidence != 0.9 || got.Failures != 9 || got.Reason != OOMReason {
 		t.Errorf("joined = %+v", got)
 	}
 	if saturation.Reason != "" || saturation.Failures != 0 {
