@@ -14,22 +14,13 @@ import FailureDetail from './FailureDetail';
 import FailureList, { failureKey } from './FailureList';
 import Horizon from './Horizon';
 import Toolbar from './Toolbar';
-import { Banner, Empty, Loading } from './ui';
+import { Banner, Empty, Loading, Stat } from './ui';
 import './plugin.css';
 
 // Projects are the namespaces the console lists for the user, whatever their
 // role, so the page shows exactly what the user may see.
 const PROJECT = { group: 'project.openshift.io', version: 'v1', kind: 'Project' };
 const MAX_CLOSEST = 8;
-
-function Stat({ label, value, tone }: { label: string; value: number; tone?: 'critical' | 'quiet' }): JSX.Element {
-  return (
-    <div className={`ruptura-stat${tone ? ` is-${tone}` : ''}`}>
-      <span className="ruptura-stat__value">{value}</span>
-      <span className="ruptura-stat__label">{label}</span>
-    </div>
-  );
-}
 
 // Re-renders every few seconds so "updated 12 s ago" stays true.
 function useNow(intervalMs: number): number {
