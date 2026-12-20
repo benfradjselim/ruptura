@@ -95,3 +95,47 @@ func TestTracker_UnschedulableReplica(t *testing.T) {
 		})
 	}
 }
+
+// TestTracker_ForecastBeforeSymptomOfOOM replays accel-leak on the lab: a leak
+// killed for memory every 21 min, throttled by its CPU limit and restarting.
+// The symptom a recent OOM replaces never hides a forecast of the next kill
+// that the API can list; a forecast beyond that stays behind the OOM.
+func TestTracker_ForecastBeforeSymptomOfOOM(t *testing.T) {
+	const workload, pod = "demo-shop/Deployment/accel-leak", "demo-shop/accel-leak-1"
+	start := time.Date(2026, 12, 20, 14, 5, 0, 0, time.UTC)
+	throttled := func(tr *Tracker, now time.Time) {
+		for at := now.Add(-15 * time.Minute); !at.After(now); at = at.Add(30 * time.Second) {
+			tr.ObserveCondition(workload, pod, at, 0.8)
+		}
+	}
+	blockedStart := func(tr *Tracker, now time.Time) { tr.ObserveEvent(workload, pod, "FailedMount", "", now) }
+	tests := []struct {
+		name    string
+		stepMiB float64 // growth per 30 s reading
+		symptom func(tr *Tracker, now time.Time)
+		want    Mode
+	}{
+		{"CPU throttling and a forecast 21 min away", 3, throttled, ModeSaturation},
+		{"blocked start and a forecast 21 min away", 3, blockedStart, ModeSaturation},
+		{"CPU throttling and a forecast over an hour away", 1, throttled, ModeOOMKilled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tr := NewTracker()
+			tr.ObserveRestarts(workload, pod, start.Add(-20*time.Minute), 0)
+			now := start.Add(15 * time.Minute)
+			for i := 0; i <= 30; i++ {
+				at := now.Add(time.Duration(i-30) * 30 * time.Second)
+				tr.Observe(workload, pod, at, (40+tt.stepMiB*float64(i))*benchMiB, 256*benchMiB, 1)
+			}
+			tr.ObserveOOM(workload, pod, true, start)
+			tt.symptom(tr, now)
+
+			est, ok := tr.Worst(workload, now)
+
+			if !ok || est.Mode != tt.want {
+				t.Fatalf("Worst = %s ETF %v (%v), want %s", est.Mode, est.ETF, ok, tt.want)
+			}
+		})
+	}
+}

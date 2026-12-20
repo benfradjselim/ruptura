@@ -9,6 +9,11 @@ import (
 // estimateMaxAge is how long an estimate stays valid without a new reading.
 const estimateMaxAge = 3 * time.Minute
 
+// forecastOverOOM is the farthest forecast that replaces a symptom of a recent
+// OOM kill. The API lists a saturation forecast up to an hour away; beyond it
+// the OOM stays the reported failure.
+const forecastOverOOM = time.Hour
+
 // maxRestartHistory bounds the restart times kept per pod.
 const maxRestartHistory = 64
 
@@ -226,11 +231,14 @@ func (t *Tracker) ObserveCondition(workload, pod string, at time.Time, ratio flo
 func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var worst Estimate
-	found := false
+	var worst, forecast Estimate
+	found, forecasting := false, false
 	consider := func(est Estimate) {
 		if !found || est.urgency() < worst.urgency() {
 			worst, found = est, true
+		}
+		if !est.Mode.symptom() && est.ETF <= forecastOverOOM && (!forecasting || est.urgency() < forecast.urgency()) {
+			forecast, forecasting = est, true
 		}
 	}
 	oom, oomFound := Estimate{}, false
@@ -302,12 +310,18 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			if fromLoop && joined.urgency() <= worst.urgency() {
 				worst = joined
 			}
+			if forecasting && joined.urgency() <= forecast.urgency() {
+				forecast = joined
+			}
 		}
 	}
 	// A recent OOM kill is the cause of the restarts, missing replicas or
 	// stalled rollout it brings: report the cause. A forecast of the next
-	// failure still comes first.
+	// failure still comes first, even when a symptom outranked it.
 	if oomFound && found && worst.Mode.symptom() {
+		if forecasting {
+			return forecast, true
+		}
 		return oom, true
 	}
 	return worst, found
