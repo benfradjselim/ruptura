@@ -97,3 +97,19 @@ func TestLeakLoop_KeepsInputsAndTakesTheEarlierDate(t *testing.T) {
 		t.Errorf("leakLoop changed its argument: %+v", saturation)
 	}
 }
+
+func TestTracker_LeakLoopKeepsAnotherCauseOfTheSameUrgency(t *testing.T) {
+	start := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	tr := NewTracker()
+	now := oomLoop(tr, start).Add(13 * time.Minute)
+	leaking(tr, now, 25*time.Minute)
+	state := tr.pods["n/p"]
+	state.condEstimate = Estimate{Mode: ModeMemoryBeyondUsual, Pod: "n/p", ETF: 8 * time.Minute, Confidence: 0.6}
+	state.condValid, state.condSeen = true, now
+
+	est, ok := tr.Worst("w", now)
+
+	if !ok || est.Mode != ModeMemoryBeyondUsual {
+		t.Errorf("estimate = %+v, %v, want the memory forecast that came first at the same urgency", est, ok)
+	}
+}

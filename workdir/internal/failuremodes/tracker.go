@@ -294,8 +294,12 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 		// cause, report one forecast that names it rather than the symptom.
 		// A release regression or a diverging replica already names a cause.
 		if saturation, leaking := t.saturationLocked(workload, now); leaking && est.Reason == OOMReason && !regressing && !diverging {
+			// The joined date is the earlier of two candidates already
+			// considered, so it can only tie the winner: replace the winner
+			// only when it is one of those two, never another cause.
 			joined := leakLoop(saturation, est)
-			if joined.urgency() <= worst.urgency() {
+			fromLoop := worst.Mode == ModeRecurrentFailure || worst.Mode == ModeSaturation
+			if fromLoop && joined.urgency() <= worst.urgency() {
 				worst = joined
 			}
 		}
