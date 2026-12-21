@@ -10,6 +10,9 @@ const (
 	TypeInitial = "initial"
 	TypeDaily   = "daily"
 	TypeWeekly  = "weekly"
+	// TypeAuditPass marks a pass served by the API and never written as a
+	// RupturaReport.
+	TypeAuditPass = "audit-pass"
 )
 
 // Calibration states of a deadline risk.

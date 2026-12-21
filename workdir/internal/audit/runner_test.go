@@ -194,3 +194,28 @@ func TestPassWithdrawsARecedingDeadline(t *testing.T) {
 		t.Fatalf("second pass: want no deadline, got %s %v", got.Calibration, got.Deadline)
 	}
 }
+
+func TestPass_LatestHasAuditPassType(t *testing.T) {
+	api := newFakeAPI()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	kube := NewKube(srv.URL, "", srv.Client())
+	clock := now
+	store := newMemStore()
+	r := &Runner{Kube: kube, Store: store, Log: nopLog{},
+		Writer: &CRWriter{Kube: kube, Namespace: "ruptura", InstanceName: "main"},
+		Now:    func() time.Time { return clock }}
+	r.restore()
+	r.Pass(context.Background())
+	clock = clock.Add(time.Hour)
+
+	r.Pass(context.Background())
+
+	latest, _ := r.Latest()
+	if latest.Type != TypeAuditPass || !strings.HasPrefix(latest.ID, "pass-") {
+		t.Fatalf("latest pass = %q %q, want type %q", latest.Type, latest.ID, TypeAuditPass)
+	}
+	if len(api.reports) != 1 || len(store.reports) != 1 {
+		t.Fatalf("an audit pass was written: %d objects, %d stored", len(api.reports), len(store.reports))
+	}
+}

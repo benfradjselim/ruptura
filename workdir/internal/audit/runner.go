@@ -146,7 +146,7 @@ func (r *Runner) Pass(ctx context.Context) {
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{PreviousPass: lastPass, ID: reportID(typ, now), Type: typ, Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
+	in := Input{PreviousPass: lastPass, ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()
@@ -247,6 +247,15 @@ func newest(reports ...*Report) *Report {
 		}
 	}
 	return out
+}
+
+// passType is the type a report carries: the written type, or TypeAuditPass
+// for a pass that is not written.
+func passType(typ string) string {
+	if typ == "" {
+		return TypeAuditPass
+	}
+	return typ
 }
 
 func reportID(typ string, now time.Time) string {
