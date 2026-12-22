@@ -10,7 +10,7 @@ metadata:
   namespace: ruptura-demo
 spec:
   level:
-    scope: workload
+    scope: cluster
     selector:
       matchLabels: {team: shop}
   input:
@@ -32,7 +32,7 @@ spec:
 
 | Field | Values | Default | Effect |
 |---|---|---|---|
-| `level.scope` | `pod`, `workload`, `namespace` | `workload` | How results are reported in `/api/v2/failures`: per pod, per workload or per namespace. It does not change which failures are watched. Other values in the schema are planned and refused for now. |
+| `level.scope` | `cluster`, `node`, `namespace`, `workload`, `pod` | `cluster` | Whether there is a reliability audit and what it covers, see [Scope and profile](#scope-and-profile). It does not change which failures are watched. Other values in the schema are planned and refused for now. |
 | `level.selector.matchLabels` | labels | none | Only workloads with these labels are reported and alerted. |
 | `level.namespaceSelector.matchLabels` | labels | none | Only namespaces with these labels are reported and alerted, for example `ruptura.io/enabled: "true"` with `oc label namespace shop ruptura.io/enabled=true`. Empty watches every namespace. |
 | `input.profile` | `minimal`, `standard`, `node` | `standard` | Which Prometheus metrics are read: `minimal` reads what the core forecasts need, `standard` adds CPU, network, disk and requests, `node` also deploys the node agent. `deep` is accepted as the former name of `node`. `full` is in the schema but refused. The profile does not turn logs or traces on or off: the OTLP receiver always accepts them. |
@@ -56,15 +56,31 @@ spec:
 | `apiKeyRef` | Secret name | generated | Secret holding the API key under `api-key`. |
 | `resources` | requests and limits | 100m and 128Mi, 1 CPU and 512Mi | Engine resources. |
 
+## Scope and profile
+
+The profile chooses the data the engine reads. The scope chooses whether there is a [reliability audit](reliability-audit.md) and what it covers.
+
+| `level.scope` | Audit | `/api/v2/failures` |
+|---|---|---|
+| `cluster` | Everything: nodes, control plane, platform and applications | per workload |
+| `node` | State and risks of the nodes, and the workloads failing on them | per workload |
+| `namespace` | The namespaces the instance follows (`level.namespaceSelector`, `level.selector`): workloads, quotas, LimitRanges, incidents and risks. Nothing on the nodes or the platform | per namespace |
+| `workload` | None | per workload |
+| `pod` | None | per pod |
+
+Forecasts, alerts, the API, the consoles and the MCP server work at every scope. Without an audit, they answer `No audit report at workload scope. Set scope to namespace, node or cluster.` The reports made before a change of scope stay readable, with their date.
+
+The report names its scope in the header and ends with one line on what is outside it. Its state is computed on the scope only.
+
 ## Changes planned in 8.11
 
-These are decided but not in this release; the table above describes 8.10.1.
+These are decided but not in this release; the table above describes 8.10.2.
 
 - `input.profile`: `minimal` reads metrics, Kubernetes events and configuration; `standard` adds logs; `deep` adds traces and profiling and belongs to the paid edition.
 - `deep` is no longer accepted as a name for `node`: the open source operator refuses it with an explicit status condition.
 - `full` is removed from the schema.
 - The node agent is deployed when the `node` level is active, not by the profile.
-- `level.scope` selects the failures that are watched; `/api/v2/failures` shows only the active levels. `node` and `cluster` become accepted scopes.
+- `level.scope` selects the failures that are watched; `/api/v2/failures` shows only the active levels.
 - `input.logs`: a list of log sources, each with a `type` (`otlp`, `vector` or `json`) and its own service account.
 
 ## Prometheus with TLS and authentication

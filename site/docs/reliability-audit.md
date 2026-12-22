@@ -1,6 +1,6 @@
 # Reliability audit
 
-Every 15 minutes the engine audits the cluster and answers five questions, each with dated evidence:
+Every 15 minutes the engine audits what [`level.scope`](rupturainstance.md#scope-and-profile) covers, the whole cluster by default, and answers five questions, each with dated evidence:
 
 1. What happened? The incidents of the period.
 2. What is broken or badly configured?

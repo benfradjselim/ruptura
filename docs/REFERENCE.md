@@ -6,7 +6,7 @@ The operator sets these from a `RupturaInstance`. Set them yourself only when yo
 |---|---|
 | `RUPTURA_THANOS_URL` | Prometheus or Thanos query endpoint. Without it only `crash_loop` is reported. |
 | `RUPTURA_API_KEY` | API key required on `/api/v2` requests, except probes. |
-| `RUPTURA_LEVEL_SCOPE` | `pod`, `workload` or `namespace`: how results are reported. |
+| `RUPTURA_LEVEL_SCOPE` | `cluster` (default), `node` or `namespace`: what the reliability audit covers. `workload` or `pod`: no audit. |
 | `RUPTURA_LEVEL_SELECTOR` | `key=value,key=value`: only matching workloads are reported and alerted. |
 | `RUPTURA_INPUT_PROFILE` | `minimal` or `standard`: how much telemetry is collected. |
 | `RUPTURA_REPORT_LANGUAGE` | Language of the first page of the reliability audit: `en` (default) or `fr`. |

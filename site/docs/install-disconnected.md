@@ -73,7 +73,7 @@ metadata:
   namespace: ruptura-system
 spec:
   level:
-    scope: workload
+    scope: cluster
   storage:
     type: persistent
   output:

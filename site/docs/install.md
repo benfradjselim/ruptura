@@ -21,7 +21,7 @@ metadata:
   namespace: ruptura-demo
 spec:
   level:
-    scope: workload
+    scope: cluster
     selector:
       matchLabels: {team: shop}
 ```
@@ -41,6 +41,19 @@ To remove Ruptura, see [Uninstall](#uninstall).
 While the engine is not ready, `status.message` gives the cause Kubernetes reports: a failing container with its last log line, a pod the scheduler cannot place, an unbound volume claim, or a pod refused at creation. `oc get rupturainstance` shows it in the Message column.
 
 One operator manages an instance at a time. It holds a Lease named `<instance>-operator` in the namespace of the instance, and `status.operator` names its namespace. A second operator on the same cluster leaves the instance alone, and takes it over only after the holder stops renewing for two minutes. Operators older than 1.4.0 do not use the Lease: remove them before installing 1.4.0.
+
+### Upgrading to 1.6.2
+
+- `level.scope` now decides whether there is a [reliability audit](reliability-audit.md) and what it covers. An instance with `level.scope: workload` or `pod` no longer gets a report. This includes instances where nobody chose it: `workload` was the default, written in the resource as soon as it had a `level` block, for example with only a selector. Forecasts, alerts and `/api/v2/failures` do not change. To see the scope, then keep the report:
+
+    ```bash
+    oc get rupturainstances -A -o custom-columns=NAMESPACE:.metadata.namespace,NAME:.metadata.name,SCOPE:.spec.level.scope
+    oc -n <instance namespace> patch rupturainstance <name> --type merge -p '{"spec":{"level":{"scope":"cluster"}}}'
+    ```
+
+- The default is now `cluster`: a new instance without a scope gets the audit of the whole cluster. The `RupturaReport` objects made before stay readable, with their date.
+- Deleting an instance keeps its volume, unless `storage.onDelete` is `Delete`.
+- The engine pod restarts once after the upgrade.
 
 ### Upgrading to 1.4.2
 
