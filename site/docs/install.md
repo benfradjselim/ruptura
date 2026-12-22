@@ -86,8 +86,12 @@ kubectl -n ruptura-system rollout status deploy/ruptura-operator --timeout=5m
 `url` is the address of Prometheus inside the cluster. This one matches step 1.
 
 ```bash
-kubectl create namespace ruptura
 kubectl apply -f - <<'YAML'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ruptura
+---
 apiVersion: ruptura.io/v1alpha1
 kind: RupturaInstance
 metadata:
@@ -146,7 +150,9 @@ This removes Ruptura installed with the operator. On OpenShift, `oc` takes the s
 kubectl delete rupturainstances --all --all-namespaces
 ```
 
-Kubernetes then removes what the operator created for each instance: the engine and its console, Services, Routes, the generated API key, the reports, and the volume claim **with the history of the engine**. The operator removes the cluster bindings within a minute.
+Kubernetes then removes what the operator created for each instance: the engine and its console, Services, Routes, the generated API key and the reports. The operator removes the cluster bindings within a minute.
+
+The volume claim `<name>-data` stays, **with the history of the engine**: an instance created again with the same name and namespace uses it. Its API key is a new one. To delete the claim with the instance, set `spec.storage.onDelete` to `Delete` a minute before you delete the instance, while the operator is running.
 
 ### 2. Delete the operator
 
@@ -158,16 +164,17 @@ This removes the operator, its permissions, both resource definitions and the na
 
 ### 3. What stays
 
-Ruptura never deletes what you created:
+Ruptura keeps the history, and never deletes what you created:
 
 | What | Remove it with |
 |---|---|
-| The namespace of the instance | `kubectl delete namespace <namespace>` |
+| The volume claim of each instance, with its history | `kubectl -n <namespace> delete pvc <name>-data` |
+| The namespace of the instance, volume claim included | `kubectl delete namespace <namespace>` |
 | A Secret you named in `apiKeyRef` | `kubectl -n <namespace> delete secret <name>` |
 | The Prometheus of step 1 | `helm -n monitoring uninstall prometheus`, then `kubectl delete namespace monitoring` |
 | A volume whose StorageClass has the reclaim policy `Retain` | `kubectl get pv`, then `kubectl delete pv <name>` and the disk at your storage provider |
 
-Check that nothing else is left; both commands must print no Ruptura object:
+Once you have removed those, check that nothing else is left; both commands must print no Ruptura object:
 
 ```bash
 kubectl get crd,clusterrole,clusterrolebinding -o name | grep ruptura || true

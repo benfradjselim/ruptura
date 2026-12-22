@@ -31,8 +31,9 @@ func removeFinalizer(inst RupturaInstance) []string {
 	return out
 }
 
-// cleanup deletes all resources owned by a RupturaInstance then removes the
-// finalizer so the API server can complete the deletion.
+// cleanup deletes all resources owned by a RupturaInstance, its volume claim
+// only when storage.onDelete is Delete, then removes the finalizer so the API
+// server can complete the deletion.
 func cleanup(c *k8sClient, inst RupturaInstance, isOCP bool) error {
 	ns := inst.Metadata.Namespace
 	name := inst.Metadata.Name
@@ -80,8 +81,10 @@ func cleanup(c *k8sClient, inst RupturaInstance, isOCP bool) error {
 	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/services/%s", ns, name)); err != nil {
 		return fmt.Errorf("delete Service: %w", err)
 	}
-	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims/%s-data", ns, name)); err != nil {
-		return fmt.Errorf("delete PVC: %w", err)
+	if inst.Spec.Storage.OnDelete == OnDeleteDelete {
+		if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims/%s-data", ns, name)); err != nil {
+			return fmt.Errorf("delete PVC: %w", err)
+		}
 	}
 	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/serviceaccounts/ruptura-instance", ns)); err != nil {
 		return fmt.Errorf("delete ServiceAccount: %w", err)

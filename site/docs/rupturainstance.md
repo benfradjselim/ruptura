@@ -47,6 +47,7 @@ spec:
 | `storage.type` | `persistent`, `ephemeral` | `persistent` | `persistent` keeps history in a volume claim. `ephemeral` uses an emptyDir, for clusters without working storage; history is lost when the pod restarts. |
 | `storage.size` | quantity | `storageSize` | Size of the volume, or the emptyDir limit. |
 | `storage.storageClassName` | StorageClass name | cluster default | StorageClass of the volume claim. |
+| `storage.onDelete` | `Retain`, `Delete` | `Retain` | What happens to the volume claim `<name>-data` when the instance is deleted. `Retain` keeps it with the history, and an instance of the same name uses it again. `Delete` removes it. |
 | `output.ui.enabled` | `true`, `false` | `true` | Deploy the web console as `<name>-console`, with its Service and, on OpenShift, its Route. Sign in with the API key. |
 | `output.ui.image` | image reference | console of the operator release | Console image. |
 | `output.consolePlugin.enabled` | `true`, `false` | `false` | On OpenShift, show the failures in the OpenShift console, see [Console plugin](console-plugin.md). |

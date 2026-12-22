@@ -80,6 +80,7 @@ func TestReconcile_DeletionRunsCleanup(t *testing.T) {
 	inst := makeInstance("ri", "ruptura-system")
 	inst.Metadata.DeletionTimestamp = &ts
 	inst.Metadata.Finalizers = []string{finalizer}
+	inst.Spec.Storage.OnDelete = OnDeleteDelete
 
 	deleted := map[string]bool{}
 	finalizerRemoved := false

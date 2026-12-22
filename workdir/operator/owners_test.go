@@ -73,7 +73,8 @@ func fullInstance() RupturaInstance {
 }
 
 // Every object must go away with the instance or with the operator manifest,
-// without the operator running: an object nobody owns is a leftover.
+// without the operator running: an object nobody owns is a leftover. Only the
+// claim, which holds the history, is kept on purpose.
 func TestReconcile_EveryObjectHasAnOwner(t *testing.T) {
 	for _, isOCP := range []bool{false, true} {
 		c, calls := apiServer(t, map[string]string{readerRolePath: `{"metadata":{"name":"ruptura-instance-reader","uid":"uid-role"}}`})
@@ -82,7 +83,7 @@ func TestReconcile_EveryObjectHasAnOwner(t *testing.T) {
 		}
 		written := 0
 		for _, k := range calls() {
-			if k.method == http.MethodGet || k.method == http.MethodDelete || strings.HasPrefix(k.path, testInstancePath) {
+			if k.method == http.MethodGet || k.method == http.MethodDelete || strings.HasPrefix(k.path, testInstancePath) || k.path == testClaimPath {
 				continue
 			}
 			written++

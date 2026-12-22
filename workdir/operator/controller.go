@@ -107,7 +107,7 @@ func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bo
 		return fmt.Errorf("ServiceAccount: %w", err)
 	}
 	if !ephemeral(inst.Spec) {
-		if err := reconcilePVC(c, ns, name, size, inst.Spec.Storage.StorageClassName, labels); err != nil {
+		if err := reconcilePVC(c, ns, name, size, inst.Spec.Storage, labels); err != nil {
 			return fmt.Errorf("PVC: %w", err)
 		}
 	}
@@ -180,7 +180,12 @@ func reconcileServiceAccount(c *k8sClient, ns string) error {
 	return c.applyShared(path, sa)
 }
 
-func reconcilePVC(c *k8sClient, ns, name, size, storageClass string, labels map[string]string) error {
+// reconcilePVC writes the claim that holds the history. It has no owner, so it
+// outlives the instance, unless storage.onDelete is Delete.
+func reconcilePVC(c *k8sClient, ns, name, size string, storage StorageConfig, labels map[string]string) error {
+	if storage.OnDelete != OnDeleteDelete {
+		c = c.unowned()
+	}
 	pvc := PVC{
 		APIVersion: "v1",
 		Kind:       "PersistentVolumeClaim",
@@ -191,7 +196,7 @@ func reconcilePVC(c *k8sClient, ns, name, size, storageClass string, labels map[
 		},
 		Spec: PVCSpec{
 			AccessModes:      []string{"ReadWriteOnce"},
-			StorageClassName: storageClass,
+			StorageClassName: storage.StorageClassName,
 			Resources: PVCResourceRequirements{
 				Requests: map[string]string{"storage": size},
 			},

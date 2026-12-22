@@ -133,22 +133,57 @@ func truncate(r Report, limit int) (Report, bool) {
 	return r, truncated
 }
 
+// writtenReport is what identifies a RupturaReport.
+type writtenReport struct {
+	Metadata struct {
+		Name              string `json:"name"`
+		CreationTimestamp string `json:"creationTimestamp"`
+		OwnerReferences   []struct {
+			UID string `json:"uid"`
+		} `json:"ownerReferences"`
+	} `json:"metadata"`
+}
+
+// list returns the reports that carry the name of the instance.
+func (w *CRWriter) list(ctx context.Context) ([]writtenReport, error) {
+	var list struct {
+		Items []writtenReport `json:"items"`
+	}
+	path := w.collection() + "?labelSelector=" + url.QueryEscape(labelInstance+"="+w.InstanceName)
+	if err := w.Kube.Get(ctx, path, &list); err != nil {
+		return nil, fmt.Errorf("list reports: %w", err)
+	}
+	return list.Items, nil
+}
+
+// HasReports reports whether this instance owns a RupturaReport. Those of a
+// deleted instance of the same name do not count: Kubernetes removes them.
+func (w *CRWriter) HasReports(ctx context.Context) (bool, error) {
+	reports, err := w.list(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range reports {
+		if w.InstanceUID == "" {
+			return true, nil
+		}
+		for _, o := range r.Metadata.OwnerReferences {
+			if o.UID == w.InstanceUID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 func (w *CRWriter) prune(ctx context.Context) error {
 	type item struct{ name, created string }
 	var items []item
-	path := w.collection() + "?labelSelector=" + url.QueryEscape(labelInstance+"="+w.InstanceName)
-	var list struct {
-		Items []struct {
-			Metadata struct {
-				Name              string `json:"name"`
-				CreationTimestamp string `json:"creationTimestamp"`
-			} `json:"metadata"`
-		} `json:"items"`
+	reports, err := w.list(ctx)
+	if err != nil {
+		return err
 	}
-	if err := w.Kube.Get(ctx, path, &list); err != nil {
-		return fmt.Errorf("list reports: %w", err)
-	}
-	for _, i := range list.Items {
+	for _, i := range reports {
 		items = append(items, item{i.Metadata.Name, i.Metadata.CreationTimestamp})
 	}
 	if len(items) <= KeepReports {

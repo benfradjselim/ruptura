@@ -34,6 +34,14 @@ func (c *k8sClient) ownedBy(inst RupturaInstance, cluster []OwnerReference) *k8s
 	return &owned
 }
 
+// unowned returns a client that writes objects without owner, for those that
+// outlive their instance. It also removes the owner written before.
+func (c *k8sClient) unowned() *k8sClient {
+	free := *c
+	free.owners = owners{}
+	return &free
+}
+
 func instanceOwner(inst RupturaInstance) []OwnerReference {
 	if inst.Metadata.UID == "" {
 		return nil

@@ -59,6 +59,8 @@ spec:
     - `storage.type`: `persistent` keeps history in a volume claim (class from
       `storage.storageClassName`); `ephemeral` uses an emptyDir for clusters
       without working storage, and history is lost when the pod restarts.
+    - `storage.onDelete`: `Retain` keeps the volume claim when the instance is
+      deleted; `Delete` removes it with the history.
     - `output.ui.enabled`: deploy the web console as `<name>-console`; sign in
       with the API key.
     - `output.consolePlugin.enabled`: show the failures in the OpenShift
@@ -154,6 +156,10 @@ spec:
             displayName: Storage Class
             description: StorageClass of the engine volume. Empty uses the cluster default.
             x-descriptors: ["urn:alm:descriptor:io.kubernetes:StorageClass"]
+          - path: storage.onDelete
+            displayName: Volume On Delete
+            description: Retain keeps the volume claim and its history when the instance is deleted; Delete removes them.
+            x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:select:Retain", "urn:alm:descriptor:com.tectonic.ui:select:Delete"]
           - path: output.ui.enabled
             displayName: Web Console
             description: Deploy the Ruptura web console with its Route.

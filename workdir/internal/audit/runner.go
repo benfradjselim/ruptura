@@ -40,6 +40,8 @@ type ImpactSource func(ctx context.Context) (Impacts, []Gap)
 // Writer publishes a report, such as a RupturaReport object.
 type Writer interface {
 	Write(ctx context.Context, r Report) error
+	// HasReports reports whether this instance has published one already.
+	HasReports(ctx context.Context) (bool, error)
 }
 
 // Logger receives what the runner has to say.
@@ -79,6 +81,8 @@ type Runner struct {
 	// withdrawn, of the previous pass, for holdReceding.
 	lastPass  time.Time
 	deadlines map[string]time.Time
+	// published is set once this instance is known to show a report.
+	published bool
 }
 
 // Latest returns the most recent pass, written or not.
@@ -175,6 +179,9 @@ func (r *Runner) Pass(ctx context.Context) {
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
 	typ, previous := r.due(now)
+	if previous != nil && !r.isPublished(ctx) {
+		typ = TypeInitial
+	}
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
@@ -217,6 +224,22 @@ func (r *Runner) due(now time.Time) (string, *Report) {
 	return "", last
 }
 
+// isPublished reports whether this instance shows a report. One that starts on
+// the volume of a deleted instance does not: the stored reports would keep it
+// waiting for the next daily one.
+func (r *Runner) isPublished(ctx context.Context) bool {
+	if r.published || r.Writer == nil {
+		return true
+	}
+	has, err := r.Writer.HasReports(ctx)
+	if err != nil {
+		r.Log.Warn("audit: list RupturaReports", "err", err)
+		return true
+	}
+	r.published = has
+	return has
+}
+
 func (r *Runner) write(ctx context.Context, report Report) {
 	data, err := json.Marshal(report)
 	if err != nil {
@@ -238,6 +261,7 @@ func (r *Runner) write(ctx context.Context, report Report) {
 		if err := r.Writer.Write(ctx, report); err != nil {
 			r.Log.Warn("audit: write RupturaReport", "err", err)
 		}
+		r.published = true
 	}
 	r.Log.Info("audit: report written", "id", report.ID, "ongoing", len(report.Ongoing), "risks", len(report.Risks), "findings", len(report.Findings))
 }

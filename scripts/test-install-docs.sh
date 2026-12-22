@@ -43,6 +43,19 @@ show_owners() {
     -o jsonpath='{range .items[*]}{.kind}{"/"}{.metadata.name}{" owners="}{.metadata.ownerReferences[*].kind}{" "}{.metadata.ownerReferences[*].uid}{"\n"}{end}'
 }
 
+# expect_claims checks that the claims of the deleted instances are still there,
+# then removes them with the command of the page.
+expect_claims() {
+  local command name
+  command="$(grep -oP '`\Kkubectl -n <namespace> delete pvc <name>-data(?=`)' "$page")" || fail "the page does not say how to delete the claim"
+  for name in "$@"; do
+    [[ "$(kubectl -n ruptura get "pvc/$name-data" -o jsonpath='{.status.phase}')" == Bound ]] || fail "the claim of $name is not kept"
+    command="${command//<namespace>/ruptura}"
+    bash -euo pipefail -c "timeout 120 ${command//<name>/$name}" || fail "the claim of $name cannot be deleted"
+  done
+  echo "PASS: volume claims kept, then deleted with the command of the page"
+}
+
 # expect_clean waits until the cluster is back to its inventory of before the
 # install, the namespace of the user apart.
 expect_clean() {
@@ -93,12 +106,45 @@ test_first_install() {
   grep -q '^# ' "$out/first-report.txt" || fail "the report is not readable"
 }
 
-test_uninstall() {
+uninstall() {
   step "1. Delete the instances"
   expect_no_binding
   delete_operator "deleting the operator is stuck"
+}
+
+test_uninstall() {
+  uninstall
+  expect_claims "$@"
   step "3. What stays"
   expect_clean "instance, then operator"
+}
+
+claim_uid() { kubectl -n ruptura get pvc/ruptura-data -o jsonpath='{.metadata.uid}'; }
+
+# test_kept_volume removes Ruptura, then installs it again on the claim that
+# stayed: the first report comes at once and knows the former ones.
+test_kept_volume() {
+  note "reinstall on the kept volume"
+  local before
+  before="$(claim_uid)"
+  uninstall
+  step "2. Operator"
+  step "3. Instance"
+  [[ "$(claim_uid)" == "$before" ]] || fail "the new instance does not use the kept claim"
+  step_timeout=600 step "4. First report" | tee "$out/kept-volume-report.txt" || fail "no first report on the kept volume"
+  grep -Eq 'still open [1-9]' "$out/kept-volume-report.txt" || fail "the history of the kept volume is lost"
+  echo "PASS: the new instance uses the kept volume"
+}
+
+# test_delete_claim asks for the claim to go with its instance.
+test_delete_claim() {
+  note "storage.onDelete: Delete"
+  step "2. Operator"
+  step "3. Instance"
+  kubectl -n ruptura patch rupturainstance ruptura --type merge -p '{"spec":{"storage":{"onDelete":"Delete"}}}'
+  sleep 60
+  uninstall
+  expect_clean "storage.onDelete: Delete"
 }
 
 # test_shared_namespace removes one of two instances: the other keeps the
@@ -120,6 +166,7 @@ test_reverse_order() {
   step "3. Instance"
   note "operator first, instance still there"
   delete_operator "deleting the operator first is stuck"
+  expect_claims ruptura
   expect_clean "operator first"
 }
 
@@ -156,18 +203,21 @@ test_upgrade() {
   show_owners
   sleep 120
   delete_operator "deleting the operator after the upgrade is stuck"
+  expect_claims ruptura
   expect_clean "upgrade from $old_release, operator first"
 }
 
 test_first_install
-test_uninstall
+test_kept_volume
+test_uninstall ruptura
+test_delete_claim
 test_reverse_order
 note "reinstall"
 step "2. Operator"
 step "3. Instance"
 step "4. First report" > /dev/null
 test_shared_namespace
-test_uninstall
+test_uninstall ruptura second
 test_leftovers
 test_upgrade
 note "all passed"

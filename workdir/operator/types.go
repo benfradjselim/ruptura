@@ -55,6 +55,9 @@ type RupturaInstanceSpec struct {
 const (
 	StoragePersistent = "persistent"
 	StorageEphemeral  = "ephemeral"
+
+	OnDeleteRetain = "Retain"
+	OnDeleteDelete = "Delete"
 )
 
 // StorageConfig selects where the engine keeps its data.
@@ -67,6 +70,9 @@ type StorageConfig struct {
 	// StorageClassName selects the StorageClass of the PVC. Empty uses the
 	// cluster default.
 	StorageClassName string `json:"storageClassName,omitempty"`
+	// OnDelete says what happens to the PVC when the instance is deleted:
+	// "Retain" (the default) keeps it with the history, "Delete" removes it.
+	OnDelete string `json:"onDelete,omitempty"`
 }
 
 // OutputConfig selects where results are shown.

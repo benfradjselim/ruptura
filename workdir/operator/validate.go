@@ -34,6 +34,7 @@ var (
 	sensitivities     = set("conservative", "balanced", "aggressive")
 	logLevels         = set("debug", "info", "warn", "error")
 	languages         = set("en", "fr")
+	onDeleteChoices   = set(OnDeleteRetain, OnDeleteDelete)
 )
 
 func set(values ...string) map[string]bool {
@@ -81,6 +82,7 @@ func validateSpec(spec RupturaInstanceSpec) error {
 	problems = append(problems, checkChoice("input.profile", spec.Input.Profile, availableProfiles, plannedProfiles)...)
 	problems = append(problems, checkChoice("analysis.sensitivity", spec.Analysis.Sensitivity, sensitivities, nil)...)
 	problems = append(problems, checkChoice("logging.level", spec.Logging.Level, logLevels, nil)...)
+	problems = append(problems, checkChoice("storage.onDelete", spec.Storage.OnDelete, onDeleteChoices, nil)...)
 	problems = append(problems, checkChoice("report.language", spec.Report.Language, languages, nil)...)
 	if horizon := spec.Analysis.Horizon; horizon != "" {
 		if parsed, err := time.ParseDuration(horizon); err != nil || parsed <= 0 {

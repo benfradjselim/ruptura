@@ -74,6 +74,11 @@ spec:
                     storageClassName:
                       type: string
                       description: "StorageClass of the PVC. Empty uses the cluster default."
+                    onDelete:
+                      type: string
+                      enum: [Retain, Delete]
+                      default: Retain
+                      description: "What happens to the PVC when the instance is deleted. Retain keeps it with the history, and an instance of the same name uses it again. Delete removes it."
                 apiKeyRef:
                   type: string
                   description: "Name of a Secret with an 'api-key' key. Becomes RUPTURA_API_KEY."

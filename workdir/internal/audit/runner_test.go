@@ -252,3 +252,46 @@ func TestPass_UnverifiedStartIsNotAFailure(t *testing.T) {
 		t.Error("no French for the unverified starts")
 	}
 }
+
+// A volume kept after its instance was deleted holds the last reports, but the
+// new instance has none to show: it writes one at once, compared with the last.
+func TestRunnerReportsAtOnceOnAKeptVolume(t *testing.T) {
+	tests := []struct {
+		name, uid string
+		forbidden bool
+		want      int
+	}{
+		{"restart of the same instance", "uid-1", false, 1},
+		{"new instance on the volume of the former one", "uid-2", false, 2},
+		{"reports not readable", "uid-2", true, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newFakeAPI()
+			srv := httptest.NewServer(api)
+			defer srv.Close()
+			kube, store, clock := NewKube(srv.URL, "", srv.Client()), newMemStore(), now
+			start := func(uid string) *Runner {
+				r := &Runner{Kube: kube, Store: store, Log: nopLog{}, Now: func() time.Time { return clock },
+					Writer: &CRWriter{Kube: kube, Namespace: "ruptura", InstanceName: "main", InstanceUID: uid}}
+				r.restore()
+				r.Pass(context.Background())
+				return r
+			}
+			start("uid-1")
+			clock = clock.Add(time.Hour)
+			api.forbidden["/apis/ruptura.io/v1alpha1/namespaces/ruptura/rupturareports"] = tt.forbidden
+
+			r := start(tt.uid)
+			clock = clock.Add(PassInterval)
+			r.Pass(context.Background())
+
+			if len(store.reports) != tt.want {
+				t.Fatalf("%d reports stored, want %d", len(store.reports), tt.want)
+			}
+			if last := store.reports[len(store.reports)-1]; tt.want == 2 && (!strings.Contains(last, `"type":"initial"`) || !strings.Contains(last, `"stillOpen":["`)) {
+				t.Errorf("the report is not an initial one compared with the last: %s", last)
+			}
+		})
+	}
+}
