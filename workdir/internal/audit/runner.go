@@ -227,8 +227,23 @@ func (r *Runner) coverage(passGaps []Gap) Coverage {
 	return Coverage{
 		Platform: d.Platform, Version: d.Version, Nodes: d.Nodes,
 		Prometheus: redactURL(d.PromURL), Retention: d.Retention,
-		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), passGaps...),
+		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), newGaps(d.Gaps, passGaps)...),
 	}
+}
+
+// newGaps returns the gaps of a pass that discovery has not already reported.
+func newGaps(known, pass []Gap) []Gap {
+	reported := make(map[string]bool, len(known))
+	for _, g := range known {
+		reported[g.What] = true
+	}
+	out := []Gap{}
+	for _, g := range pass {
+		if !reported[g.What] {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // historyGap says how much history Prometheus holds while it is under a day.
