@@ -23,6 +23,9 @@ type podState struct {
 	estimate Estimate
 	valid    bool
 	seen     time.Time
+	// read is the time of the last memory reading. It stops when the container
+	// is down, while seen goes on with the restart count.
+	read time.Time
 
 	condition    *Condition
 	condEstimate Estimate
@@ -170,7 +173,7 @@ func (t *Tracker) observeLocked(state *podState, workload, pod string, at time.T
 	}
 	state.estimate, state.valid = state.detector.Observe(at, usage, capacity, restarts)
 	state.estimate.Pod = pod
-	state.seen = at
+	state.seen, state.read = at, at
 	if capacity > 0 {
 		state.capacity = capacity
 	}

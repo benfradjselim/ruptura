@@ -29,5 +29,5 @@ func (t *Tracker) Unusual(workload string, now time.Time) (Estimate, bool) {
 // fresh reports whether the memory estimate of a pod can be reported: it is
 // recent and the pod is not about to be replaced.
 func (s *podState) fresh(now time.Time) bool {
-	return s.valid && now.Sub(s.seen) <= estimateMaxAge && !s.retiring
+	return s.valid && now.Sub(s.read) <= estimateMaxAge && !s.retiring
 }
