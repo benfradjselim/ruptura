@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// candidate is a failure, a risk or a finding that can ask for an action.
+// candidate is a failure or a risk that can ask for an action.
 type candidate struct {
 	card, level, target, workload string
 	evidence                      []string
@@ -19,9 +19,11 @@ type candidate struct {
 	command                       string
 	acknowledged                  bool
 	severity                      int
-	// when is now for a failure, the deadline for a dated risk, zero for the
-	// rest.
+	// when is now for a detected state, the deadline for a dated risk, zero for
+	// the rest.
 	when time.Time
+	// dated marks a risk with a deadline.
+	dated bool
 	// failing marks something that does not work now.
 	failing bool
 	// outage is a failure that stops the service, not one that slows it down
@@ -47,20 +49,30 @@ var degradations = map[string]bool{
 	"cluster_operator_degraded": true, "machine_config_pool_degraded": true,
 }
 
-// pageCandidates lists what asks for an action, most urgent first, once per
-// workload or target. The posture of the platform, the notices and the risks
-// without a date yet are left to the detail of the report.
-func pageCandidates(r Report) []candidate {
+// pageCandidates lists the failures of now and the dated risks, most urgent
+// first, once per workload or target, and counts the warnings without a date
+// on other targets. The configuration and the risks still calibrating are left
+// to the detail of the report.
+func pageCandidates(r Report) ([]candidate, int) {
 	var all []candidate
 	for _, o := range slices.Concat(r.Ongoing, r.Ruptura.Ongoing) {
 		all = append(all, fromOngoing(o, r.GeneratedAt))
 	}
-	for _, k := range slices.Concat(r.Risks, r.Findings, r.Ruptura.Risks, r.Ruptura.Findings) {
-		if k.Severity != SeverityInfo && k.Calibration != Calibrating {
+	for _, k := range slices.Concat(r.Risks, r.Ruptura.Risks) {
+		if k.Calibration != Calibrating && (k.Deadline != nil || k.Severity != SeverityInfo) {
 			all = append(all, fromRisk(k))
 		}
 	}
-	slices.SortStableFunc(all, compareCandidates)
+	urgent, others := partition(all, candidate.comesFirst)
+	slices.SortStableFunc(urgent, compareCandidates)
+	urgent = oncePerSubject(urgent)
+	return urgent, len(oncePerSubject(slices.Concat(urgent, others))) - len(urgent)
+}
+
+// comesFirst reports a failure of now or a dated risk.
+func (c candidate) comesFirst() bool { return c.failing || c.dated }
+
+func oncePerSubject(all []candidate) []candidate {
 	seen := map[string]bool{}
 	var out []candidate
 	for _, c := range all {
@@ -96,12 +108,7 @@ func fromRisk(k Risk) candidate {
 	c := candidate{card: k.Card, level: k.Level, target: k.Target, workload: k.Workload, history: time.Duration(k.History), impact: k.Impact,
 		impactProven: k.ImpactProven, advised: k.Action, command: commandOf(k.Advice), acknowledged: k.Acknowledged, severity: severityRank[k.Severity]}
 	if k.Deadline != nil {
-		c.when = *k.Deadline
-	}
-	if k.Card == CardNMinusOne {
-		// Its numbers are in the summary, not in the evidence.
-		c.evidence = []string{k.Summary}
-		return c
+		c.when, c.dated = *k.Deadline, true
 	}
 	for _, e := range firstEvidence(k.Evidence) {
 		c.evidence = append(c.evidence, e.Value)
@@ -119,8 +126,8 @@ func commandOf(a *Advice) string {
 }
 
 // compareCandidates puts what the owner already knows last and an outage before
-// anything that still works, then orders by proven impact, nearest deadline and severity. The Service in front of a
-// configuration finding is an exposure, not an impact: it only breaks a tie.
+// anything that still works, then orders by proven impact, nearest deadline and
+// severity.
 func compareCandidates(a, b candidate) int {
 	return cmp.Or(
 		compareBool(!a.acknowledged, !b.acknowledged),
@@ -176,7 +183,7 @@ func translateUnknownImpact(lang string) string {
 var essential = []string{"pods", gapEngine, gapStarts, "metrics"}
 
 // pageState sums the cluster up in one word and one sentence.
-func pageState(lang string, r Report, actions []candidate, incidents []Incident, upcoming []Risk) (string, string) {
+func pageState(lang string, r Report, actions []candidate, warnings int, incidents []Incident, upcoming []Risk) (string, string) {
 	words := pageWords[lang]
 	failing := slices.DeleteFunc(slices.Clone(actions), func(c candidate) bool { return !c.failing })
 	if len(failing) > 0 {
@@ -200,8 +207,8 @@ func pageState(lang string, r Report, actions []candidate, incidents []Incident,
 			return StateWatch, fmt.Sprintf(words.recent, plainTarget(lang, i.Level, i.Workload, i.Workload))
 		}
 	}
-	if len(actions) > 0 {
-		return StateWatch, words.toHandle(len(actions))
+	if n := len(actions) + warnings; n > 0 {
+		return StateWatch, words.toWatch(n)
 	}
 	if n := len(pageGaps(r)); n > 0 {
 		return StateHealthy, words.healthy + words.unchecked

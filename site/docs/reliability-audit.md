@@ -16,8 +16,8 @@ The report opens with one page in plain words:
 
 | Block | Content |
 |---|---|
-| State | `critical`: something is failing now, or is expected to fail within 24 hours. `watch`: an incident in the last 24 hours, something to correct, or essential data that cannot be read. `healthy` otherwise. |
-| Do first | Up to five actions, with the evidence, the impact and what to do. Outages always come before degraded workloads. Then come entries with a proven impact, then the nearest deadline. |
+| State | `critical`: something is failing now, or is expected to fail within 24 hours. `watch`: an incident in the last 24 hours, a risk or a warning, or essential data that cannot be read. `healthy` otherwise: the configuration alone never changes the state. |
+| Do first | Only what is failing now and the risks with a date: up to five actions, with the evidence, the impact and what to do. Outages always come before degraded workloads. Then come entries with a proven impact, then the nearest deadline. One line counts the warnings without a date and one the configuration findings; the technical detail lists them. |
 | Incidents of the period | Up to five past failures, grouped by workload and cause, the most serious first, then the most frequent, with the cause when it is proven. One line counts the others, applications and platform apart. |
 | Upcoming risks | The failure expected, its date and the confidence. |
 | Forecast reliability | Four numbers: failures predicted, late (announced, but they came after the announced window), missed, and false alerts. Next to them, out of the score, the recurrences of an open failure that nobody announced. Until a first forecast reaches its date: "no score yet", with the date the measure started. |

@@ -40,6 +40,12 @@ function Actions({ page }: { page: AuditFirstPage }): JSX.Element {
         ))}
       </ol>
       <More text={moreLabel(page.moreActions)} />
+      {!!page.warnings && <p>Warnings without a date: {page.warnings}, see the detail.</p>}
+      {!!page.configuration && (
+        <p>
+          Configuration: {page.configuration} point{page.configuration === 1 ? '' : 's'} to review, see the detail.
+        </p>
+      )}
     </>
   );
 }

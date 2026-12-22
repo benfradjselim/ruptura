@@ -12,12 +12,13 @@ type wordSet struct {
 	incidents, times, last, proven, unknownCause         string
 	upcoming, around, forecasts, results, notChecked     string
 	none, nothingToDo, more, moreIncidents               string
+	warnings, configuration                              string
 	colon, semicolon                                     string
 	unknown, noEvidence, over, andMore, detail           string
 	expected, unread, recent, healthy, unchecked         string
 	noForecasts, recurrences                             string
 	failing                                              func(n int, name string) string
-	toHandle                                             func(n int) string
+	toWatch                                              func(n int) string
 	states, confidence                                   map[string]string
 }
 
@@ -28,13 +29,14 @@ var pageWords = map[string]wordSet{
 		upcoming: "UPCOMING RISKS", around: "around", forecasts: "FORECAST RELIABILITY", results: "%d predicted / %d late / %d missed / %d false alerts over %s", recurrences: "out of the score, %d recurrence%s nobody announced", notChecked: "NOT CHECKED",
 		none: "None.", nothingToDo: "Nothing.", more: "and %d more in the detail", moreIncidents: "and %d more in the detail: %d platform, %d applications", colon: ": ", semicolon: "; ",
 		unknown: "unknown", noEvidence: "none given", over: ", over %s", andMore: ", and %d more",
+		warnings: "Warnings without a date: %d, see the technical detail.", configuration: "Configuration: %d point%s to review, see the technical detail.",
 		detail:   "# Technical detail",
 		expected: "%s is expected to fail around %s", unread: "nothing is seen failing, but this could not be read: %s", recent: "nothing is failing now, but %s failed in the last 24 hours",
-		healthy: "no failure, no dated risk and nothing to correct first", unchecked: "; some checks could not be done, see the end of the page",
+		healthy: "no failure and no dated risk", unchecked: "; some checks could not be done, see the end of the page",
 		noForecasts: "no score yet, measuring since %s",
 		failing:     func(n int, name string) string { return fmt.Sprintf("%d failing now, starting with %s", n, name) },
-		toHandle: func(n int) string {
-			return fmt.Sprintf("nothing is failing, %d point%s to correct", n, plural(n))
+		toWatch: func(n int) string {
+			return fmt.Sprintf("nothing is failing, %d point%s to watch", n, plural(n))
 		},
 		states:     map[string]string{StateCritical: "critical", StateWatch: "to watch", StateHealthy: "healthy"},
 		confidence: map[string]string{ConfidenceLow: "low confidence", ConfidenceMedium: "medium confidence", ConfidenceHigh: "high confidence", "": "unknown confidence"},
@@ -45,15 +47,16 @@ var pageWords = map[string]wordSet{
 		upcoming: "RISQUES À VENIR", around: "vers", forecasts: "FIABILITÉ DES PRÉVISIONS", results: "%d prévues / %d en retard / %d ratées / %d fausses alertes sur %s", recurrences: "hors score, %d récidive%[2]s non annoncée%[2]s", notChecked: "NON VÉRIFIÉ",
 		none: "Aucun.", nothingToDo: "Rien.", more: "et %d de plus dans le détail", moreIncidents: "et %d de plus dans le détail : %d plateforme, %d applications", colon: " : ", semicolon: " ; ",
 		unknown: "inconnue", noEvidence: "non fournie", over: ", sur %s", andMore: ", et %d de plus",
+		warnings: "Alertes sans date : %d, voir le détail technique.", configuration: "Configuration : %d point%s à revoir, voir le détail technique.",
 		detail:   "# Détail technique, en anglais",
 		expected: "panne de %s attendue vers %s", unread: "aucune panne visible, mais lecture impossible : %s", recent: "rien n'est en panne en ce moment, mais %s l'a été dans les dernières 24 heures",
-		healthy: "aucune panne, aucun risque daté et rien à corriger en priorité", unchecked: " ; certains contrôles n'ont pas pu être faits, voir en fin de page",
+		healthy: "aucune panne et aucun risque daté", unchecked: " ; certains contrôles n'ont pas pu être faits, voir en fin de page",
 		noForecasts: "pas encore de score, mesure commencée le %s",
 		failing: func(n int, name string) string {
 			return fmt.Sprintf("%d élément%s en panne en ce moment, à commencer par %s", n, plural(n), name)
 		},
-		toHandle: func(n int) string {
-			return fmt.Sprintf("rien n'est en panne, %d point%s à corriger", n, plural(n))
+		toWatch: func(n int) string {
+			return fmt.Sprintf("rien n'est en panne, %d point%s à surveiller", n, plural(n))
 		},
 		states:     map[string]string{StateCritical: "critique", StateWatch: "à surveiller", StateHealthy: "sain"},
 		confidence: map[string]string{ConfidenceLow: "confiance faible", ConfidenceMedium: "confiance moyenne", ConfidenceHigh: "confiance élevée", "": "confiance inconnue"},
@@ -85,8 +88,7 @@ func renderFirstPage(p FirstPage) string {
 func renderActions(b *strings.Builder, w wordSet, p FirstPage) {
 	fmt.Fprintf(b, "## %s\n\n", w.first)
 	if len(p.Actions) == 0 {
-		b.WriteString(w.nothingToDo + "\n\n")
-		return
+		b.WriteString(w.nothingToDo + "\n")
 	}
 	for n, a := range p.Actions {
 		known := ""
@@ -98,6 +100,12 @@ func renderActions(b *strings.Builder, w wordSet, p FirstPage) {
 		fmt.Fprintf(b, "   %s%s%s\n", w.action, w.colon, a.Action)
 	}
 	writeMore(b, moreText(w, p.MoreActions))
+	if p.Warnings > 0 {
+		writeMore(b, fmt.Sprintf(w.warnings, p.Warnings))
+	}
+	if p.Configuration > 0 {
+		writeMore(b, fmt.Sprintf(w.configuration, p.Configuration, plural(p.Configuration)))
+	}
 	b.WriteString("\n")
 }
 

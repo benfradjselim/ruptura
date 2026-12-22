@@ -34,11 +34,15 @@ type FirstPage struct {
 	Cluster     string    `json:"cluster"`
 	GeneratedAt time.Time `json:"generatedAt"`
 	// Covered is the period the report looks at, zero when unknown.
-	Covered       Duration       `json:"covered"`
-	State         string         `json:"state"`
-	Reason        string         `json:"reason"`
-	Actions       []PageAction   `json:"actions"`
-	MoreActions   int            `json:"moreActions"`
+	Covered     Duration     `json:"covered"`
+	State       string       `json:"state"`
+	Reason      string       `json:"reason"`
+	Actions     []PageAction `json:"actions"`
+	MoreActions int          `json:"moreActions"`
+	// Warnings counts what has neither failed nor a date, and Configuration
+	// the findings. The detail of the report lists both.
+	Warnings      int            `json:"warnings"`
+	Configuration int            `json:"configuration"`
 	Incidents     []PageIncident `json:"incidents"`
 	MoreIncidents int            `json:"moreIncidents"`
 	// MoreIncidentsPlatform is how many of MoreIncidents are on the platform;
@@ -102,18 +106,18 @@ func ValidLang(lang string) bool { return lang == LangEnglish || lang == LangFre
 // Page builds the first page of a report in a language. The forecast results
 // come from the page Build made, which read the ledger.
 func Page(r Report, lang string) FirstPage {
-	candidates := pageCandidates(r)
+	candidates, warnings := pageCandidates(r)
 	incidents := pageIncidents(r)
 	upcoming := datedRisks(r)
 	gaps := pageGaps(r)
 	page := FirstPage{
 		Lang: lang, Cluster: clusterName(r.Coverage), GeneratedAt: r.GeneratedAt, Covered: coveredPeriod(r), Forecasts: r.FirstPage.Forecasts,
-		MoreActions: beyondPage(len(candidates)), MoreIncidents: beyondPage(len(incidents)),
+		MoreActions: beyondPage(len(candidates)), Warnings: warnings, Configuration: len(r.Findings) + len(r.Ruptura.Findings), MoreIncidents: beyondPage(len(incidents)),
 		MoreUpcoming: beyondPage(len(upcoming)), MoreNotChecked: beyondPage(len(gaps)),
 	}
 	platform, _ := partition(incidents[len(incidents)-page.MoreIncidents:], func(i Incident) bool { return scopeOf(i.Level, i.Workload) == ScopePlatform })
 	page.MoreIncidentsPlatform = len(platform)
-	page.State, page.Reason = pageState(lang, r, candidates, incidents, upcoming)
+	page.State, page.Reason = pageState(lang, r, candidates, warnings, incidents, upcoming)
 	page.Actions = mapped(firstOf(candidates), func(c candidate) PageAction { return c.action(lang) })
 	page.Incidents = mapped(firstOf(incidents), func(i Incident) PageIncident {
 		return PageIncident{Target: plainTarget(lang, i.Level, i.Workload, i.Workload), Type: translate(lang, i.Type), Count: i.Count, Last: i.Last,

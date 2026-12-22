@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestFirstPage_FailingCluster(t *testing.T) {
 	for _, a := range p.Actions {
 		targets = append(targets, a.Target)
 	}
-	if got := strings.Join(targets, ","); got != "shop/db,shop/api,shop/cart" {
+	if got := strings.Join(targets, ","); got != "shop/db,shop/api" {
 		t.Fatalf("actions = %s", got)
 	}
 	if got := p.Actions[1].Evidence; got != "Memory at 81% of its limit, over 5 hours" {
@@ -123,7 +124,7 @@ func TestFirstPage_Order(t *testing.T) {
 	for _, a := range p.Actions {
 		got = append(got, a.Target)
 	}
-	if strings.Join(got, ",") != "a/called,a/soon,a/late,a/exposed,a/zzz" || p.MoreActions != 1 {
+	if strings.Join(got, ",") != "a/called,a/soon,a/late,a/known" || p.MoreActions != 0 {
 		t.Fatalf("order = %v, more = %d", got, p.MoreActions)
 	}
 }
@@ -409,5 +410,48 @@ func TestFirstPage_UnannouncedRecurrencesNextToTheScore(t *testing.T) {
 	}
 	if old, _ := Build(Input{Now: now.Add(40 * 24 * time.Hour)}, ledger); old.FirstPage.Forecasts.Recurrences != 0 {
 		t.Errorf("old recurrences still counted: %+v", old.FirstPage.Forecasts)
+	}
+}
+
+// Only the failures of now and the dated risks come first. The configuration
+// takes one line and does not change the state.
+func TestFirstPage_ConfigurationIsOneLine(t *testing.T) {
+	findings := make([]Risk, 7)
+	for i := range findings {
+		name := "a/w" + strconv.Itoa(i)
+		findings[i] = Risk{ID: "W1", Card: CardNoMemoryLimit, Level: LevelWorkload, Target: name, Workload: name, Severity: SeverityWarning}
+	}
+	in := Input{Now: now, Coverage: seenCoverage(), Incidents: dayOfIncidents(), Findings: findings}
+
+	r, _ := Build(in, NewLedger())
+
+	if p := r.FirstPage; p.State != StateHealthy || len(p.Actions) != 0 || p.MoreActions != 0 || p.Configuration != 7 {
+		t.Fatalf("page = %+v", p)
+	}
+	for lang, want := range map[string]string{
+		LangEnglish: "## DO FIRST\n\nNothing.\n\nConfiguration: 7 points to review, see the technical detail.\n\n",
+		LangFrench:  "## À FAIRE EN PREMIER\n\nRien.\n\nConfiguration : 7 points à revoir, voir le détail technique.\n\n",
+	} {
+		if md := renderFirstPage(Page(r, lang)); !strings.Contains(md, want) {
+			t.Errorf("missing %q in:\n%s", want, md)
+		}
+	}
+}
+
+// A warning without a date is neither a failure nor a dated risk: it is
+// counted, and the cluster is to watch.
+func TestFirstPage_UndatedWarningsAreCounted(t *testing.T) {
+	r := Report{GeneratedAt: now, Coverage: seenCoverage(), Ongoing: []Ongoing{
+		{Card: "saturation", Kind: "predicted", Level: LevelWorkload, Target: "a/slow", Workload: "a/slow"},
+		{Card: "pdb_blocks_drain", Kind: "detected", Level: LevelWorkload, Target: "a/pdb", Workload: "a/pdb"},
+	}}
+
+	p := Page(r, LangEnglish)
+
+	if len(p.Actions) != 0 || p.Warnings != 2 || p.State != StateWatch || p.Reason != "nothing is failing, 2 points to watch" {
+		t.Fatalf("page = %+v", p)
+	}
+	if md := renderFirstPage(p); !strings.Contains(md, "\nWarnings without a date: 2, see the technical detail.\n") {
+		t.Fatalf("warnings not shown:\n%s", md)
 	}
 }

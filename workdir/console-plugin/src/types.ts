@@ -134,6 +134,9 @@ export interface AuditFirstPage {
     acknowledged?: boolean;
   }[];
   moreActions: number;
+  /** Left out by an engine before 8.10.2. */
+  warnings?: number;
+  configuration?: number;
   incidents: { target: string; type: string; count: number; last: string; cause?: string; causeProven: boolean }[];
   moreIncidents: number;
   /** Left out by an engine before 8.10.2. */

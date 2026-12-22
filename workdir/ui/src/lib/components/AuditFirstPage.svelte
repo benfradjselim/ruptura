@@ -27,6 +27,8 @@
     {/each}
   </ol>
   {#if page.moreActions}<small>and {page.moreActions} more in the detail</small>{/if}
+  {#if page.warnings}<p>Warnings without a date: {page.warnings}, see the detail.</p>{/if}
+  {#if page.configuration}<p>Configuration: {page.configuration} point{page.configuration === 1 ? '' : 's'} to review, see the detail.</p>{/if}
 
   <h3>Incidents of the period</h3>
   {#if page.incidents.length === 0}<p>None.</p>{/if}
