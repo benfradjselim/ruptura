@@ -219,3 +219,13 @@ func TestPass_LatestHasAuditPassType(t *testing.T) {
 		t.Fatalf("an audit pass was written: %d objects, %d stored", len(api.reports), len(store.reports))
 	}
 }
+
+func TestCoverage_GapOnce(t *testing.T) {
+	r := &Runner{discovery: Discovery{Gaps: []Gap{{What: "poddisruptionbudgets", Reason: "not readable: missing get/list in the reader ClusterRole"}}}}
+
+	got := r.coverage([]Gap{{What: "poddisruptionbudgets", Reason: "GET /apis/policy/v1/poddisruptionbudgets?limit=500: forbidden by RBAC"}, {What: "resourcequotas", Reason: "timeout"}})
+
+	if len(got.NotSeen) != 2 || got.NotSeen[0].Reason != "not readable: missing get/list in the reader ClusterRole" || got.NotSeen[1].What != "resourcequotas" {
+		t.Fatalf("notSeen = %+v, want the PDB gap once, as discovery wrote it, and the other gap", got.NotSeen)
+	}
+}
