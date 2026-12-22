@@ -69,10 +69,26 @@ type Risk struct {
 	Evidence    []Evidence `json:"evidence,omitempty"`
 	Action      string     `json:"action"`
 	Exposed     []string   `json:"exposed,omitempty"`
+	// Rules are the rules that name this workload, the one that speaks first.
+	Rules []string `json:"rules,omitempty"`
+	// Objects are the pods and containers behind the workload.
+	Objects []string `json:"objects,omitempty"`
 }
 
 // Key identifies a risk across reports.
 func (r Risk) Key() string { return r.ID + "|" + r.Target }
+
+// keys are the keys of every rule the risk speaks for.
+func (r Risk) keys() []string {
+	if len(r.Rules) == 0 {
+		return []string{r.Key()}
+	}
+	out := make([]string, len(r.Rules))
+	for i, id := range r.Rules {
+		out[i] = id + "|" + r.Target
+	}
+	return out
+}
 
 // Ongoing is a failure the engine detects now.
 type Ongoing struct {
@@ -87,10 +103,26 @@ type Ongoing struct {
 	Impact   []string `json:"impact,omitempty"`
 	// Forgotten marks a failure that has lasted more than a day.
 	Forgotten bool `json:"forgotten,omitempty"`
+	// Cards are every card that names this workload, the main one first.
+	Cards []string `json:"cards,omitempty"`
+	// Objects are the pods and containers behind the workload.
+	Objects []string `json:"objects,omitempty"`
 }
 
 // Key identifies an ongoing failure across reports.
 func (o Ongoing) Key() string { return o.Card + "|" + o.Target }
+
+// keys are the keys of every card the failure speaks for.
+func (o Ongoing) keys() []string {
+	if len(o.Cards) == 0 {
+		return []string{o.Key()}
+	}
+	out := make([]string, len(o.Cards))
+	for i, card := range o.Cards {
+		out[i] = card + "|" + o.Target
+	}
+	return out
+}
 
 // Gap is something Ruptura does not see, and why.
 type Gap struct {

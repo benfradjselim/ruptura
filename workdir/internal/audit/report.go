@@ -30,9 +30,9 @@ type Input struct {
 // outcomes against the ledger. It returns the report and the new ledger; the
 // ledger passed in is not changed.
 func Build(in Input, ledger Ledger) (Report, Ledger) {
-	risks := sortRisks(in.Risks)
+	risks := sortRisks(groupRisks(in.Risks))
 	findings := sortRisks(in.Findings)
-	ongoing := append([]Ongoing(nil), in.Ongoing...)
+	ongoing := groupOngoing(in.Ongoing)
 	sort.SliceStable(ongoing, func(i, j int) bool {
 		if levelRank[ongoing[i].Level] != levelRank[ongoing[j].Level] {
 			return levelRank[ongoing[i].Level] < levelRank[ongoing[j].Level]
@@ -43,11 +43,11 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	coverage.CalibratedPercent, coverage.Calibration = calibratedShare(risks)
 	report := Report{
 		ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
-		HistoryDepth: Duration(maxHistory(risks)),
+		HistoryDepth: Duration(maxHistory(in.Risks)),
 		Ongoing:      ongoing, Risks: risks, Findings: findings,
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
-	report.Outcomes, ledger = score(in, risks, ongoing, ledger)
+	report.Outcomes, ledger = score(in, risks, in.Ongoing, ledger)
 	return report, ledger
 }
 
@@ -105,16 +105,22 @@ func diff(prev, prevPass *Report, risks, findings []Risk, ongoing []Ongoing) Cha
 	changes := Changes{New: []string{}, Resolved: []string{}, StillOpen: []string{}, Calibrated: []string{}}
 	now := map[string]string{}
 	for _, r := range append(append([]Risk(nil), risks...), findings...) {
-		now[r.Key()] = r.Calibration
+		for _, key := range r.keys() {
+			now[key] = r.Calibration
+		}
 	}
 	for _, o := range ongoing {
-		now[o.Key()] = ""
+		for _, key := range o.keys() {
+			now[key] = ""
+		}
 	}
 	before := calibrations(prev)
 	if prev != nil {
 		changes.Previous = prev.ID
 		for _, o := range prev.Ongoing {
-			before[o.Key()] = ""
+			for _, key := range o.keys() {
+				before[key] = ""
+			}
 		}
 	}
 	lastPass := calibrations(prevPass)
@@ -147,7 +153,9 @@ func calibrations(r *Report) map[string]string {
 		return out
 	}
 	for _, x := range append(append([]Risk(nil), r.Risks...), r.Findings...) {
-		out[x.Key()] = x.Calibration
+		for _, key := range x.keys() {
+			out[key] = x.Calibration
+		}
 	}
 	return out
 }
