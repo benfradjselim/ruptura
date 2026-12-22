@@ -193,7 +193,16 @@ texts:
   "the image could not be pulled (reason ImagePullBackOff)": "l'image n'a pas pu être téléchargée (ImagePullBackOff)"
   "the image name is not valid (reason InvalidImageName)": "le nom de l'image n'est pas valide (InvalidImageName)"
   "a ConfigMap, a Secret or a key the container needs is missing or not valid (reason CreateContainerConfigError)": "un ConfigMap, un Secret ou une clé manque ou n'est pas valide (CreateContainerConfigError)"
+  # Why a slow trend has no date
+  "only the second half of the history rises": "seule la seconde moitié de l'historique est en hausse"
+  "the second half of the history does not rise": "la seconde moitié de l'historique n'est pas en hausse"
+  "the two halves of the history rose at different rates": "les deux moitiés de l'historique montent à des rythmes différents"
+  "the rise comes and goes": "la hausse va et vient"
+  "Clean what the application writes or grow the volume before the deadline": "Nettoyer ce que l'application écrit ou agrandir le volume avant l'échéance"
+  "The application keeps writing on this volume without removing old data": "L'application écrit sur ce volume sans supprimer les anciennes données"
+  "Volume use levels off and the deadline goes away": "L'usage du volume se stabilise et l'échéance disparaît"
   # What could not be checked
+  "kubelet_volume_stats_capacity_bytes": "volumes persistants"
   "nodes": "serveurs (nodes)"
   "pods": "programmes (pods)"
   "namespaces": "espaces de noms (namespaces)"
@@ -222,6 +231,7 @@ texts:
   "series absent: memory risks not evaluated": "mesure absente : risques de mémoire non évalués"
   "series absent: memory limits not evaluated": "mesure absente : limites de mémoire non évaluées"
   "series absent: disk risks not evaluated": "mesure absente : risques de disque non évalués"
+  "series absent: volume risks not evaluated": "mesure absente : risques de volume non évalués"
   "series absent: quota risks not evaluated": "mesure absente : risques de quota non évalués"
   "series absent: incident history not evaluated": "mesure absente : historique des incidents non évalué"
   "1 minute": "1 minute"
@@ -243,6 +253,10 @@ patterns:
   - ['CrashLoopBackOff, (\d+) restarts, last reason (.*)', "redémarre en boucle, $1 redémarrages, dernière raison $2"]
   - ['OOMKilled again (.+) ago, (\d+) restarts', "nouvel arrêt par manque de mémoire (OOMKilled) il y a $1, $2 redémarrages"]
   - ['p99 (\d+) % over (.+)', "99e centile de la mémoire à $1 % de la limite sur $2"]
+  - ['now at (\d+) % of the limit, limit reached in about (.+), between (.+) and more than (.+)', "à $1 % de la limite, atteinte dans environ $2, entre $3 et plus de $4"]
+  - ['now at (\d+) % of the limit, limit reached in about (.+), between (.+) and (.+)', "à $1 % de la limite, atteinte dans environ $2, entre $3 et $4"]
+  - ['now at (\d+) % of the limit, (.+): the trend is not steady, no date shown', "à $1 % de la limite, $2 : tendance instable, pas de date"]
+  - ['rising, now at (\d+) % of the limit, too far to date: (.+) of history allow a date up to (.+) ahead', "en hausse, à $1 % de la limite, trop loin pour une date : $2 d'historique permettent une date à $3 au plus"]
   - ['rising, now at (\d+) % of the limit, (.+) of history', "en hausse, à $1 % de la limite, $2 d'historique"]
   - ['rising, now at (\d+) % of the limit', "en hausse, à $1 % de la limite"]
   - ['now at (\d+) % of the limit, limit reached in about (.+)', "à $1 % de la limite, atteinte dans environ $2"]

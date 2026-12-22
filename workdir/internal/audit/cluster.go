@@ -106,6 +106,8 @@ type Series struct {
 	NodeMemBytes map[string][]failuremodes.Sample
 	// DiskUsed is used over size per node:mountpoint.
 	DiskUsed map[string][]failuremodes.Sample
+	// VolumeUsed is used over capacity per ns/persistentvolumeclaim.
+	VolumeUsed map[string][]failuremodes.Sample
 	// QuotaUsed is used over hard per ns/quota/resource.
 	QuotaUsed map[string][]failuremodes.Sample
 }
@@ -115,5 +117,6 @@ const (
 	QueryContainerMem = `max by (namespace, pod, container) (container_memory_working_set_bytes{container!="",container!="POD"})`
 	QueryNodeMem      = `sum by (node) (container_memory_working_set_bytes{container!="",container!="POD"})`
 	QueryDiskUsed     = `1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"}`
+	QueryVolumeUsed   = `max by (namespace, persistentvolumeclaim) (1 - kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes)`
 	QueryQuotaUsed    = `kube_resourcequota{type="used"} / on (namespace, resourcequota, resource) kube_resourcequota{type="hard"}`
 )

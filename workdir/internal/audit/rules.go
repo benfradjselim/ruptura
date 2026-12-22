@@ -18,6 +18,7 @@ const (
 	CardCrashLoop      = "crash-loop"
 	CardDiskFilling    = "node-filesystem-filling"
 	CardOvercommit     = "eviction-node-memory-pressure"
+	CardVolumeFilling  = "persistent-volume-filling"
 	CardQuotaExhausted = "resource-quota-exhausted"
 	CardNoLimitRange   = "namespace-without-limitrange"
 	CardPDBBlocksDrain = "pdb-blocks-drain"
@@ -49,6 +50,7 @@ func Evaluate(c Cluster) (risks, findings []Risk, ongoing []Ongoing) {
 	add(limitBelowPeak(c))
 	add(memoryToLimit(c))
 	add(diskFilling(c))
+	add(volumeFilling(c))
 	add(overcommit(c))
 	add(quotaExhausted(c))
 	add(noLimitRange(c))
@@ -263,7 +265,24 @@ func diskFilling(c Cluster) []Risk {
 			Evidence: []Evidence{{Query: QueryDiskUsed}},
 			Action:   "Find what writes (logs, images, emptyDir), clean images, or grow the disk before the deadline",
 		}
-		if risk, ok := trendRisk(base, c.Series.DiskUsed[key], FloorDiskTrend, c.Now); ok {
+		if risk, ok := horizonTrend(base, c.Series.DiskUsed[key], FloorDiskTrend, c.Now); ok {
+			out = append(out, risk)
+		}
+	}
+	return out
+}
+
+// NS3: a persistent volume that fills up, with the date.
+func volumeFilling(c Cluster) []Risk {
+	var out []Risk
+	for _, key := range sortedKeys(c.Series.VolumeUsed) {
+		base := Risk{
+			ID: "NS3", Level: LevelNamespace, Target: key, Card: CardVolumeFilling,
+			Summary:  "persistent volume is filling up: writes fail when it is full",
+			Evidence: []Evidence{{Query: QueryVolumeUsed}},
+			Action:   "Clean what the application writes or grow the volume before the deadline",
+		}
+		if risk, ok := horizonTrend(base, c.Series.VolumeUsed[key], FloorDiskTrend, c.Now); ok {
 			out = append(out, risk)
 		}
 	}

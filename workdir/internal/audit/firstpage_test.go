@@ -237,6 +237,11 @@ func TestTranslate(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"rising, now at 81 % of the limit, 5 hours of history", "en hausse, à 81 % de la limite, 5 heures d'historique"},
 		{"shop/web calls it (12.5 calls/min observed)", "shop/web l'appelle (12.5 appels/min observés)"},
+		{"now at 84 % of the limit, limit reached in about 6 hours, between 5 hours and more than 12 hours", "à 84 % de la limite, atteinte dans environ 6 heures, entre 5 heures et plus de 12 heures"},
+		{"now at 84 % of the limit, limit reached in about 6 hours, between 5 hours and 7 hours", "à 84 % de la limite, atteinte dans environ 6 heures, entre 5 heures et 7 heures"},
+		{"now at 84 % of the limit, the rise comes and goes: the trend is not steady, no date shown", "à 84 % de la limite, la hausse va et vient : tendance instable, pas de date"},
+		{"rising, now at 60 % of the limit, too far to date: 5 days of history allow a date up to 2 days ahead", "en hausse, à 60 % de la limite, trop loin pour une date : 5 jours d'historique permettent une date à 2 jours au plus"},
+		{missingSeries("volume risks"), "mesure absente : risques de volume non évalués"},
 		{"something nobody translated", "something nobody translated"},
 		{"Set a memory limit of at least api: 256Mi; the change restarts the pods", "Fixer une limite de mémoire d'au moins api: 256Mi ; ce changement redémarre les pods"},
 	}

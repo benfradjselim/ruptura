@@ -27,6 +27,7 @@ const (
 	classContainerMem = "cm"
 	classNodeMem      = "nm"
 	classDisk         = "du"
+	classVolume       = "pv"
 	classQuota        = "qu"
 )
 
@@ -42,7 +43,7 @@ type SampleStore interface {
 func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Discovery, now time.Time) (Cluster, []Gap) {
 	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Acknowledged: map[string]string{}, Has: d.Has, PromURL: d.PromURL,
 		Series: Series{ContainerMem: map[string][]failuremodes.Sample{}, NodeMemBytes: map[string][]failuremodes.Sample{},
-			DiskUsed: map[string][]failuremodes.Sample{}, QuotaUsed: map[string][]failuremodes.Sample{}}}
+			DiskUsed: map[string][]failuremodes.Sample{}, VolumeUsed: map[string][]failuremodes.Sample{}, QuotaUsed: map[string][]failuremodes.Sample{}}}
 	gaps := readObjects(ctx, kube, &c)
 	if prom != nil {
 		gaps = append(gaps, readSeries(ctx, prom, d, &c)...)
@@ -150,6 +151,8 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 				}
 				return nodeOf(l, byIP) + ":" + l["mountpoint"]
 			}},
+		{"kubelet_volume_stats_capacity_bytes", QueryVolumeUsed, c.Series.VolumeUsed,
+			func(l map[string]string) string { return joinLabels(l, "namespace", "persistentvolumeclaim") }},
 		{"kube_resourcequota", QueryQuotaUsed, c.Series.QuotaUsed,
 			func(l map[string]string) string { return joinLabels(l, "namespace", "resourcequota", "resource") }},
 	}
@@ -163,7 +166,7 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 			gaps = append(gaps, Gap{What: q.need, Reason: "range query failed: " + err.Error()})
 			continue
 		}
-		for _, s := range result {
+		for _, s := range onePerDisk(result, byIP) {
 			key := q.key(s.Labels)
 			samples := toSamples(s.Points)
 			if !validKey(key) || len(samples) == 0 {
@@ -173,6 +176,30 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 		}
 	}
 	return gaps
+}
+
+// mainMount is the mountpoint that names a disk mounted at several places: it
+// is the one that fills on a node.
+const mainMount = "/var"
+
+// onePerDisk keeps one series per node and device: a disk mounted at several
+// places is still one disk. Series without a device are kept as they are.
+func onePerDisk(series []sources.RangeSeries, byIP map[string]string) []sources.RangeSeries {
+	names := map[string]string{}
+	disk := func(l map[string]string) string { return nodeOf(l, byIP) + "|" + l["device"] }
+	for _, s := range series {
+		mount := s.Labels["mountpoint"]
+		if known, seen := names[disk(s.Labels)]; !seen || mount == mainMount || (known != mainMount && mount < known) {
+			names[disk(s.Labels)] = mount
+		}
+	}
+	var out []sources.RangeSeries
+	for _, s := range series {
+		if s.Labels["device"] == "" || s.Labels["mountpoint"] == names[disk(s.Labels)] {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // nodeOf names the node of a node-exporter series: its node label when the
@@ -253,6 +280,7 @@ func mergeOwn(store SampleStore, c *Cluster, now time.Time) []Gap {
 		{classContainerMem, c.Series.ContainerMem},
 		{classNodeMem, c.Series.NodeMemBytes},
 		{classDisk, c.Series.DiskUsed},
+		{classVolume, c.Series.VolumeUsed},
 		{classQuota, c.Series.QuotaUsed},
 	}
 	failed := 0

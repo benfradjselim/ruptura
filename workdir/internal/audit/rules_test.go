@@ -206,7 +206,7 @@ func TestW4Recurrent(t *testing.T) {
 
 func TestN1DiskFilling(t *testing.T) {
 	c := Cluster{Now: now, Series: Series{DiskUsed: map[string][]failuremodes.Sample{
-		"n1:/var": line(25, time.Hour, 0.6, 0.01), // 24 h, 84 %, 16 h left
+		"n1:/var": line(25, time.Hour, 0.7, 0.01), // 24 h, 94 %, 6 h left
 		"n2:/":    line(25, time.Hour, 0.3, 0),
 	}}}
 

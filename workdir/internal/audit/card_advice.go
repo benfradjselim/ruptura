@@ -55,6 +55,8 @@ func objectAdvice(rule string, s involved) Advice {
 		return Advice{Cause: "Something keeps writing on this disk: logs, images or emptyDir volumes", Command: "oc get --raw /api/v1/nodes/" + node + "/proxy/stats/summary", Effect: "Disk use levels off and the deadline goes away"}
 	case "N2":
 		return Advice{Cause: "The pods of the node may use more memory than it has", Command: "oc describe node " + node, Effect: "Under memory pressure fewer pods are evicted, and not the important ones first"}
+	case "NS3":
+		return Advice{Cause: "The application keeps writing on this volume without removing old data", Command: "oc describe pvc " + name + " -n " + first, Effect: "Volume use levels off and the deadline goes away"}
 	case "NS1":
 		return Advice{Cause: "The namespace keeps using more of its quota", Command: "oc describe quota " + name + " -n " + first, Effect: "New pods keep being accepted"}
 	case "NS2":

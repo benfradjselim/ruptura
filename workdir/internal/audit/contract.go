@@ -32,7 +32,7 @@ func withScope(r Report) Report {
 // covered is the longest time the samples of one series cover.
 func (s Series) covered() time.Duration {
 	var longest time.Duration
-	for _, class := range []map[string][]failuremodes.Sample{s.ContainerMem, s.NodeMemBytes, s.DiskUsed, s.QuotaUsed} {
+	for _, class := range []map[string][]failuremodes.Sample{s.ContainerMem, s.NodeMemBytes, s.DiskUsed, s.VolumeUsed, s.QuotaUsed} {
 		for _, samples := range class {
 			longest = max(longest, span(samples))
 		}
