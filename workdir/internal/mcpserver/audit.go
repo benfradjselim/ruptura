@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -29,16 +30,26 @@ type auditReport struct {
 	Type        string         `json:"type"`
 	GeneratedAt string         `json:"generatedAt"`
 	Coverage    map[string]any `json:"coverage"`
-	Ongoing     []struct {
-		Card   string `json:"card"`
-		Level  string `json:"level"`
-		Target string `json:"target"`
-		Action string `json:"action"`
-	} `json:"ongoing"`
-	Risks    []auditRisk    `json:"risks"`
-	Findings []auditRisk    `json:"findings"`
+	Ongoing     []auditOngoing `json:"ongoing"`
+	Risks       []auditRisk    `json:"risks"`
+	Findings    []auditRisk    `json:"findings"`
+	Platform    struct {
+		Counts map[string]int `json:"counts"`
+	} `json:"platform"`
+	Ruptura struct {
+		Ongoing  []auditOngoing `json:"ongoing"`
+		Risks    []auditRisk    `json:"risks"`
+		Findings []auditRisk    `json:"findings"`
+	} `json:"ruptura"`
 	Changes  map[string]any `json:"changes"`
 	Outcomes map[string]any `json:"outcomes"`
+}
+
+type auditOngoing struct {
+	Card   string `json:"card"`
+	Level  string `json:"level"`
+	Target string `json:"target"`
+	Action string `json:"action"`
 }
 
 type auditRisk struct {
@@ -70,6 +81,7 @@ type ReportOutput struct {
 	Ongoing     int            `json:"ongoing" jsonschema:"failures already there"`
 	Deadlines   int            `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
 	Findings    int            `json:"configurationFindings"`
+	Platform    map[string]int `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
 	Coverage    map[string]any `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
 	Changes     map[string]any `json:"changes"`
 	Outcomes    map[string]any `json:"outcomes" jsonschema:"predicted, missed and not happened"`
@@ -101,8 +113,11 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 					*m = map[string]any{}
 				}
 			}
-			return nil, ReportOutput{ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing), Deadlines: len(r.Risks),
-				Findings: len(r.Findings), Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
+			if r.Platform.Counts == nil {
+				r.Platform.Counts = map[string]int{}
+			}
+			return nil, ReportOutput{ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
+				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
 		})
 
 	mcp.AddTool(server, &mcp.Tool{Name: "list_findings", Title: "List audit findings", Annotations: readOnly,
@@ -120,13 +135,13 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 
 func flatten(r auditReport) []AuditFinding {
 	var out []AuditFinding
-	for _, o := range r.Ongoing {
+	for _, o := range slices.Concat(r.Ongoing, r.Ruptura.Ongoing) {
 		out = append(out, AuditFinding{Section: "ongoing", Level: o.Level, Target: o.Target, Card: o.Card, Action: o.Action})
 	}
 	for _, section := range []struct {
 		name  string
 		risks []auditRisk
-	}{{"deadline", r.Risks}, {"configuration", r.Findings}} {
+	}{{"deadline", slices.Concat(r.Risks, r.Ruptura.Risks)}, {"configuration", slices.Concat(r.Findings, r.Ruptura.Findings)}} {
 		for _, k := range section.risks {
 			out = append(out, AuditFinding{Section: section.name, ID: k.ID, Level: k.Level, Target: k.Target, Card: k.Card,
 				Severity: k.Severity, Summary: k.Summary, Deadline: k.Deadline, Confidence: k.Confidence,

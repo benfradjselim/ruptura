@@ -61,10 +61,13 @@ func startAudit(ctx context.Context, store *storage.Store, port int, apiKey stri
 			ongoing, risks := engineToAudit(failures, time.Now())
 			return ongoing, risks, nil
 		}}
-	if name := os.Getenv(instanceNameEnv); name != "" {
-		if ns, err := os.ReadFile(namespaceFile); err == nil {
-			runner.Writer = &audit.CRWriter{Kube: kube, Namespace: strings.TrimSpace(string(ns)), InstanceName: name, InstanceUID: os.Getenv(instanceUIDEnv)}
-		}
+	if ns, err := os.ReadFile(namespaceFile); err != nil {
+		logger.Default.Warn("audit: own namespace not known, no RupturaReport is written", "err", err)
+	} else {
+		runner.Namespace = strings.TrimSpace(string(ns))
+	}
+	if name := os.Getenv(instanceNameEnv); name != "" && runner.Namespace != "" {
+		runner.Writer = &audit.CRWriter{Kube: kube, Namespace: runner.Namespace, InstanceName: name, InstanceUID: os.Getenv(instanceUIDEnv)}
 	}
 	go runner.Run(ctx)
 	return &auditAPI{runner: runner, store: store}

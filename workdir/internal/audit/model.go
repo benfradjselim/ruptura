@@ -67,7 +67,7 @@ type Risk struct {
 	ReadyAt     *time.Time `json:"readyAt,omitempty"`
 	History     Duration   `json:"history,omitempty"`
 	Evidence    []Evidence `json:"evidence,omitempty"`
-	Action      string     `json:"action"`
+	Action      string     `json:"action,omitempty"`
 	Exposed     []string   `json:"exposed,omitempty"`
 	// Rules are the rules that name this workload, the one that speaks first.
 	Rules []string `json:"rules,omitempty"`
@@ -201,6 +201,20 @@ type Outcomes struct {
 	Items          []Outcome `json:"items,omitempty"`
 }
 
+// Posture counts, per rule, the configuration findings on the platform. They
+// carry no action: the platform sets its own limits.
+type Posture struct {
+	Counts map[string]int `json:"counts"`
+	Items  []Risk         `json:"items"`
+}
+
+// Own is what the audit finds on Ruptura itself.
+type Own struct {
+	Ongoing  []Ongoing `json:"ongoing"`
+	Risks    []Risk    `json:"risks"`
+	Findings []Risk    `json:"findings"`
+}
+
 // Report is a full predictive audit report.
 type Report struct {
 	ID           string    `json:"id"`
@@ -211,6 +225,8 @@ type Report struct {
 	Ongoing      []Ongoing `json:"ongoing"`
 	Risks        []Risk    `json:"risks"`
 	Findings     []Risk    `json:"findings"`
+	Platform     Posture   `json:"platform"`
+	Ruptura      Own       `json:"ruptura"`
 	Changes      Changes   `json:"changes"`
 	Outcomes     Outcomes  `json:"outcomes"`
 }

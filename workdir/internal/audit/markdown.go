@@ -14,44 +14,13 @@ func Markdown(r Report) string {
 	fmt.Fprintf(&b, "Generated %s. %s.\n\n", r.GeneratedAt.UTC().Format(time.RFC3339), r.Coverage.Calibration)
 
 	b.WriteString("## Ongoing failures\n\n")
-	if len(r.Ongoing) == 0 {
-		b.WriteString("None detected now.\n\n")
-	}
-	for _, o := range r.Ongoing {
-		forgotten := ""
-		if o.Forgotten {
-			forgotten = " (left alone for a while)"
-		}
-		fmt.Fprintf(&b, "- **%s** `%s` %s%s. %s Action: %s\n", o.Level, o.Target, o.Card, forgotten, strings.Join(o.Evidence, "; "), o.Action)
-	}
-	if len(r.Ongoing) > 0 {
-		b.WriteString("\n")
-	}
-
+	writeOngoing(&b, r.Ongoing, "None detected now.\n\n")
 	b.WriteString("## Risks with a deadline\n\n")
-	if len(r.Risks) == 0 {
-		b.WriteString("None found.\n\n")
-	} else {
-		b.WriteString("| Id | Level | Target | Deadline | Confidence | Summary | Action |\n|---|---|---|---|---|---|---|\n")
-		for _, k := range r.Risks {
-			fmt.Fprintf(&b, "| %s | %s | `%s` | %s | %s | %s | %s |\n", k.ID, k.Level, k.Target, deadlineText(k, r.GeneratedAt), orNone(k.Confidence), k.Summary, k.Action)
-		}
-		b.WriteString("\n")
-	}
-
+	writeRisks(&b, r.Risks, r.GeneratedAt)
 	b.WriteString("## Configuration findings\n\n")
-	if len(r.Findings) == 0 {
-		b.WriteString("None found.\n\n")
-	}
-	for _, f := range r.Findings {
-		fmt.Fprintf(&b, "- **%s** %s `%s`: %s. Action: %s\n", f.ID, f.Level, f.Target, f.Summary, f.Action)
-		if len(f.Exposed) > 0 {
-			fmt.Fprintf(&b, "  Exposed first: %s\n", strings.Join(f.Exposed, ", "))
-		}
-	}
-	if len(r.Findings) > 0 {
-		b.WriteString("\n")
-	}
+	writeFindings(&b, r.Findings)
+	writePlatform(&b, r.Platform)
+	writeOwn(&b, r.Ruptura, r.GeneratedAt)
 
 	b.WriteString("## Coverage\n\n")
 	fmt.Fprintf(&b, "Platform %s %s, %d nodes. Prometheus: %s, retention %s.\n\n", r.Coverage.Platform, r.Coverage.Version, r.Coverage.Nodes, orNone(r.Coverage.Prometheus), orNone(r.Coverage.Retention))
@@ -71,6 +40,69 @@ func Markdown(r Report) string {
 	fmt.Fprintf(&b, "Predicted %d, missed %d, announced but not happened %d.\n", r.Outcomes.Predicted, r.Outcomes.Missed, r.Outcomes.NotHappened)
 	fmt.Fprintf(&b, "Not scored: %d failures already ongoing, with %d more occurrences nobody announced.\n", r.Outcomes.AlreadyOngoing, r.Outcomes.Recurrences)
 	return b.String()
+}
+
+func writeOngoing(b *strings.Builder, ongoing []Ongoing, none string) {
+	if len(ongoing) == 0 {
+		b.WriteString(none)
+		return
+	}
+	for _, o := range ongoing {
+		forgotten := ""
+		if o.Forgotten {
+			forgotten = " (left alone for a while)"
+		}
+		fmt.Fprintf(b, "- **%s** `%s` %s%s. %s Action: %s\n", o.Level, o.Target, o.Card, forgotten, strings.Join(o.Evidence, "; "), o.Action)
+	}
+	b.WriteString("\n")
+}
+
+func writeRisks(b *strings.Builder, risks []Risk, now time.Time) {
+	if len(risks) == 0 {
+		b.WriteString("None found.\n\n")
+		return
+	}
+	b.WriteString("| Id | Level | Target | Deadline | Confidence | Summary | Action |\n|---|---|---|---|---|---|---|\n")
+	for _, k := range risks {
+		fmt.Fprintf(b, "| %s | %s | `%s` | %s | %s | %s | %s |\n", k.ID, k.Level, k.Target, deadlineText(k, now), orNone(k.Confidence), k.Summary, k.Action)
+	}
+	b.WriteString("\n")
+}
+
+func writeFindings(b *strings.Builder, findings []Risk) {
+	if len(findings) == 0 {
+		b.WriteString("None found.\n\n")
+		return
+	}
+	for _, f := range findings {
+		fmt.Fprintf(b, "- **%s** %s `%s`: %s. Action: %s\n", f.ID, f.Level, f.Target, f.Summary, f.Action)
+		if len(f.Exposed) > 0 {
+			fmt.Fprintf(b, "  Exposed first: %s\n", strings.Join(f.Exposed, ", "))
+		}
+	}
+	b.WriteString("\n")
+}
+
+// writePlatform counts the platform posture; the JSON report lists it.
+func writePlatform(b *strings.Builder, p Posture) {
+	if len(p.Items) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "## Platform\n\n%d workloads without a memory limit and %d namespaces without a LimitRange belong to the platform. No action is advised; the JSON report lists them.\n\n", p.Counts["W1"], p.Counts["NS2"])
+}
+
+func writeOwn(b *strings.Builder, o Own, now time.Time) {
+	if len(o.Ongoing)+len(o.Risks)+len(o.Findings) == 0 {
+		return
+	}
+	b.WriteString("## Ruptura itself\n\n")
+	writeOngoing(b, o.Ongoing, "")
+	if len(o.Risks) > 0 {
+		writeRisks(b, o.Risks, now)
+	}
+	if len(o.Findings) > 0 {
+		writeFindings(b, o.Findings)
+	}
 }
 
 func deadlineText(k Risk, now time.Time) string {

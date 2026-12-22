@@ -22,6 +22,8 @@ type Input struct {
 	PreviousPass *Report
 	// OOMKills is the last OOM kill of each workload.
 	OOMKills map[string]time.Time
+	// SelfNamespace is the namespace the engine runs in.
+	SelfNamespace string
 	// Incomplete marks a pass that could not read every failure.
 	Incomplete bool
 }
@@ -48,7 +50,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
 	report.Outcomes, ledger = score(in, risks, in.Ongoing, ledger)
-	return report, ledger
+	return splitBlocks(report, in.SelfNamespace), ledger
 }
 
 func sortRisks(in []Risk) []Risk {
@@ -117,7 +119,7 @@ func diff(prev, prevPass *Report, risks, findings []Risk, ongoing []Ongoing) Cha
 	before := calibrations(prev)
 	if prev != nil {
 		changes.Previous = prev.ID
-		for _, o := range prev.Ongoing {
+		for _, o := range prev.allOngoing() {
 			for _, key := range o.keys() {
 				before[key] = ""
 			}
@@ -152,7 +154,7 @@ func calibrations(r *Report) map[string]string {
 	if r == nil {
 		return out
 	}
-	for _, x := range append(append([]Risk(nil), r.Risks...), r.Findings...) {
+	for _, x := range r.allRisks() {
 		for _, key := range x.keys() {
 			out[key] = x.Calibration
 		}

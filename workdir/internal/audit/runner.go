@@ -53,6 +53,8 @@ type Runner struct {
 	Log      Logger
 	Now      func() time.Time
 	Discover func(ctx context.Context) Discovery
+	// Namespace is the one the engine runs in.
+	Namespace string
 
 	mu        sync.RWMutex
 	latest    *Report
@@ -148,7 +150,7 @@ func (r *Runner) Pass(ctx context.Context) {
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()
