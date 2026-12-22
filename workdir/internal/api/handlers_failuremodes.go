@@ -104,16 +104,6 @@ func applyCrashLoop(state string, risk float64, restarts int) (string, float64) 
 // applyEstimate raises a workload's state and risk from its time to failure.
 // It never lowers a state or a risk that is already higher.
 func applyEstimate(state string, risk float64, est failuremodes.Estimate, horizon time.Duration) (string, float64) {
-	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
-		// Growth past a usual level is a warning at most: no limit kills the pod.
-		if est.ETF > riskHorizon && est.ETF > horizon {
-			return state, risk
-		}
-		if state != "critical" {
-			state = "degraded"
-		}
-		return state, math.Max(risk, conditionRisk)
-	}
 	if est.Mode == failuremodes.ModeStartupStuck || est.Mode == failuremodes.ModeOOMKilled {
 		return "critical", math.Max(risk, crashLoopRisk)
 	}
@@ -146,7 +136,7 @@ func applyEstimate(state string, risk float64, est failuremodes.Estimate, horizo
 // saturation forecast beyond the cut applyEstimate uses, so a failure days away
 // is never listed or sent to Alertmanager.
 func reportedEstimate(est failuremodes.Estimate, horizon time.Duration) *failuremodes.Estimate {
-	if (est.Mode == failuremodes.ModeSaturation || est.Mode == failuremodes.ModeMemoryBeyondUsual) && est.ETF > riskHorizon && est.ETF > horizon {
+	if est.Mode == failuremodes.ModeSaturation && est.ETF > riskHorizon && est.ETF > horizon {
 		return nil
 	}
 	return &est
@@ -155,9 +145,6 @@ func reportedEstimate(est failuremodes.Estimate, horizon time.Duration) *failure
 func estimateAction(est failuremodes.Estimate) string {
 	if est.LeakLoop() {
 		return "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill"
-	}
-	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
-		return "Set a memory limit, or find why memory grows past its usual level"
 	}
 	if est.Mode == failuremodes.ModeReplicaDivergence {
 		return "Restart or delete pod " + podName(est.Pod) + ", the only replica growing, and check its node and its state"
@@ -192,11 +179,6 @@ func estimateAction(est failuremodes.Estimate) string {
 	return "Review the memory limit or restart the pod before it is killed"
 }
 
-// mebibytes rounds bytes to whole MiB.
-func mebibytes(bytes float64) int {
-	return int(math.Round(bytes / 1024 / 1024))
-}
-
 // podName drops the namespace of a namespace/pod key.
 func podName(pod string) string {
 	if i := strings.LastIndex(pod, "/"); i >= 0 {
@@ -212,9 +194,6 @@ func estimateHeadline(name string, est failuremodes.Estimate) string {
 	}
 	if est.LeakLoop() {
 		return fmt.Sprintf("%s keeps crashing because it leaks memory: memory limit in %d min.", name, int(math.Round(est.ETF.Minutes())))
-	}
-	if est.Mode == failuremodes.ModeMemoryBeyondUsual {
-		return fmt.Sprintf("%s has no memory limit and is projected to pass its usual level of %d MiB in %d minutes.", name, mebibytes(est.Ceiling), int(math.Round(est.ETF.Minutes())))
 	}
 	if est.Mode == failuremodes.ModeReplicaDivergence {
 		return fmt.Sprintf("%s pod %s is projected to reach its memory limit in %d minutes, unlike its replicas.", name, podName(est.Pod), int(math.Round(est.ETF.Minutes())))

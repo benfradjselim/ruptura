@@ -226,7 +226,8 @@ func (t *Tracker) ObserveCondition(workload, pod string, at time.Time, ratio flo
 }
 
 // Worst returns the most urgent fresh estimate across a workload's pods and
-// modes. An imminent failure outranks a condition already in progress, which
+// modes, except memory beyond a usual level, which no failure follows (see
+// Unusual). An imminent failure outranks a condition already in progress, which
 // outranks a slower projection.
 func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 	t.mu.Lock()
@@ -262,7 +263,7 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			continue
 		}
 		explained := (regressing && t.versions[pod] == regression.Version) || (!regressing && diverging && pod == divergent.Pod)
-		if state.valid && now.Sub(state.seen) <= estimateMaxAge && !(explained && state.estimate.Mode == ModeSaturation) && !state.retiring {
+		if state.fresh(now) && state.estimate.Mode != ModeMemoryBeyondUsual && !(explained && state.estimate.Mode == ModeSaturation) {
 			consider(state.estimate)
 		}
 		if state.condValid && now.Sub(state.condSeen) <= estimateMaxAge && !state.retiring {
@@ -333,7 +334,7 @@ func (t *Tracker) saturationLocked(workload string, now time.Time) (Estimate, bo
 	var best Estimate
 	found := false
 	for _, state := range t.pods {
-		if state.workload != workload || !state.valid || state.retiring || now.Sub(state.seen) > estimateMaxAge {
+		if state.workload != workload || !state.fresh(now) {
 			continue
 		}
 		if state.estimate.Mode == ModeSaturation && (!found || state.estimate.ETF < best.ETF) {

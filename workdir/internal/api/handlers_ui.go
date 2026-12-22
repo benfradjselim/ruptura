@@ -33,6 +33,7 @@ type fleetHost struct {
 	ETFSeconds   int            `json:"etf_seconds,omitempty"`
 	FailureMode  string         `json:"failure_mode,omitempty"`
 	Failure      *FailureResult `json:"failure,omitempty"`
+	Notice       *Notice        `json:"notice,omitempty"`
 }
 
 // crashLoopRestartThreshold is the restart count at which a workload counts
@@ -139,6 +140,7 @@ func (h *Handlers) buildFleet() fleetResponse {
 			Host: name, State: state, Risk: risk, RestartCount: restarts,
 			ETFSeconds: etfSeconds, FailureMode: failureMode,
 			Failure: failureResult(name, state, estimate, stateRestarts >= crashLoopRestartThreshold),
+			Notice:  h.workloadNotice(name, now),
 		})
 	}
 	order := map[string]int{"critical": 0, "degraded": 1, "healthy": 2, "unknown": 3}

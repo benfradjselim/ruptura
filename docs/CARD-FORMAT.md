@@ -184,7 +184,7 @@ Engine cards are named with their `kind`. A Go detector is listed only when no e
 
 Go code that runs outside any card:
 
-- `beyond.go`, mode `memory_beyond_usual`: pods with no memory limit growing past the usual level of their workload. No public card.
+- `beyond.go`, mode `memory_beyond_usual`: pods with no memory limit growing past the usual level of their workload. Information only (`notice` in `/api/v2/fleet`), because no failure follows. No public card.
 - `journal:` (restarts, evictions, CrashLoopBackOff, full PVCs) and `roles:` feed the detectors above; `signals:` holds the memory saturation and CPU throttling queries.
 
 ## Decisions (13 December 2026)
