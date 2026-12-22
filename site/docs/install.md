@@ -154,7 +154,7 @@ Kubernetes then removes what the operator created for each instance: the engine 
 kubectl delete -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
 ```
 
-This removes the operator, its permissions, both resource definitions and the namespace `ruptura-system` with everything in it. Deleting the resource definitions deletes the remaining instances and reports, so step 2 alone also works.
+This removes the operator, its permissions, both resource definitions and the namespace `ruptura-system` with everything in it. Deleting the resource definitions also deletes the remaining instances and reports. Keep the order of the steps: when step 2 runs first, right after an upgrade of the operator, Kubernetes can miss the deletion and leave the objects of the instance, engine included. [Remove them by label](#objects-left-after-the-operator).
 
 ### 3. What stays
 
@@ -175,6 +175,17 @@ kubectl get all,pvc,secret,configmap,serviceaccount,role,rolebinding --all-names
 ```
 
 The namespace you created for the instance still shows its `default` ServiceAccount and `kube-root-ca.crt`: Kubernetes makes them in every namespace.
+
+### Objects left after the operator
+
+Once every instance and the operator are deleted, this removes whatever the operator created, in all namespaces, **volume claims and history included**:
+
+```bash
+kubectl delete deployments,daemonsets,services,secrets,configmaps,serviceaccounts,persistentvolumeclaims,roles,rolebindings,leases --all-namespaces -l app.kubernetes.io/managed-by=ruptura-operator
+kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
+```
+
+On OpenShift, add `routes` to the first command.
 
 ### Instance stuck in Terminating
 
