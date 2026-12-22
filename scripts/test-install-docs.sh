@@ -37,6 +37,12 @@ inventory() {
     sort -u
 }
 
+# show_owners prints who owns the objects of the instance, to explain a leftover.
+show_owners() {
+  kubectl -n ruptura get deployments,services,secrets,serviceaccounts,persistentvolumeclaims,roles,rolebindings --ignore-not-found \
+    -o jsonpath='{range .items[*]}{.kind}{"/"}{.metadata.name}{" owners="}{.metadata.ownerReferences[*].kind}{" "}{.metadata.ownerReferences[*].uid}{"\n"}{end}'
+}
+
 # expect_clean waits until the cluster is back to its inventory of before the
 # install, the namespace of the user apart.
 expect_clean() {
@@ -48,7 +54,11 @@ expect_clean() {
     [[ -z "$left" ]] && break
     sleep 5
   done
-  [[ -z "$left" ]] || fail "$1 left: $left"
+  if [[ -n "$left" ]]; then
+    show_owners
+    kubectl -n kube-system logs -l component=kube-controller-manager --tail=-1 | grep -i garbage | tail -40 || true
+    fail "$1 left: $left"
+  fi
   timeout 120 kubectl delete namespace ruptura || fail "$1: namespace ruptura stuck"
   echo "PASS: $1 leaves nothing"
 }
@@ -127,6 +137,8 @@ test_upgrade() {
   done
   [[ -z "$(kubectl -n ruptura get rupturainstance ruptura -o jsonpath='{.metadata.finalizers}')" ]] || fail "finalizer kept after the upgrade"
   [[ "$key" == "$(kubectl -n ruptura get secret ruptura-api-key -o jsonpath='{.data.api-key}' | sha256sum)" ]] || fail "the upgrade changed the API key"
+  kubectl -n ruptura get rupturainstance ruptura -o jsonpath='{.metadata.uid}{"\n"}'
+  show_owners
   delete_operator "deleting the operator after the upgrade is stuck"
   expect_clean "upgrade from $old_release, operator first"
 }
