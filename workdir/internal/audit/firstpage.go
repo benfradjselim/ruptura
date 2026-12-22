@@ -34,18 +34,21 @@ type FirstPage struct {
 	Cluster     string    `json:"cluster"`
 	GeneratedAt time.Time `json:"generatedAt"`
 	// Covered is the period the report looks at, zero when unknown.
-	Covered        Duration       `json:"covered"`
-	State          string         `json:"state"`
-	Reason         string         `json:"reason"`
-	Actions        []PageAction   `json:"actions"`
-	MoreActions    int            `json:"moreActions"`
-	Incidents      []PageIncident `json:"incidents"`
-	MoreIncidents  int            `json:"moreIncidents"`
-	Upcoming       []PageRisk     `json:"upcoming"`
-	MoreUpcoming   int            `json:"moreUpcoming"`
-	Forecasts      Forecasts      `json:"forecasts"`
-	NotChecked     []Gap          `json:"notChecked"`
-	MoreNotChecked int            `json:"moreNotChecked"`
+	Covered       Duration       `json:"covered"`
+	State         string         `json:"state"`
+	Reason        string         `json:"reason"`
+	Actions       []PageAction   `json:"actions"`
+	MoreActions   int            `json:"moreActions"`
+	Incidents     []PageIncident `json:"incidents"`
+	MoreIncidents int            `json:"moreIncidents"`
+	// MoreIncidentsPlatform is how many of MoreIncidents are on the platform;
+	// the others are on applications.
+	MoreIncidentsPlatform int        `json:"moreIncidentsPlatform"`
+	Upcoming              []PageRisk `json:"upcoming"`
+	MoreUpcoming          int        `json:"moreUpcoming"`
+	Forecasts             Forecasts  `json:"forecasts"`
+	NotChecked            []Gap      `json:"notChecked"`
+	MoreNotChecked        int        `json:"moreNotChecked"`
 }
 
 // PageAction is one thing to do.
@@ -102,6 +105,8 @@ func Page(r Report, lang string) FirstPage {
 		MoreActions: beyondPage(len(candidates)), MoreIncidents: beyondPage(len(incidents)),
 		MoreUpcoming: beyondPage(len(upcoming)), MoreNotChecked: beyondPage(len(gaps)),
 	}
+	platform, _ := partition(incidents[len(incidents)-page.MoreIncidents:], func(i Incident) bool { return scopeOf(i.Level, i.Workload) == ScopePlatform })
+	page.MoreIncidentsPlatform = len(platform)
 	page.State, page.Reason = pageState(lang, r, candidates, incidents, upcoming)
 	page.Actions = mapped(firstOf(candidates), func(c candidate) PageAction { return c.action(lang) })
 	page.Incidents = mapped(firstOf(incidents), func(i Incident) PageIncident {
@@ -181,12 +186,26 @@ func datedRisks(r Report) []Risk {
 // endedWithoutError is an incident type that is not a failure.
 const endedWithoutError = "container ended without error"
 
-// pageIncidents lists the incidents of every block, latest first. Containers
-// that ended without error come last.
+// incidentRank is the gravity of an incident: a node down, a workload still
+// down, a failure that ended, then what is not a failure.
+func incidentRank(i Incident) int {
+	switch {
+	case i.Type == endedWithoutError:
+		return 3
+	case i.Type == IncidentNodeDown:
+		return 0
+	case i.StillFailing:
+		return 1
+	}
+	return 2
+}
+
+// pageIncidents lists the incidents of every block, the gravest first, then
+// the most frequent.
 func pageIncidents(r Report) []Incident {
 	out := slices.Concat(r.Incidents.Items, r.Ruptura.Incidents)
 	slices.SortStableFunc(out, func(a, b Incident) int {
-		return cmp.Or(compareBool(b.Type == endedWithoutError, a.Type == endedWithoutError), b.Last.Compare(a.Last), cmp.Compare(a.Workload, b.Workload))
+		return cmp.Or(cmp.Compare(incidentRank(a), incidentRank(b)), cmp.Compare(b.Count, a.Count), b.Last.Compare(a.Last), cmp.Compare(a.Workload, b.Workload))
 	})
 	return out
 }

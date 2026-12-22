@@ -1,7 +1,7 @@
 <script>
   // The first page of the reliability audit: what to do first, what happened,
   // what is coming, how good the forecasts are and what was not checked.
-  import { forecastLabel, incidentLabel, periodLabel, stateLabel, utcLabel } from '../util/audit.js'
+  import { forecastLabel, incidentLabel, moreIncidentsLabel, periodLabel, stateLabel, utcLabel } from '../util/audit.js'
 
   export let page
 </script>
@@ -33,7 +33,7 @@
   <ul>
     {#each page.incidents as i}<li><strong>{i.target}</strong>: {incidentLabel(i)}</li>{/each}
   </ul>
-  {#if page.moreIncidents}<small>and {page.moreIncidents} more in the detail</small>{/if}
+  {#if page.moreIncidents}<small>{moreIncidentsLabel(page)}</small>{/if}
 
   <h3>Upcoming risks</h3>
   {#if page.upcoming.length === 0}<p>None.</p>{/if}

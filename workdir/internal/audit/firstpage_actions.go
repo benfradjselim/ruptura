@@ -78,12 +78,18 @@ func fromOngoing(o Ongoing, now time.Time) candidate {
 	if o.Kind != "predicted" {
 		c.when = now
 		c.failing = !blockedChanges[problemKey(o.Card)]
-		c.outage = c.failing && !degradations[problemKey(o.Card)]
+		c.outage = isOutage(o)
 	}
 	if c.failing {
 		c.severity = severityRank[SeverityCritical]
 	}
 	return c
+}
+
+// isOutage reports whether a workload, a node or the cluster stopped working.
+func isOutage(o Ongoing) bool {
+	key := problemKey(o.Card)
+	return o.Kind != "predicted" && !blockedChanges[key] && !degradations[key]
 }
 
 func fromRisk(k Risk) candidate {

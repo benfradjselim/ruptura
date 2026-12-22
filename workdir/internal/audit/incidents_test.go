@@ -234,3 +234,32 @@ func TestOwnerOfAPod(t *testing.T) {
 		})
 	}
 }
+
+func TestIncidentsAreGroupedByWorkloadAndCause(t *testing.T) {
+	h := history{from: now.Add(-24 * time.Hour), to: now, items: []occurrence{
+		{workload: "shop/web", level: LevelWorkload, reason: "ImagePullBackOff", at: now.Add(-2 * time.Hour), count: 2},
+		{workload: "shop/web", level: LevelWorkload, reason: "InvalidImageName", at: now.Add(-time.Hour), count: 1},
+		{workload: "shop/web", level: LevelWorkload, reason: "ImagePullBackOff", at: now.Add(-time.Minute), count: 3},
+	}}
+
+	got := newIncidents(h, Cluster{Now: now}, nil).Items
+
+	if len(got) != 2 || got[0].Count != 5 || got[1].Count != 1 || got[0].Cause == got[1].Cause {
+		t.Fatalf("incidents = %+v", got)
+	}
+}
+
+// A workload that is only slowed down, or expected to fail, is not failing.
+func TestIncidentStillFailingNeedsAnOutage(t *testing.T) {
+	h := history{from: now.Add(-24 * time.Hour), to: now, items: []occurrence{{workload: "shop/web", level: LevelWorkload, reason: "Error", at: now, count: 1}}}
+	for _, tt := range []struct {
+		card, kind string
+		want       bool
+	}{{"crash_loop", "detected", true}, {"cpu_throttling", "detected", false}, {"crash_loop", "predicted", false}} {
+		got := newIncidents(h, Cluster{Now: now}, []Ongoing{{Workload: "shop/web", Card: tt.card, Kind: tt.kind}}).Items
+
+		if got[0].StillFailing != tt.want {
+			t.Errorf("%s %s: still failing = %v", tt.kind, tt.card, got[0].StillFailing)
+		}
+	}
+}

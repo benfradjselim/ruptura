@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { humanDuration, deadlineLabel, forecastLabel, incidentLabel, levelLabel, pendingReason, periodLabel, stateLabel } from './audit.js'
+import { humanDuration, deadlineLabel, forecastLabel, incidentLabel, levelLabel, moreIncidentsLabel, pendingReason, periodLabel, stateLabel } from './audit.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
 
@@ -69,6 +69,12 @@ describe('first page labels', () => {
 
   it('scores nothing at the first pass', () => {
     expect(forecastLabel({ period: '0s', predicted: 0, missed: 0, falseAlerts: 0 })).toBe('First pass: nothing to score yet')
+  })
+
+  it('tells the platform from the applications in the incidents not shown', () => {
+    expect(moreIncidentsLabel({ moreIncidents: 190, moreIncidentsPlatform: 150 })).toBe('and 190 more in the detail: 150 platform, 40 applications')
+    expect(moreIncidentsLabel({ moreIncidents: 3 })).toBe('and 3 more in the detail')
+    expect(moreIncidentsLabel({ moreIncidents: 0, moreIncidentsPlatform: 0 })).toBe('')
   })
 
   it('gives a cause only when it is proven', () => {

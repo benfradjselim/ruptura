@@ -65,6 +65,20 @@ export function forecastLabel(f: AuditFirstPage['forecasts']): string {
   return `${f.predicted} predicted / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}`;
 }
 
+/** How many entries are not shown; empty when all are. */
+export function moreLabel(count: number): string {
+  return count > 0 ? `and ${count} more in the detail` : '';
+}
+
+/** What is not shown, the platform apart from the applications; empty when all is shown. */
+export function moreIncidentsLabel(page: Pick<AuditFirstPage, 'moreIncidents' | 'moreIncidentsPlatform'>): string {
+  if (!page.moreIncidents) return '';
+  const more = `and ${page.moreIncidents} more in the detail`;
+  // Reports stored by an engine before 8.10.2 do not have the split.
+  if (page.moreIncidentsPlatform === undefined) return more;
+  return `${more}: ${page.moreIncidentsPlatform} platform, ${page.moreIncidents - page.moreIncidentsPlatform} applications`;
+}
+
 /** What happened, how often, when last and why. */
 export function incidentLabel(i: AuditFirstPage['incidents'][number]): string {
   const times = `${i.count} time${i.count === 1 ? '' : 's'}`;

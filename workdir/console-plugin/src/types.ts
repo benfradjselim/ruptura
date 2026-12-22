@@ -136,6 +136,8 @@ export interface AuditFirstPage {
   moreActions: number;
   incidents: { target: string; type: string; count: number; last: string; cause?: string; causeProven: boolean }[];
   moreIncidents: number;
+  /** Left out by an engine before 8.10.2. */
+  moreIncidentsPlatform?: number;
   upcoming: { target: string; failure: string; date: string; confidence: string }[];
   moreUpcoming: number;
   forecasts: { period: string; predicted: number; missed: number; falseAlerts: number };

@@ -536,7 +536,7 @@ spec:
                   x-kubernetes-preserve-unknown-fields: true
                 incidents:
                   type: object
-                  description: Failures of the period really covered, one entry per workload and type.
+                  description: Failures of the period really covered, one entry per workload, type and cause.
                   x-kubernetes-preserve-unknown-fields: true
                 firstPage:
                   type: object

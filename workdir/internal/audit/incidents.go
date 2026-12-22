@@ -17,7 +17,8 @@ const (
 	IncidentNodeDown = "node not ready"
 )
 
-// Incident is every failure of one type on one workload over the period.
+// Incident is every failure of one type and cause on one workload over the
+// period.
 type Incident struct {
 	Workload string `json:"workload"`
 	Level    string `json:"level"`
@@ -28,7 +29,7 @@ type Incident struct {
 	Confirmed int       `json:"confirmed"`
 	First     time.Time `json:"first"`
 	Last      time.Time `json:"last"`
-	// StillFailing marks a workload that is also failing now.
+	// StillFailing marks a workload that is also down now, not only slowed.
 	StillFailing bool   `json:"stillFailing"`
 	Cause        string `json:"cause,omitempty"`
 	CauseProven  bool   `json:"causeProven"`
@@ -68,18 +69,18 @@ func kindOf(reason string) (typ, cause string) {
 	return kind.typ, kind.cause
 }
 
-// newIncidents groups a history by workload and type.
+// newIncidents groups a history by workload, type and cause.
 func newIncidents(h history, c Cluster, ongoing []Ongoing) Incidents {
 	occurrences := append(slices.Clone(h.items), lastTerminations(h, c)...)
 	failing := map[string]bool{}
 	for _, o := range ongoing {
-		failing[o.Workload] = true
+		failing[o.Workload] = failing[o.Workload] || isOutage(o)
 	}
-	type key struct{ workload, typ string }
+	type key struct{ workload, typ, cause string }
 	groups := map[key]Incident{}
 	for _, o := range occurrences {
 		typ, cause := kindOf(o.reason)
-		k := key{o.workload, typ}
+		k := key{o.workload, typ, cause}
 		i, seen := groups[k]
 		if !seen {
 			i = Incident{Workload: o.workload, Level: o.level, Type: typ, First: o.at, Last: o.at, StillFailing: failing[o.workload]}
@@ -95,7 +96,7 @@ func newIncidents(h history, c Cluster, ongoing []Ongoing) Incidents {
 		out.Items = append(out.Items, i)
 	}
 	slices.SortFunc(out.Items, func(a, b Incident) int {
-		return cmp.Or(b.Last.Compare(a.Last), cmp.Compare(b.Count, a.Count), cmp.Compare(a.Workload, b.Workload), cmp.Compare(a.Type, b.Type))
+		return cmp.Or(b.Last.Compare(a.Last), cmp.Compare(b.Count, a.Count), cmp.Compare(a.Workload, b.Workload), cmp.Compare(a.Type, b.Type), cmp.Compare(a.Cause, b.Cause))
 	})
 	return out
 }

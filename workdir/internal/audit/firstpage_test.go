@@ -300,3 +300,34 @@ func TestDiscover_ClusterName(t *testing.T) {
 		})
 	}
 }
+
+// The five incidents shown are the gravest, then the most frequent; the rest is
+// one line that tells the platform from the applications.
+func TestFirstPage_IncidentOrder(t *testing.T) {
+	incident := func(workload, typ string, count int, failing bool, ago time.Duration) Incident {
+		return Incident{Workload: workload, Level: LevelWorkload, Type: typ, Count: count, StillFailing: failing, Last: now.Add(-ago)}
+	}
+	node := Incident{Workload: "n1", Level: LevelNode, Type: IncidentNodeDown, Count: 1, Last: now.Add(-20 * time.Hour)}
+	r := Report{GeneratedAt: now, Incidents: dayOfIncidents(
+		incident("shop/job", IncidentExit, 900, true, 0),
+		incident("shop/once", IncidentCrash, 1, false, time.Minute),
+		incident("openshift-dns/dns", IncidentRestart, 2, false, time.Hour),
+		incident("kube-system/proxy", IncidentRestart, 3, false, time.Hour),
+		incident("shop/ended", IncidentOOM, 50, false, 2*time.Hour),
+		incident("shop/rare", IncidentOOM, 7, true, time.Minute),
+		incident("shop/often", IncidentCrash, 40, true, time.Hour),
+		node,
+	)}
+
+	for lang, want := range map[string]string{LangEnglish: "and 3 more in the detail: 1 platform, 2 applications", LangFrench: "et 3 de plus dans le détail : 1 plateforme, 2 applications"} {
+		p := Page(r, lang)
+
+		got := strings.Join(mapped(p.Incidents, func(i PageIncident) string { return i.Target }), ",")
+		if !strings.HasSuffix(got, " n1,shop/often,shop/rare,shop/ended,kube-system/proxy") {
+			t.Errorf("%s order = %s", lang, got)
+		}
+		if md := renderFirstPage(p); !strings.Contains(md, want) {
+			t.Errorf("missing %q in:\n%s", want, md)
+		}
+	}
+}
