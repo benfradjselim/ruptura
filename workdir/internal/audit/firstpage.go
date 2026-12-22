@@ -88,8 +88,12 @@ type Forecasts struct {
 	Since       time.Time `json:"since"`
 	Period      Duration  `json:"period"`
 	Predicted   int       `json:"predicted"`
+	Late        int       `json:"late"`
 	Missed      int       `json:"missed"`
 	FalseAlerts int       `json:"falseAlerts"`
+	// Recurrences are new occurrences of a failure already open that nobody
+	// announced. They are out of the score.
+	Recurrences int `json:"recurrences"`
 }
 
 // ValidLang reports whether the first page exists in the language.

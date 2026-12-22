@@ -145,7 +145,7 @@ type ReportOutput struct {
 	FirstPage      map[string]any            `json:"firstPage" jsonschema:"the audit in plain words: state, what to do first, incidents, upcoming risks, forecast results, what was not checked"`
 	Coverage       map[string]any            `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
 	Changes        map[string]any            `json:"changes"`
-	Outcomes       map[string]any            `json:"outcomes" jsonschema:"predicted, missed and not happened"`
+	Outcomes       map[string]any            `json:"outcomes" jsonschema:"predicted, late, missed and not happened"`
 }
 
 // FindingsInput selects audit entries.

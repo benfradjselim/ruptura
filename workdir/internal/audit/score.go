@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"sort"
@@ -18,9 +19,9 @@ const (
 
 const (
 	// graceMin and graceMax bound how late after its window a failure still
-	// counts as predicted. Between them the grace is the horizon of the
-	// prediction, so a forecast 20 minutes ahead is not saved by a failure the
-	// next day.
+	// counts as announced, but late. Between them the grace is the horizon of
+	// the prediction, so a forecast 20 minutes ahead is not tied to a failure
+	// the next day.
 	graceMin = 2 * PassInterval
 	graceMax = 24 * time.Hour
 
@@ -42,10 +43,12 @@ type Prediction struct {
 	Scored    bool      `json:"scored,omitempty"`
 }
 
-// grace is how long after its window the prediction can still come true.
+// grace is how long after its window the prediction can still come true, late.
 func (p Prediction) grace() time.Duration {
 	return min(max(p.Window.To.Sub(p.FirstSeen), graceMin), graceMax)
 }
+
+func (p Prediction) late(at time.Time) bool { return at.After(p.Window.To) }
 
 func (p Prediction) expired(at time.Time) bool { return at.After(p.Window.To.Add(p.grace())) }
 
@@ -60,10 +63,12 @@ type Ledger struct {
 	Results []Result  `json:"results,omitempty"`
 }
 
-// Result is one scored forecast or failure, kept across passes.
+// Result is one scored forecast or failure, kept across passes. The
+// recurrences of a pass nobody announced share one result, with their Count.
 type Result struct {
 	At     time.Time `json:"at"`
 	Result string    `json:"result"`
+	Count  int       `json:"count,omitempty"`
 }
 
 // with returns the ledger with the scored outcomes of a pass added.
@@ -72,10 +77,15 @@ func (l Ledger) with(items []Outcome, now time.Time) Ledger {
 		l.Since = now
 	}
 	l.Results = slices.Clone(l.Results)
+	recurrences := 0
 	for _, item := range items {
+		recurrences += item.Recurrences
 		if item.Result != OutcomeAlreadyOngoing {
 			l.Results = append(l.Results, Result{At: now, Result: item.Result})
 		}
+	}
+	if recurrences > 0 {
+		l.Results = append(l.Results, Result{At: now, Result: OutcomeAlreadyOngoing, Count: recurrences})
 	}
 	return l
 }
@@ -98,10 +108,14 @@ func (l Ledger) forecasts(now time.Time) Forecasts {
 		switch r.Result {
 		case OutcomePredicted:
 			out.Predicted++
+		case OutcomeLate:
+			out.Late++
 		case OutcomeMissed:
 			out.Missed++
 		case OutcomeNotHappened:
 			out.FalseAlerts++
+		case OutcomeAlreadyOngoing:
+			out.Recurrences += r.Count
 		}
 	}
 	return out
@@ -193,8 +207,8 @@ func currentFailures(now time.Time, ongoing []Ongoing, kills map[string]time.Tim
 	return out
 }
 
-// outcomeOf scores one failure. An announced one is predicted, even on a
-// workload already failing. Without an announcement it is missed when it is
+// outcomeOf scores one failure. An announced one is predicted, or late after
+// its window, even on a workload already failing. Without an announcement it is missed when it is
 // new, and already ongoing when it was open at the previous pass, or when
 // nothing was watched before this pass.
 func outcomeOf(f failure, now, last time.Time, wasOpen, firstPass bool, predictions map[string]Prediction) Outcome {
@@ -208,6 +222,9 @@ func outcomeOf(f failure, now, last time.Time, wasOpen, firstPass bool, predicti
 		if p, ok := matchPrediction(predictions, f, happened); ok {
 			window := p.Window
 			out.Result, out.Window, out.LeadTime = OutcomePredicted, &window, Duration(happened.Sub(p.FirstSeen))
+			if p.late(happened) {
+				out.Result = OutcomeLate
+			}
 			return out
 		}
 	}
@@ -223,8 +240,8 @@ func outcomeOf(f failure, now, last time.Time, wasOpen, firstPass bool, predicti
 }
 
 // matchPrediction returns the prediction whose deadline is nearest to the
-// failure, and marks every prediction of that failure as scored: one failure
-// has one outcome.
+// failure, one whose window is not over first, and marks every prediction of
+// that failure as scored: one failure has one outcome.
 func matchPrediction(predictions map[string]Prediction, f failure, happened time.Time) (Prediction, bool) {
 	var best Prediction
 	found := false
@@ -233,7 +250,8 @@ func matchPrediction(predictions map[string]Prediction, f failure, happened time
 		if p.Scored || !p.announces(f) || !happened.After(p.FirstSeen) || p.expired(happened) {
 			continue
 		}
-		if !found || p.Deadline.Sub(happened).Abs() < best.Deadline.Sub(happened).Abs() {
+		closer := cmp.Or(compareBool(!p.late(happened), !best.late(happened)), cmp.Compare(p.Deadline.Sub(happened).Abs(), best.Deadline.Sub(happened).Abs()))
+		if !found || closer < 0 {
 			best, found = p, true
 		}
 		p.Scored = true
@@ -314,6 +332,8 @@ func count(items []Outcome) Outcomes {
 		switch item.Result {
 		case OutcomePredicted:
 			out.Predicted++
+		case OutcomeLate:
+			out.Late++
 		case OutcomeMissed:
 			out.Missed++
 		case OutcomeNotHappened:
@@ -333,7 +353,7 @@ func summarize(items []Outcome) Outcomes {
 	recurrences := 0
 	for _, item := range items {
 		recurrences += item.Recurrences
-		if item.Result == OutcomePredicted || item.Result == OutcomeMissed {
+		if item.Result == OutcomePredicted || item.Result == OutcomeLate || item.Result == OutcomeMissed {
 			scored[item.Key] = true
 		}
 	}

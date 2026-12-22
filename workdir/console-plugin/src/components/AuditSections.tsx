@@ -181,7 +181,7 @@ export function CoverageSection({ report }: { report: AuditReport }): JSX.Elemen
         </dd>
         <dt>Outcomes</dt>
         <dd>
-          Predicted {outcomes.predicted}, missed {outcomes.missed}, announced but not happened {outcomes.notHappened}
+          Predicted {outcomes.predicted}, late {outcomes.late || 0}, missed {outcomes.missed}, announced but not happened {outcomes.notHappened}
         </dd>
         {(coverage.notSeen || []).map((g) => (
           <React.Fragment key={g.what}>

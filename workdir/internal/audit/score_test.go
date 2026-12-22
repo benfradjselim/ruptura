@@ -216,3 +216,57 @@ func TestWorkloadName(t *testing.T) {
 		}
 	}
 }
+
+// A failure after the announced window is late: counted apart, never predicted.
+func TestScore_FailureAfterItsWindowIsLate(t *testing.T) {
+	// The window announced is from 15 to 25 minutes.
+	for _, tc := range []struct {
+		name  string
+		after time.Duration
+		want  string
+	}{
+		{"in the window", 25 * time.Minute, OutcomePredicted},
+		{"after the window", 26 * time.Minute, OutcomeLate},
+		{"long after the window", 56 * time.Minute, OutcomeMissed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ledger := Build(pass(now, nil, live("saturation", "a/leak", now.Add(20*time.Minute))), NewLedger())
+			in := pass(now.Add(57*time.Minute), nil)
+			in.OOMKills = map[string]time.Time{"a/leak": now.Add(tc.after)}
+
+			r, _ := Build(in, ledger)
+
+			var got []string
+			for _, item := range r.Outcomes.Items {
+				if item.Result != OutcomeNotHappened {
+					got = append(got, item.Result)
+				}
+			}
+			if len(got) != 1 || got[0] != tc.want {
+				t.Fatalf("results = %v, want %s", got, tc.want)
+			}
+			if late := tc.want == OutcomeLate; late != (r.Outcomes.Late == 1) || late != (r.FirstPage.Forecasts.Late == 1) {
+				t.Fatalf("late = %d in the outcomes, %d on the page", r.Outcomes.Late, r.FirstPage.Forecasts.Late)
+			}
+		})
+	}
+}
+
+// With two forecasts of one failure, the one whose window holds it counts, even
+// with a deadline further away.
+func TestScore_ForecastInItsWindowWinsOverALateOne(t *testing.T) {
+	forecast := func(id string, from, deadline, to int) Prediction {
+		at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
+		return Prediction{ID: id, Family: familyContainer, Subject: "a/leak", FirstSeen: now, Deadline: at(deadline), Window: Window{From: at(from), To: at(to)}}
+	}
+	predictions := map[string]Prediction{"late": forecast("late", 15, 20, 25), "open": forecast("open", 24, 40, 60)}
+
+	got, found := matchPrediction(predictions, failure{family: familyContainer, subject: "a/leak", memory: true}, now.Add(26*time.Minute))
+
+	if !found || got.ID != "open" {
+		t.Fatalf("matched %q", got.ID)
+	}
+	if !predictions["late"].Scored || !predictions["open"].Scored {
+		t.Fatal("a failure must close every forecast of it")
+	}
+}

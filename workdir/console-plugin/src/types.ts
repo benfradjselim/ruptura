@@ -141,7 +141,7 @@ export interface AuditFirstPage {
   upcoming: { target: string; failure: string; date: string; confidence: string }[];
   moreUpcoming: number;
   /** since is left out by an engine before 8.10.2. */
-  forecasts: { since?: string; period: string; predicted: number; missed: number; falseAlerts: number };
+  forecasts: { since?: string; period: string; predicted: number; late?: number; missed: number; falseAlerts: number; recurrences?: number };
   notChecked: { what: string; reason: string }[];
   moreNotChecked: number;
 }
@@ -159,7 +159,7 @@ export interface AuditReport {
   risks: AuditRisk[];
   findings: AuditRisk[];
   changes: { previous?: string; new: string[]; resolved: string[]; stillOpen: string[]; calibrated: string[] };
-  outcomes: { predicted: number; missed: number; notHappened: number };
+  outcomes: { predicted: number; late?: number; missed: number; notHappened: number };
   /** Added by the proxy: cluster for a reader of every namespace, else namespaces. */
   scope?: 'cluster' | 'namespaces';
 }

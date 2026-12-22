@@ -64,7 +64,14 @@ describe('first page labels', () => {
 
   it('counts the forecasts over their period', () => {
     expect(forecastLabel({ period: '48h0m0s', predicted: 3, missed: 1, falseAlerts: 0 }))
-      .toBe('3 predicted / 1 missed / 0 false alerts over 2 days')
+      .toBe('3 predicted / 0 late / 1 missed / 0 false alerts over 2 days; out of the score, 0 recurrences nobody announced')
+  })
+
+  it('counts a late failure apart and shows the recurrences next to the score', () => {
+    expect(forecastLabel({ period: '48h0m0s', predicted: 0, late: 2, missed: 0, falseAlerts: 0, recurrences: 1 }))
+      .toBe('0 predicted / 2 late / 0 missed / 0 false alerts over 2 days; out of the score, 1 recurrence nobody announced')
+    expect(forecastLabel({ period: '48h0m0s', predicted: 0, missed: 0, falseAlerts: 0, recurrences: 3 }))
+      .toBe('No score yet; out of the score, 3 recurrences nobody announced')
   })
 
   it('gives no score before the first result', () => {

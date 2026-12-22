@@ -30,7 +30,7 @@ const (
 
 // SchemaVersion is the version of the report format. The minor part grows when
 // a field is added, the major part when one is removed or changes meaning.
-const SchemaVersion = "1.0"
+const SchemaVersion = "1.1"
 
 // Scopes: who can act on an entry. Nodes and the cluster itself are platform.
 const (
@@ -205,7 +205,9 @@ type Outcome struct {
 
 // Outcome results.
 const (
-	OutcomePredicted   = "predicted"
+	OutcomePredicted = "predicted"
+	// OutcomeLate is a failure announced, but for an earlier window.
+	OutcomeLate        = "late"
 	OutcomeMissed      = "missed"
 	OutcomeNotHappened = "notHappened"
 	// OutcomeAlreadyOngoing is a failure open at the previous pass, or before
@@ -217,6 +219,7 @@ const (
 // are out of the score.
 type Outcomes struct {
 	Predicted      int       `json:"predicted"`
+	Late           int       `json:"late"`
 	Missed         int       `json:"missed"`
 	NotHappened    int       `json:"notHappened"`
 	AlreadyOngoing int       `json:"alreadyOngoing"`

@@ -61,8 +61,15 @@ export function stateLabel(state: AuditFirstPage['state']): string {
 
 /** The results of the forecasts, as the Markdown export writes them. */
 export function forecastLabel(f: AuditFirstPage['forecasts']): string {
-  if (f.predicted + f.missed + f.falseAlerts === 0) return f.since ? `No score yet, measuring since ${utcLabel(f.since)}` : 'No score yet';
-  return `${f.predicted} predicted / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}`;
+  // Reports stored by an engine before 8.10.2 count neither.
+  const late = f.late || 0;
+  const count = f.recurrences || 0;
+  const recurrences = `; out of the score, ${count} recurrence${count === 1 ? '' : 's'} nobody announced`;
+  if (f.predicted + late + f.missed + f.falseAlerts === 0) {
+    const none = f.since ? `No score yet, measuring since ${utcLabel(f.since)}` : 'No score yet';
+    return count > 0 ? none + recurrences : none;
+  }
+  return `${f.predicted} predicted / ${late} late / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}${recurrences}`;
 }
 
 /** How many entries are not shown; empty when all are. */

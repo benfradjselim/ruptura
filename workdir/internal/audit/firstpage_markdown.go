@@ -15,7 +15,7 @@ type wordSet struct {
 	colon, semicolon                                     string
 	unknown, noEvidence, over, andMore, detail           string
 	expected, unread, recent, healthy, unchecked         string
-	noForecasts                                          string
+	noForecasts, recurrences                             string
 	failing                                              func(n int, name string) string
 	toHandle                                             func(n int) string
 	states, confidence                                   map[string]string
@@ -25,7 +25,7 @@ var pageWords = map[string]wordSet{
 	LangEnglish: {
 		title: "RELIABILITY AUDIT: %s, %s, period covered %s", state: "State", first: "DO FIRST", evidence: "Evidence", impact: "Impact", action: "Action", known: " (already known)",
 		incidents: "INCIDENTS OF THE PERIOD", times: "%d time%s", last: "last", proven: "proven cause", unknownCause: "unknown cause",
-		upcoming: "UPCOMING RISKS", around: "around", forecasts: "FORECAST RELIABILITY", results: "%d predicted / %d missed / %d false alerts over %s", notChecked: "NOT CHECKED",
+		upcoming: "UPCOMING RISKS", around: "around", forecasts: "FORECAST RELIABILITY", results: "%d predicted / %d late / %d missed / %d false alerts over %s", recurrences: "out of the score, %d recurrence%s nobody announced", notChecked: "NOT CHECKED",
 		none: "None.", nothingToDo: "Nothing.", more: "and %d more in the detail", moreIncidents: "and %d more in the detail: %d platform, %d applications", colon: ": ", semicolon: "; ",
 		unknown: "unknown", noEvidence: "none given", over: ", over %s", andMore: ", and %d more",
 		detail:   "# Technical detail",
@@ -42,7 +42,7 @@ var pageWords = map[string]wordSet{
 	LangFrench: {
 		title: "AUDIT DE FIABILITÉ : %s, %s, période couverte %s", state: "État", first: "À FAIRE EN PREMIER", evidence: "Preuve", impact: "Impact", action: "Action", known: " (déjà connu)",
 		incidents: "INCIDENTS DE LA PÉRIODE", times: "%d fois%.0s", last: "dernier", proven: "cause prouvée", unknownCause: "cause inconnue",
-		upcoming: "RISQUES À VENIR", around: "vers", forecasts: "FIABILITÉ DES PRÉVISIONS", results: "%d prévues / %d ratées / %d fausses alertes sur %s", notChecked: "NON VÉRIFIÉ",
+		upcoming: "RISQUES À VENIR", around: "vers", forecasts: "FIABILITÉ DES PRÉVISIONS", results: "%d prévues / %d en retard / %d ratées / %d fausses alertes sur %s", recurrences: "hors score, %d récidive%[2]s non annoncée%[2]s", notChecked: "NON VÉRIFIÉ",
 		none: "Aucun.", nothingToDo: "Rien.", more: "et %d de plus dans le détail", moreIncidents: "et %d de plus dans le détail : %d plateforme, %d applications", colon: " : ", semicolon: " ; ",
 		unknown: "inconnue", noEvidence: "non fournie", over: ", sur %s", andMore: ", et %d de plus",
 		detail:   "# Détail technique, en anglais",
@@ -136,14 +136,18 @@ func moreIncidentsText(w wordSet, p FirstPage) string {
 
 func forecastText(p FirstPage) string {
 	w, f := pageWords[p.Lang], p.Forecasts
-	if f.Predicted+f.Missed+f.FalseAlerts == 0 {
+	recurrences := w.semicolon + fmt.Sprintf(w.recurrences, f.Recurrences, plural(f.Recurrences))
+	if f.Predicted+f.Late+f.Missed+f.FalseAlerts == 0 {
+		if f.Recurrences == 0 {
+			recurrences = ""
+		}
 		since := f.Since
 		if since.IsZero() {
 			since = p.GeneratedAt.Add(-time.Duration(f.Period))
 		}
-		return fmt.Sprintf(w.noForecasts, since.UTC().Format(pageTime))
+		return fmt.Sprintf(w.noForecasts, since.UTC().Format(pageTime)) + recurrences
 	}
-	return fmt.Sprintf(w.results, f.Predicted, f.Missed, f.FalseAlerts, periodText(p.Lang, f.Period))
+	return fmt.Sprintf(w.results, f.Predicted, f.Late, f.Missed, f.FalseAlerts, periodText(p.Lang, f.Period)) + recurrences
 }
 
 func periodText(lang string, d Duration) string {

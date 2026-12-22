@@ -403,7 +403,7 @@ func filterOutcomes(raw json.RawMessage, f *namespaceFilter) (json.RawMessage, e
 			return nil, err
 		}
 	}
-	counts := map[string]int{"predicted": 0, "missed": 0, "notHappened": 0, "alreadyOngoing": 0}
+	counts := map[string]int{"predicted": 0, "late": 0, "missed": 0, "notHappened": 0, "alreadyOngoing": 0}
 	recurrences := 0
 	items := make([]json.RawMessage, 0, len(outcomes.Items))
 	for _, item := range outcomes.Items {

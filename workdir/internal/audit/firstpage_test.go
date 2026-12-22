@@ -235,12 +235,12 @@ func TestFirstPage_NoScoreBeforeAResult(t *testing.T) {
 	}{
 		{"no result", LangEnglish, "no score yet, measuring since 2026-12-16 12:00 UTC\n", quiet},
 		{"no result in French", LangFrench, "pas encore de score, mesure commencée le 2026-12-16 12:00 UTC\n", quiet},
-		{"a missed failure", LangEnglish, "0 predicted / 1 missed / 0 false alerts over 30 days\n", missed},
+		{"a missed failure", LangEnglish, "0 predicted / 0 late / 1 missed / 0 false alerts over 30 days; out of the score, 0 recurrences nobody announced\n", missed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			md := renderFirstPage(Page(tc.report, tc.lang))
 
-			if !strings.Contains(md, tc.want) || strings.Contains(md, "0 predicted / 0 missed / 0 false") {
+			if !strings.Contains(md, tc.want) || strings.Contains(md, "0 predicted / 0 late / 0 missed / 0 false") {
 				t.Fatalf("missing %q in:\n%s", tc.want, md)
 			}
 		})
@@ -386,5 +386,28 @@ func TestBuild_Language(t *testing.T) {
 				t.Fatalf("French in the default report: %q %q", frenchText.FindString(md), frenchText.Find(data))
 			}
 		})
+	}
+}
+
+// What the score leaves out is shown next to it, over the same period.
+func TestFirstPage_UnannouncedRecurrencesNextToTheScore(t *testing.T) {
+	loop := func(at time.Time) Input {
+		return Input{Now: at, OOMKills: map[string]time.Time{"a/loop": at.Add(-time.Minute)}}
+	}
+	_, ledger := Build(loop(now), NewLedger())
+	_, ledger = Build(loop(now.Add(15*time.Minute)), ledger)
+
+	r, ledger := Build(loop(now.Add(30*time.Minute)), ledger)
+
+	if r.FirstPage.Forecasts.Recurrences != 2 || r.FirstPage.Forecasts.Missed != 0 {
+		t.Fatalf("forecasts = %+v", r.FirstPage.Forecasts)
+	}
+	for lang, want := range map[string]string{LangEnglish: "; out of the score, 2 recurrences nobody announced\n", LangFrench: " ; hors score, 2 récidives non annoncées\n"} {
+		if md := renderFirstPage(Page(r, lang)); !strings.Contains(md, want) {
+			t.Errorf("missing %q in:\n%s", want, md)
+		}
+	}
+	if old, _ := Build(Input{Now: now.Add(40 * 24 * time.Hour)}, ledger); old.FirstPage.Forecasts.Recurrences != 0 {
+		t.Errorf("old recurrences still counted: %+v", old.FirstPage.Forecasts)
 	}
 }

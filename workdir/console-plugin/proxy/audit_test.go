@@ -155,7 +155,7 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 	}
 
 	outcomes := got["outcomes"].(map[string]interface{})
-	wantCounts := map[string]float64{"predicted": 1, "missed": 0, "notHappened": 0, "alreadyOngoing": 1, "recurrences": 2}
+	wantCounts := map[string]float64{"predicted": 1, "late": 0, "missed": 0, "notHappened": 0, "alreadyOngoing": 1, "recurrences": 2}
 	for name, want := range wantCounts {
 		if outcomes[name] != want {
 			t.Errorf("outcomes %s = %v, want %v", name, outcomes[name], want)
