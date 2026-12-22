@@ -258,6 +258,9 @@ func TestAllFailures_IgnoresScopeAndSelectors(t *testing.T) {
 		{"default", func(*Handlers) {}, everything},
 		{"pod scope", func(h *Handlers) { h.SetLevelScope("pod") }, "pod shop/web-1, node n1, namespace shop/q/pods, cluster etcd"},
 		{"namespace scope", func(h *Handlers) { h.SetLevelScope("namespace") }, "namespace shop, node n1, namespace shop/q/pods, cluster etcd"},
+		{"workload scope", func(h *Handlers) { h.SetLevelScope("workload") }, everything},
+		{"node scope", func(h *Handlers) { h.SetLevelScope("node") }, everything},
+		{"cluster scope", func(h *Handlers) { h.SetLevelScope("cluster") }, everything},
 		{"level selector", func(h *Handlers) { h.SetLevelSelector(map[string]string{"tier": "x"}) }, "node n1, namespace shop/q/pods, cluster etcd"},
 		{"namespace selector", func(h *Handlers) { h.SetNamespaceSelector(map[string]string{"team": "x"}, labelSource{}) }, ""},
 	}

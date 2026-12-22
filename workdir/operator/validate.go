@@ -25,8 +25,8 @@ func sortedKeys(m map[string]string) []string {
 }
 
 var (
-	availableScopes = set("pod", "workload", "namespace")
-	plannedScopes   = set("container", "service", "node", "cluster", "application", "customResource")
+	availableScopes = set("pod", "workload", "namespace", "node", "cluster")
+	plannedScopes   = set("container", "service", "application", "customResource")
 	// "deep" is the former name of "node", accepted from 1.5.0 instances.
 	availableProfiles = set("minimal", "standard", "node", "deep")
 	plannedProfiles   = set("full")

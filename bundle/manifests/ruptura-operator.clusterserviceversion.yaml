@@ -72,8 +72,9 @@ spec:
       the Secret `<name>-mcp-token`.
     - `level.namespaceSelector`: watch only the namespaces that carry a label,
       for example `ruptura.io/enabled: "true"`; empty watches every namespace.
-    - `level.scope` and `level.selector`: report per workload, pod or namespace,
-      and limit results to workloads with given labels.
+    - `level.scope`: what the reliability audit covers: `cluster`, `node` or
+      `namespace`; `workload` and `pod` turn it off.
+    - `level.selector`: limit results to workloads with given labels.
     - `input.profile`: which metrics the engine reads.
     - `analysis.sensitivity` and `analysis.horizon`: how early a predicted failure
       turns a workload degraded.
@@ -178,8 +179,8 @@ spec:
             x-descriptors: ["urn:alm:descriptor:io.kubernetes:Secret"]
           - path: level.scope
             displayName: Report Level
-            description: workload, pod or namespace.
-            x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:select:workload", "urn:alm:descriptor:com.tectonic.ui:select:pod", "urn:alm:descriptor:com.tectonic.ui:select:namespace"]
+            description: "What the reliability audit covers: cluster, node or namespace. workload and pod turn it off."
+            x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:select:cluster", "urn:alm:descriptor:com.tectonic.ui:select:node", "urn:alm:descriptor:com.tectonic.ui:select:namespace", "urn:alm:descriptor:com.tectonic.ui:select:workload", "urn:alm:descriptor:com.tectonic.ui:select:pod"]
           - path: analysis.horizon
             displayName: Warning Horizon
             description: How long before a predicted failure a workload turns degraded, for example 30m.
