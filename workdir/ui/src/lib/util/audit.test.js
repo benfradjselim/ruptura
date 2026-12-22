@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { humanDuration, deadlineLabel, forecastLabel, incidentLabel, levelLabel, moreIncidentsLabel, pendingReason, periodLabel, stateLabel } from './audit.js'
+import { humanDuration, deadlineLabel, forecastLabel, incidentLabel, levelLabel, moreIncidentsLabel, noReportMessage, pendingReason, periodLabel, stateLabel } from './audit.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
 
@@ -91,5 +91,16 @@ describe('first page labels', () => {
     expect(incidentLabel(incident)).toBe('out of memory kill, 1 time, last 2026-12-18 11:00 UTC, unknown cause')
     expect(incidentLabel({ ...incident, count: 4, cause: 'no memory left', causeProven: true }))
       .toBe('out of memory kill, 4 times, last 2026-12-18 11:00 UTC, proven cause: no memory left')
+  })
+})
+
+describe('noReportMessage', () => {
+  it('gives the reason the scope has no report', () => {
+    const message = 'No audit report at workload scope. Set scope to namespace, node or cluster.'
+    expect(noReportMessage({ scope: 'workload', message })).toBe(message)
+  })
+
+  it('is null for a report', () => {
+    expect(noReportMessage({ id: 'initial', firstPage: {} })).toBe(null)
   })
 })

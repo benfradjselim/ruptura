@@ -4,12 +4,13 @@
   import { onMount, onDestroy } from 'svelte'
   import AuditFirstPage from '../lib/components/AuditFirstPage.svelte'
   import { api } from '../lib/api.js'
-  import { deadlineLabel, levelLabel, pendingReason, utcLabel } from '../lib/util/audit.js'
+  import { deadlineLabel, levelLabel, noReportMessage, pendingReason, utcLabel } from '../lib/util/audit.js'
 
   const REFRESH_MS = 30_000
 
   let report    = null
   let pending   = null
+  let noReport  = null
   let error     = null
   let loading   = true
   let exportErr = null
@@ -18,9 +19,11 @@
 
   async function load() {
     try {
-      report  = await api.auditReport()
-      pending = null
-      error   = null
+      const answer = await api.auditReport()
+      noReport = noReportMessage(answer)
+      report   = noReport ? null : answer
+      pending  = null
+      error    = null
     } catch (e) {
       pending = pendingReason(e)
       error   = pending ? null : e.message
@@ -75,6 +78,8 @@
       <p>⚠ {error}</p>
       <button on:click={load}>Retry</button>
     </div>
+  {:else if noReport}
+    <p class="notice">{noReport}</p>
   {:else if pending}
     <p class="notice">{pending}. The first report is written a few minutes after the engine starts.</p>
   {:else if report}

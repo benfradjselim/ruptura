@@ -93,10 +93,18 @@ export function incidentLabel(i: AuditFirstPage['incidents'][number]): string {
   return `${i.type}, ${times}, last ${utcLabel(i.last)}, ${cause}`;
 }
 
-/** The report, or the reason the engine gives while it is not ready. */
+/** The report, or why there is none: not ready yet, or none at this scope. */
 export interface AuditAnswer {
   report: AuditReport | null;
   pending: string | null;
+  noReport: string | null;
+}
+
+/** Tells a report from the engine saying the scope of the instance has none. */
+export function reportAnswer(data: unknown): AuditAnswer {
+  const message = (data as { message?: string } | null)?.message;
+  if (message) return { report: null, pending: null, noReport: message };
+  return { report: data as AuditReport, pending: null, noReport: null };
 }
 
 const SERVICE_UNAVAILABLE = 503;
@@ -110,7 +118,7 @@ export function auditAnswer(error: unknown): AuditAnswer {
   const http = error as { code?: number; response?: { status?: number } } | null;
   const status = http?.response?.status ?? http?.code;
   if (status === SERVICE_UNAVAILABLE) {
-    return { report: null, pending: error instanceof Error ? error.message : 'reliability audit not ready' };
+    return { report: null, pending: error instanceof Error ? error.message : 'reliability audit not ready', noReport: null };
   }
   throw error;
 }

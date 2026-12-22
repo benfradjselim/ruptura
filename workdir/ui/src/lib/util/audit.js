@@ -104,3 +104,12 @@ export function incidentLabel(i) {
 export function pendingReason(error) {
   return error?.status === SERVICE_UNAVAILABLE ? error.message || 'reliability audit not ready' : null
 }
+
+/**
+ * Why the scope of the instance has no report, null when there is one.
+ * @param {{ message?: string }} answer
+ * @returns {string | null}
+ */
+export function noReportMessage(answer) {
+  return answer?.message || null
+}

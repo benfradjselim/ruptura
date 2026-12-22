@@ -2,6 +2,8 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -35,5 +37,23 @@ func TestFlattenKeepsScopeAndAcknowledgement(t *testing.T) {
 	got := flatten(auditReport{Ongoing: []auditOngoing{{Scope: "platform", Acknowledged: true, AcknowledgedNote: "seen"}}, Findings: []auditRisk{entry}})
 	if len(got) != 2 || got[0].Scope != "platform" || got[0].AcknowledgedNote != "seen" || got[1].Scope != "tenant" || !got[1].Acknowledged || got[1].AcknowledgedNote != "known" {
 		t.Fatalf("entries = %+v", got)
+	}
+}
+
+func TestAuditTools_NoReportAtWorkloadScope(t *testing.T) {
+	const message = "No audit report at workload scope. Set scope to namespace, node or cluster."
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"scope": "workload", "message": message})
+	}))
+	t.Cleanup(srv.Close)
+	session := connect(t, NewEngine(srv.URL, "test-key"))
+
+	var report ReportOutput
+	if res := call(t, session, "get_latest_report", nil, &report); res.IsError || report.Message != message {
+		t.Errorf("get_latest_report = %+v, error %v", report, res.IsError)
+	}
+	var findings FindingsOutput
+	if res := call(t, session, "list_findings", nil, &findings); res.IsError || findings.Message != message {
+		t.Errorf("list_findings = %+v, error %v", findings, res.IsError)
 	}
 }

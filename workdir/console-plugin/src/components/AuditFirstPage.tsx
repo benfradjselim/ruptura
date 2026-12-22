@@ -59,6 +59,7 @@ export function FirstPageSection({ page }: { page: AuditFirstPage }): JSX.Elemen
           {utcLabel(page.generatedAt)}, period covered {periodLabel(page.covered)}
         </span>
       </header>
+      {page.scope && <p>Scope: {page.scope}</p>}
       <p>
         <span className={`ruptura-badge ruptura-badge--${STATE_BADGES[page.state]}`}>{stateLabel(page.state)}</span> {page.reason}
       </p>
@@ -86,6 +87,7 @@ export function FirstPageSection({ page }: { page: AuditFirstPage }): JSX.Elemen
           </li>
         ))}
       </Lines>
+      {page.outsideScope && page.outsideScope.length > 0 && <p>Outside this scope: {page.outsideScope.join(', ')}</p>}
     </section>
   );
 }

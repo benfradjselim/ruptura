@@ -121,6 +121,9 @@ export interface AuditFirstPage {
   cluster: string;
   generatedAt: string;
   covered: string;
+  /** Left out by an engine before 8.10.2. */
+  scope?: string;
+  outsideScope?: string[];
   state: 'critical' | 'watch' | 'healthy';
   reason: string;
   actions: {

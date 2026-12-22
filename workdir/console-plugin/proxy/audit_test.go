@@ -234,3 +234,25 @@ func TestFirstSegment(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterAudit_NoReportAtThisScope(t *testing.T) {
+	const answer = `{"scope":"workload","message":"No audit report at workload scope. Set scope to namespace, node or cluster."}`
+	for _, allowed := range []map[string]bool{{allNamespaces: true}, {"shop": true}, {}} {
+		out, err := filterAudit([]byte(answer), newNamespaceFilter(context.Background(), "t", &mapChecker{allowed: allowed}))
+		if err != nil || string(out) != answer {
+			t.Errorf("allowed %v: got %s, %v", allowed, out, err)
+		}
+	}
+}
+
+func TestFilterAudit_NamespaceUserSeesTheScopeNotItsCount(t *testing.T) {
+	const report = `{"coverage":{"scope":"namespace","scopeCount":3,"outsideScope":["nodes"],"nodes":4}}`
+	out, err := filterAudit([]byte(report), newNamespaceFilter(context.Background(), "t", &mapChecker{allowed: map[string]bool{"shop": true}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]interface{}{"scope": "namespace", "outsideScope": []interface{}{"nodes"}}
+	if got := decodeAudit(t, out)["coverage"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("coverage = %v, want %v", got, want)
+	}
+}

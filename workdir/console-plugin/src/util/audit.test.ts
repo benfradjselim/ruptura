@@ -1,5 +1,5 @@
 import { AuditRisk } from '../types';
-import { auditAnswer, deadlineLabel, forecastLabel, humanDuration, incidentLabel, levelLabel, moreIncidentsLabel, periodLabel, stateLabel } from './audit';
+import { auditAnswer, deadlineLabel, forecastLabel, humanDuration, incidentLabel, levelLabel, moreIncidentsLabel, periodLabel, reportAnswer, stateLabel } from './audit';
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 
@@ -50,7 +50,7 @@ describe('levelLabel', () => {
 describe('auditAnswer', () => {
   it('reads a 503 as an audit not ready, with its reason', () => {
     const error = Object.assign(new Error('reliability audit: first pass not finished yet'), { response: { status: 503 } });
-    expect(auditAnswer(error)).toEqual({ report: null, pending: 'reliability audit: first pass not finished yet' });
+    expect(auditAnswer(error)).toEqual({ report: null, pending: 'reliability audit: first pass not finished yet', noReport: null });
   });
 
   it('reads the status from code as well', () => {
@@ -106,5 +106,17 @@ describe('first page labels', () => {
     expect(incidentLabel(incident)).toBe('out of memory kill, 1 time, last 2026-12-18 11:00 UTC, unknown cause')
     expect(incidentLabel({ ...incident, count: 4, cause: 'no memory left', causeProven: true }))
       .toBe('out of memory kill, 4 times, last 2026-12-18 11:00 UTC, proven cause: no memory left');
+  });
+});
+
+describe('reportAnswer', () => {
+  it('gives the reason the scope has no report', () => {
+    const message = 'No audit report at workload scope. Set scope to namespace, node or cluster.';
+    expect(reportAnswer({ scope: 'workload', message })).toEqual({ report: null, pending: null, noReport: message });
+  });
+
+  it('passes a report through', () => {
+    const report = { id: 'initial' };
+    expect(reportAnswer(report)).toEqual({ report, pending: null, noReport: null });
   });
 });

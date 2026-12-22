@@ -11,6 +11,7 @@
     <h2>{page.cluster}</h2>
     <small>{utcLabel(page.generatedAt)}, period covered {periodLabel(page.covered)}</small>
   </header>
+  {#if page.scope}<p>Scope: {page.scope}</p>{/if}
   <p class="state {page.state}"><strong>{stateLabel(page.state)}</strong> {page.reason}</p>
 
   <h3>Do first</h3>
@@ -55,6 +56,7 @@
     {#each page.notChecked as g}<li>{g.what}: {g.reason}</li>{/each}
   </ul>
   {#if page.moreNotChecked}<small>and {page.moreNotChecked} more in the detail</small>{/if}
+  {#if page.outsideScope?.length}<p>Outside this scope: {page.outsideScope.join(', ')}</p>{/if}
 </section>
 
 <style>

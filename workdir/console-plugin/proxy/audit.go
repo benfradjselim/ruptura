@@ -34,8 +34,9 @@ var clusterEntryFields = []string{"id", "level", "target", "card", "severity", "
 const pdbStatusQuery = "poddisruptionbudget status"
 
 // Coverage fields kept for a namespace user. The Prometheus address, node
-// count, retention and gaps describe the whole cluster.
-var namespaceCoverage = []string{"platform", "version", "seen", "calibratedPercent", "calibration"}
+// count, retention, gaps and the number of namespaces or nodes in the scope
+// describe the whole cluster.
+var namespaceCoverage = []string{"scope", "outsideScope", "platform", "version", "seen", "calibratedPercent", "calibration"}
 
 // Report fields a namespace user gets unchanged. Any other field is either
 // filtered by namespace below or left out: the first page, the platform and
@@ -106,11 +107,15 @@ func (f *namespaceFilter) clusterWide() (bool, error) {
 // else it keeps the workload and namespace entries of visible namespaces,
 // the changes of those entries, the incidents and outcomes of those namespaces,
 // and the coverage fields that do not describe the whole cluster. Changes resolved since the last report are
-// dropped: their level is no longer known.
+// dropped: their level is no longer known. An answer that only says why the scope
+// of the instance has no report goes to everyone as it is.
 func filterAudit(raw []byte, f *namespaceFilter) ([]byte, error) {
 	var report map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &report); err != nil {
 		return nil, err
+	}
+	if _, noReport := report["message"]; noReport {
+		return raw, nil
 	}
 	cluster, err := f.clusterWide()
 	if err != nil {

@@ -3,8 +3,8 @@
 // sees console URLs and the console session cookie.
 import { useEffect, useState } from 'react';
 import { consoleFetchJSON } from '@openshift-console/dynamic-plugin-sdk';
-import { AuditReport, ClosestPod, EngineHealth, Failure, FailureSeries } from './types';
-import { AuditAnswer, auditAnswer } from './util/audit';
+import { ClosestPod, EngineHealth, Failure, FailureSeries } from './types';
+import { AuditAnswer, auditAnswer, reportAnswer } from './util/audit';
 
 /** Console proxy of the plugin, as declared in the ConsolePlugin spec.proxy. */
 export const PROXY_BASE = '/api/proxy/plugin/ruptura/engine';
@@ -28,12 +28,9 @@ export function fetchHealth(): Promise<EngineHealth> {
   return consoleFetchJSON(`${PROXY_BASE}/api/v2/health`) as Promise<EngineHealth>;
 }
 
-/** The latest audit report, or the reason the engine gives while it is not ready. */
+/** The latest audit report, or the reason the engine gives when there is none. */
 export function fetchAudit(): Promise<AuditAnswer> {
-  return consoleFetchJSON(`${PROXY_BASE}/api/v2/audit/report`).then(
-    (data: unknown) => ({ report: data as AuditReport, pending: null }),
-    auditAnswer,
-  );
+  return consoleFetchJSON(`${PROXY_BASE}/api/v2/audit/report`).then(reportAnswer, auditAnswer);
 }
 
 /** Message of an error the console fetch helpers throw. */

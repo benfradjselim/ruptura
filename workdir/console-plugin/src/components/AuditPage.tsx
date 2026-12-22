@@ -35,6 +35,11 @@ export default function AuditPage(): JSX.Element {
             {data.pending}. The first report is written a few minutes after the engine starts.
           </Banner>
         )}
+        {data?.noReport && (
+          <Banner variant="info" title="No report at this scope">
+            {data.noReport}
+          </Banner>
+        )}
         {report?.scope === 'namespaces' && (
           <Banner variant="info" title="Limited to your projects">
             The first page, node and cluster entries (except PodDisruptionBudgets in your projects), and changes resolved since the last report, are shown only to users who may list pods in every namespace.

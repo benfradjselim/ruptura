@@ -44,6 +44,8 @@ type AuditAdvice struct {
 
 // auditReport mirrors the fields of /api/v2/audit/report the tools read.
 type auditReport struct {
+	// Message is why the scope of the instance has no report; the rest is empty.
+	Message       string                    `json:"message"`
 	SchemaVersion string                    `json:"schemaVersion"`
 	CountsByScope map[string]map[string]int `json:"countsByScope"`
 	ID            string                    `json:"id"`
@@ -129,6 +131,7 @@ type AuditIncident struct {
 
 // ReportOutput is the latest report: summary counts, coverage and changes.
 type ReportOutput struct {
+	Message        string                    `json:"message,omitempty" jsonschema:"why there is no report at the scope of the instance; every other field is then empty"`
 	SchemaVersion  string                    `json:"schemaVersion"`
 	CountsByScope  map[string]map[string]int `json:"countsByScope" jsonschema:"risks and findings per rule, by who can act: platform or tenant"`
 	ID             string                    `json:"id"`
@@ -157,6 +160,7 @@ type FindingsInput struct {
 
 // FindingsOutput is a page of audit entries, in report order.
 type FindingsOutput struct {
+	Message  string         `json:"message,omitempty" jsonschema:"why there is no report at the scope of the instance; there are then no findings to list"`
 	Matched  int            `json:"matched"`
 	Findings []AuditFinding `json:"findings"`
 }
@@ -181,7 +185,7 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 				r.CountsByScope = map[string]map[string]int{}
 			}
 			incidents := slices.Concat([]AuditIncident{}, r.Incidents.Items, r.Ruptura.Incidents)
-			return nil, ReportOutput{SchemaVersion: r.SchemaVersion, CountsByScope: r.CountsByScope, Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
+			return nil, ReportOutput{Message: r.Message, SchemaVersion: r.SchemaVersion, CountsByScope: r.CountsByScope, Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
 				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, FirstPage: r.FirstPage, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
 		})
 
@@ -194,7 +198,7 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 			}
 			all := flatten(r)
 			page, matched := selectFindings(all, in)
-			return nil, FindingsOutput{Matched: matched, Findings: page}, nil
+			return nil, FindingsOutput{Message: r.Message, Matched: matched, Findings: page}, nil
 		})
 }
 
