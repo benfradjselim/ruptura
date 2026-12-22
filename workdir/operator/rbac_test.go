@@ -41,3 +41,29 @@ func TestManifests_GrantWhatCleanupNeeds(t *testing.T) {
 		}
 	}
 }
+
+// A new instance without a scope gets the audit of the cluster, whichever way
+// the resource definition was installed.
+func TestManifests_DefaultScopeIsCluster(t *testing.T) {
+	scope := regexp.MustCompile(`scope:\n\s+type: string\n\s+enum: \[([^\]]*)\]\n\s+default: (\w+)`)
+	for _, path := range []string{"../../install/operator.yaml", "../../bundle/manifests/ruptura.io_rupturainstances.yaml"} {
+		t.Run(path, func(t *testing.T) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("read manifest: %v", err)
+			}
+			field := scope.FindStringSubmatch(string(data))
+			if field == nil {
+				t.Fatal("no scope field in the resource definition")
+			}
+			if field[2] != "cluster" {
+				t.Errorf("default scope = %s, want cluster", field[2])
+			}
+			for _, value := range []string{"pod", "workload", "namespace", "node", "cluster"} {
+				if !strings.Contains(", "+field[1]+",", " "+value+",") {
+					t.Errorf("scope %s is not accepted by the schema", value)
+				}
+			}
+		})
+	}
+}

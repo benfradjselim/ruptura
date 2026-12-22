@@ -77,7 +77,7 @@ metadata:
   namespace: ruptura-demo
 spec:
   level:
-    scope: workload
+    scope: cluster
     selector:
       matchLabels: {team: shop}
   alerting:

@@ -12,7 +12,7 @@ metadata:
           "metadata": {"name": "ruptura", "namespace": "ruptura-system"},
           "spec": {
             "storageSize": "10Gi",
-            "level": {"scope": "workload"},
+            "level": {"scope": "cluster"},
             "input": {"profile": "minimal"},
             "analysis": {"sensitivity": "balanced", "horizon": "30m"},
             "logging": {"level": "info"}

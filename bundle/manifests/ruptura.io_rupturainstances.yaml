@@ -119,7 +119,7 @@ spec:
                     scope:
                       type: string
                       enum: [container, pod, workload, namespace, service, node, cluster, application, customResource]
-                      default: workload
+                      default: cluster
                     selector:
                       type: object
                       properties:
