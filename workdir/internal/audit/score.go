@@ -2,6 +2,7 @@ package audit
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -53,6 +54,57 @@ func (p Prediction) expired(at time.Time) bool { return at.After(p.Window.To.Add
 type Ledger struct {
 	Predictions map[string]Prediction `json:"predictions"`
 	Open        map[string]time.Time  `json:"open"`
+	// Since is when the scoring started; Results are what it gave since, for
+	// ledgerKeep at most.
+	Since   time.Time `json:"since"`
+	Results []Result  `json:"results,omitempty"`
+}
+
+// Result is one scored forecast or failure, kept across passes.
+type Result struct {
+	At     time.Time `json:"at"`
+	Result string    `json:"result"`
+}
+
+// with returns the ledger with the scored outcomes of a pass added.
+func (l Ledger) with(items []Outcome, now time.Time) Ledger {
+	if l.Since.IsZero() {
+		l.Since = now
+	}
+	l.Results = slices.Clone(l.Results)
+	for _, item := range items {
+		if item.Result != OutcomeAlreadyOngoing {
+			l.Results = append(l.Results, Result{At: now, Result: item.Result})
+		}
+	}
+	return l
+}
+
+// recentResults are the results of the last ledgerKeep.
+func (l Ledger) recentResults(now time.Time) []Result {
+	var out []Result
+	for _, r := range l.Results {
+		if now.Sub(r.At) < ledgerKeep {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// forecasts counts the recent results.
+func (l Ledger) forecasts(now time.Time) Forecasts {
+	out := Forecasts{Period: Duration(min(now.Sub(l.Since), ledgerKeep))}
+	for _, r := range l.recentResults(now) {
+		switch r.Result {
+		case OutcomePredicted:
+			out.Predicted++
+		case OutcomeMissed:
+			out.Missed++
+		case OutcomeNotHappened:
+			out.FalseAlerts++
+		}
+	}
+	return out
 }
 
 // NewLedger returns an empty ledger.
@@ -81,7 +133,7 @@ type failure struct {
 // score compares the failures of a pass with the predictions of the passes
 // before, then records the new predictions. It returns a new ledger.
 func score(in Input, risks []Risk, ongoing []Ongoing, before Ledger) (Outcomes, Ledger) {
-	ledger := Ledger{Predictions: make(map[string]Prediction, len(before.Predictions)), Open: map[string]time.Time{}}
+	ledger := Ledger{Predictions: make(map[string]Prediction, len(before.Predictions)), Open: map[string]time.Time{}, Since: before.Since, Results: before.Results}
 	for k, v := range before.Predictions {
 		ledger.Predictions[k] = v
 	}
@@ -101,7 +153,7 @@ func score(in Input, risks []Risk, ongoing []Ongoing, before Ledger) (Outcomes, 
 	items = append(items, expire(in.Now, failures, ledger.Predictions)...)
 	record(in.Now, risks, ledger.Predictions)
 	sort.Slice(items, func(i, j int) bool { return items[i].Key < items[j].Key })
-	return count(items), ledger
+	return count(items), ledger.with(items, in.Now)
 }
 
 // lastOccurrence is what the next pass compares a failure with.

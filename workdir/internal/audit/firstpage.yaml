@@ -1,0 +1,277 @@
+# Plain words of the first page, in English and French.
+
+# problems says what is wrong, by failure mode or audit card, "-" written "_".
+problems:
+  # Audit rules
+  pod_without_memory_limit: {en: "nothing limits its memory: it can take all the memory of its server", fr: "rien ne limite sa mémoire : elle peut prendre toute celle de son serveur"}
+  memory_limit_below_peak: {en: "its memory peaks come close to the limit: the next one may stop it", fr: "ses pics de mémoire frôlent la limite : le prochain peut l'arrêter"}
+  memory_leak_to_oom: {en: "its memory keeps rising: it will be stopped when it reaches its limit", fr: "sa mémoire monte sans redescendre : elle sera arrêtée en atteignant sa limite"}
+  oom_crash_loop: {en: "it keeps being stopped for lack of memory", fr: "elle est arrêtée à répétition par manque de mémoire"}
+  crash_loop: {en: "it stops and restarts again and again", fr: "elle s'arrête et redémarre en boucle"}
+  eviction_node_memory_pressure: {en: "more memory is promised than this server has: programs can be stopped", fr: "plus de mémoire est promise que ce serveur n'en a : des programmes peuvent être arrêtés"}
+  resource_quota_exhausted: {en: "its allowance is running out: new deployments will be refused", fr: "son quota se remplit : les nouveaux déploiements seront refusés"}
+  namespace_without_limitrange: {en: "new programs start without any memory limit", fr: "les nouveaux programmes démarrent sans limite de mémoire"}
+  cluster_n_minus_1_capacity: {en: "if this server fails, the others cannot take over all its work", fr: "si ce serveur tombe, les autres ne peuvent pas reprendre tout son travail"}
+  # Engine
+  saturation: {en: "its memory keeps rising: it will be stopped when it reaches its limit", fr: "sa mémoire monte sans redescendre : elle sera arrêtée en atteignant sa limite"}
+  memory_beyond_usual: {en: "it uses more memory than usual", fr: "elle utilise plus de mémoire que d'habitude"}
+  cpu_throttling: {en: "it is slowed down by its processor limit", fr: "elle est ralentie par sa limite de processeur"}
+  replica_divergence: {en: "one of its copies uses more and more memory, unlike the others", fr: "une de ses copies consomme de plus en plus de mémoire, pas les autres"}
+  startup_stuck: {en: "it cannot start", fr: "elle n'arrive pas à démarrer"}
+  recurrent_failure: {en: "it fails at regular intervals", fr: "elle tombe en panne à intervalles réguliers"}
+  release_regression: {en: "its new version uses more and more memory", fr: "sa nouvelle version consomme de plus en plus de mémoire"}
+  replicas_unavailable: {en: "some of its copies are not running", fr: "une partie de ses copies ne fonctionne pas"}
+  rollout_stuck: {en: "its update is blocked", fr: "sa mise à jour est bloquée"}
+  oom_killed: {en: "it was stopped for lack of memory", fr: "elle a été arrêtée par manque de mémoire"}
+  # Catalog
+  hpa_maxed_out: {en: "it cannot grow any more to absorb the load", fr: "elle ne peut plus grandir pour absorber la charge"}
+  pdb_blocks_drain: {en: "it forbids any interruption: the next maintenance or upgrade will be blocked", fr: "elle interdit toute interruption : la prochaine maintenance ou mise à jour sera bloquée"}
+  job_failed: {en: "a one-off task failed", fr: "une tâche ponctuelle a échoué"}
+  node_filesystem_filling: {en: "the disk is filling up: the server will stop its programs", fr: "le disque se remplit : le serveur arrêtera ses programmes"}
+  node_memory_exhaustion: {en: "the server is running out of memory", fr: "le serveur va manquer de mémoire"}
+  node_not_ready: {en: "the server does not answer any more", fr: "le serveur ne répond plus"}
+  node_memory_pressure: {en: "the server lacks memory and stops programs", fr: "le serveur manque de mémoire et arrête des programmes"}
+  node_disk_pressure: {en: "the server lacks disk space and stops programs", fr: "le serveur manque de disque et arrête des programmes"}
+  node_pid_pressure: {en: "the server runs too many processes", fr: "le serveur a trop de processus"}
+  quota_exhaustion: {en: "its allowance is running out: new deployments will be refused", fr: "son quota se remplit : les nouveaux déploiements seront refusés"}
+  inode_exhaustion: {en: "too many small files: the disk will refuse new ones", fr: "trop de petits fichiers : le disque refusera les nouveaux"}
+  too_many_pods: {en: "the server is close to the number of programs it can run", fr: "le serveur approche du nombre de programmes qu'il peut porter"}
+  conntrack_table_full: {en: "the server will soon refuse new network connections", fr: "le serveur va refuser les nouvelles connexions réseau"}
+  node_capacity_exhausted: {en: "there is soon no room left for new programs", fr: "il n'y aura bientôt plus de place pour de nouveaux programmes"}
+  clock_not_synchronised: {en: "the clock of the server is wrong", fr: "l'horloge du serveur n'est pas à l'heure"}
+  node_readiness_flapping: {en: "the server goes in and out of service", fr: "le serveur passe sans cesse de disponible à indisponible"}
+  tcp_retransmits: {en: "the network of the server loses data", fr: "le réseau du serveur perd des données"}
+  webhook_failing: {en: "a control step of the cluster fails: changes can be refused", fr: "un contrôle du cluster échoue : des changements peuvent être refusés"}
+  apiserver_errors_latency: {en: "the control plane is slow or answers with errors", fr: "le pilotage du cluster est lent ou répond en erreur"}
+  etcd_database_quota: {en: "the database of the cluster is filling up", fr: "la base de données du cluster se remplit"}
+  etcd_slow_disk: {en: "the database of the cluster is slowed down by its disk", fr: "la base de données du cluster est ralentie par son disque"}
+  etcd_member_down: {en: "one copy of the cluster database is down", fr: "une copie de la base de données du cluster est arrêtée"}
+  cluster_operator_degraded: {en: "a component of the platform does not work normally", fr: "un composant de la plateforme fonctionne mal"}
+  operator_install_failed: {en: "an extension of the platform is not installed correctly", fr: "une extension de la plateforme n'est pas installée correctement"}
+  monitoring_target_down: {en: "it is not monitored any more: its failures would go unseen", fr: "elle n'est plus surveillée : ses pannes passeraient inaperçues"}
+  dns_resolution_failures: {en: "services have trouble finding each other", fr: "les services ont du mal à se trouver entre eux"}
+  liveness_probe_restarts: {en: "it is restarted because it no longer answers its health check", fr: "elle est redémarrée car elle ne répond plus à son contrôle de santé"}
+  readiness_probe_failing: {en: "it is running but receives no traffic: its health check fails", fr: "elle tourne mais ne reçoit aucun trafic : son contrôle de santé échoue"}
+  config_error_at_start: {en: "it cannot start: a setting is missing or wrong", fr: "elle ne démarre pas : un réglage manque ou est faux"}
+  init_container_failing: {en: "it cannot start: its preparation step fails", fr: "elle ne démarre pas : son étape de préparation échoue"}
+  service_without_endpoints: {en: "nothing answers behind this service", fr: "rien ne répond derrière ce service"}
+  route_without_backend: {en: "this outside address does not answer any more", fr: "cette adresse d'accès extérieure ne répond plus"}
+  pvc_pending: {en: "it waits for a storage space that does not come", fr: "elle attend un espace de stockage qui n'arrive pas"}
+  persistent_volume_filling: {en: "its storage space is filling up", fr: "son espace de stockage se remplit"}
+  persistent_volume_errors: {en: "a storage space is in error", fr: "un espace de stockage est en erreur"}
+  pod_evicted: {en: "it was removed from its server, short of resources", fr: "elle a été chassée de son serveur, à court de ressources"}
+  ephemeral_storage_eviction: {en: "it writes too much on the local disk and will be stopped", fr: "elle écrit trop sur le disque local et sera arrêtée"}
+  pod_stuck_terminating: {en: "it does not manage to stop", fr: "elle n'arrive pas à s'arrêter"}
+  cronjob_not_running: {en: "a scheduled task did not run", fr: "une tâche planifiée n'a pas été lancée"}
+  certificate_expiry: {en: "a certificate is about to expire", fr: "un certificat arrive à expiration"}
+  machine_config_pool_degraded: {en: "the update of the servers is blocked", fr: "la mise à jour des serveurs est bloquée"}
+  dependency_call_failures: {en: "its calls to another service fail", fr: "ses appels à un autre service échouent"}
+  log_exception_burst: {en: "it reports many more errors than usual", fr: "elle signale beaucoup plus d'erreurs que d'habitude"}
+  error_budget_burn: {en: "it answers with too many errors for its objective", fr: "elle répond avec trop d'erreurs pour son objectif"}
+  network_policy_blocks_traffic: {en: "a network rule blocks calls", fr: "une règle réseau bloque des appels"}
+  pid_exhaustion: {en: "it starts too many processes and will soon be unable to start new ones", fr: "trop de processus sont lancés : bientôt plus aucun ne pourra démarrer"}
+
+# texts gives the French of the fixed sentences of the report.
+texts:
+  # Actions of the audit
+  "Set a memory limit near the observed peak, or a LimitRange default in the namespace": "Fixer une limite de mémoire proche du pic observé, ou une valeur par défaut (LimitRange) dans le namespace"
+  "Find what writes (logs, images, emptyDir), clean images, or grow the disk before the deadline": "Trouver ce qui écrit (logs, images, emptyDir), nettoyer les images, ou agrandir le disque avant l'échéance"
+  "Set requests close to real use on the first pods listed, or move workloads to other nodes": "Rapprocher les requests de l'usage réel sur les premiers pods listés, ou déplacer des charges vers d'autres nœuds"
+  "Clean unused objects in the namespace or raise the quota before the deadline": "Supprimer les objets inutiles du namespace ou augmenter le quota avant l'échéance"
+  "Add a LimitRange with a default memory limit so new pods get one": "Ajouter un LimitRange avec une limite de mémoire par défaut pour les nouveaux pods"
+  "Allow at least one disruption (maxUnavailable 1) or add a replica": "Autoriser au moins une interruption (maxUnavailable 1) ou ajouter une réplique"
+  "Add a node or lower requests that exceed real use before the next node failure or upgrade": "Ajouter un nœud ou réduire les requests supérieures à l'usage réel avant la prochaine panne ou mise à jour d'un nœud"
+  "Read the last logs and the termination reason, then fix the cause or the limit": "Lire les derniers logs et la raison de l'arrêt, puis corriger la cause ou la limite"
+  "Find the leak first (heap profile, recent release); a higher limit only buys time": "Trouver d'abord la fuite (profil mémoire, version récente) ; augmenter la limite n'est qu'un sursis"
+  "Find what uses the memory before changing the limit; if you raise it, do it in steps and watch the next peak": "Trouver ce qui consomme la mémoire avant de changer la limite ; si vous l'augmentez, procéder par paliers et surveiller le pic suivant"
+  "Wait for a full day of samples before sizing the limit": "Attendre une journée complète de mesures avant de dimensionner la limite"
+  "Find what makes the peak before changing the limit; if you raise it, do it in steps and watch the next peak": "Trouver ce qui provoque le pic avant de changer la limite ; si vous l'augmentez, procéder par paliers et surveiller le pic suivant"
+  "Find what makes the peak, or size the limit above it": "Trouver ce qui provoque le pic, ou placer la limite au-dessus"
+  "Find why memory grows before setting a limit: the real need is unknown": "Trouver pourquoi la mémoire monte avant de fixer une limite : le vrai besoin est inconnu"
+  "Measure memory over a full day, then set a limit above the observed peak": "Mesurer la mémoire sur une journée complète, puis fixer une limite au-dessus du pic observé"
+  # Actions of the engine
+  "Find what restarts this workload before the next failure": "Trouver ce qui redémarre cette charge avant la prochaine panne"
+  "Inspect the new revision or roll back": "Examiner la nouvelle révision ou revenir à la précédente"
+  "Check why the missing pods are not ready": "Vérifier pourquoi les pods manquants ne sont pas prêts"
+  "Raise the CPU limit or reduce the workload's CPU demand": "Augmenter la limite CPU ou réduire la demande CPU de la charge"
+  # Actions of the catalog
+  "Raise the autoscaler maximum, or add capacity before load grows further": "Augmenter le maximum de l'autoscaler, ou ajouter de la capacité avant que la charge augmente encore"
+  "Add replicas or relax the disruption budget, or the next node drain and cluster update will block": "Ajouter des répliques ou assouplir le budget d'interruption, sinon le prochain drain ou la prochaine mise à jour bloquera"
+  "Read the logs of the failed pod, fix the cause and run the Job again": "Lire les logs du pod en échec, corriger la cause et relancer le Job"
+  "Find what writes to this filesystem and clean it, or grow it, before the node reports disk pressure": "Trouver ce qui écrit sur ce disque et le nettoyer, ou l'agrandir, avant que le nœud manque de place"
+  "Find the pods that grow on this node and set their requests and limits, or add memory, before the kubelet evicts": "Trouver les pods qui grossissent sur ce nœud et fixer leurs requests et limites, ou ajouter de la mémoire, avant les évictions"
+  "Check the kubelet and the node resources; pods on this node are or will be evicted": "Vérifier le kubelet et les ressources du nœud ; ses pods sont ou seront évincés"
+  "Raise the quota or remove unused objects, or new objects in this namespace will be refused": "Augmenter le quota ou supprimer les objets inutiles, sinon les nouveaux objets du namespace seront refusés"
+  "Find what creates many small files on this filesystem and clean them, before writes fail with no space left": "Trouver ce qui crée beaucoup de petits fichiers sur ce disque et les nettoyer, avant que les écritures échouent"
+  "Spread the pods over more nodes or raise maxPods, before new pods on this node stay Pending": "Répartir les pods sur plus de nœuds ou augmenter maxPods, avant que les nouveaux pods restent en attente"
+  "Find the pods that open many short connections, or raise nf_conntrack_max, before the kernel drops new connections": "Trouver les pods qui ouvrent beaucoup de connexions courtes, ou augmenter nf_conntrack_max, avant que le noyau refuse les nouvelles"
+  "Add nodes or lower CPU requests, before new pods cannot be scheduled": "Ajouter des nœuds ou réduire les requests CPU, avant que les nouveaux pods ne puissent plus être placés"
+  "Add nodes or lower memory requests, before new pods cannot be scheduled": "Ajouter des nœuds ou réduire les requests mémoire, avant que les nouveaux pods ne puissent plus être placés"
+  "Check chronyd or NTP on this node; certificates, leases and etcd depend on a correct clock": "Vérifier chronyd ou NTP sur ce nœud ; les certificats, les leases et etcd dépendent d'une horloge juste"
+  "Check the kubelet, container runtime and network of this node; its pods are being disrupted": "Vérifier le kubelet, le moteur de conteneurs et le réseau de ce nœud ; ses pods sont perturbés"
+  "Check the node's interfaces for errors and drops, and the network path to its peers": "Chercher des erreurs et des pertes sur les interfaces du nœud, et vérifier le chemin réseau vers les autres nœuds"
+  "Check the pods and the Service behind this webhook; while it fails, object changes it covers are refused or slowed": "Vérifier les pods et le Service derrière ce webhook ; tant qu'il échoue, les changements qu'il contrôle sont refusés ou ralentis"
+  "Check etcd latency and the API server logs, and look for a client flooding the API": "Vérifier la latence d'etcd et les logs de l'API server, et chercher un client qui inonde l'API"
+  "Compact and defragment etcd, or find the objects that grow, before etcd turns read-only": "Compacter et défragmenter etcd, ou trouver les objets qui grossissent, avant qu'etcd passe en lecture seule"
+  "Move etcd to faster disks or find what shares its disk; slow commits slow the whole cluster": "Placer etcd sur des disques plus rapides ou trouver ce qui partage son disque ; des écritures lentes ralentissent tout le cluster"
+  "Restore this etcd member; one more loss can cost the cluster its quorum": "Rétablir ce membre etcd ; une perte de plus peut coûter son quorum au cluster"
+  "Read the conditions of this ClusterOperator (oc get co) and the logs of its operator": "Lire les conditions de ce ClusterOperator (oc get co) et les logs de son opérateur"
+  "Read the conditions of this ClusterOperator (oc get co); the component it manages is not available": "Lire les conditions de ce ClusterOperator (oc get co) ; le composant qu'il gère n'est pas disponible"
+  "Read the status of this ClusterServiceVersion and its InstallPlan, then fix or roll back the operator": "Lire l'état de cette ClusterServiceVersion et de son InstallPlan, puis corriger l'opérateur ou revenir en arrière"
+  "Check the pod and the endpoint behind this target; while it is down its failures go unseen": "Vérifier le pod et le point d'accès de cette cible ; tant qu'elle est coupée, ses pannes ne se voient pas"
+  "Check the CoreDNS pods and their upstream resolvers; lookups that fail break calls between services": "Vérifier les pods CoreDNS et leurs résolveurs amont ; les résolutions en échec cassent les appels entre services"
+  "Check what slows the probed endpoint (CPU throttling, a slow dependency) or relax the liveness probe; the kubelet keeps restarting the container": "Vérifier ce qui ralentit la réponse à la sonde (CPU bridé, dépendance lente) ou assouplir la sonde liveness ; le kubelet redémarre sans cesse le conteneur"
+  "Check the readiness endpoint and what it depends on; the pod receives no traffic while it fails": "Vérifier la sonde readiness et ce dont elle dépend ; le pod ne reçoit aucun trafic tant qu'elle échoue"
+  "Create the missing ConfigMap or Secret, or fix the key or the container command it names": "Créer le ConfigMap ou le Secret manquant, ou corriger la clé ou la commande du conteneur"
+  "Read the logs of the init container and fix what it waits for; the main containers never start": "Lire les logs du conteneur d'initialisation et corriger ce qu'il attend ; les conteneurs principaux ne démarrent pas"
+  "Check that the selector of this Service matches ready pods; calls to it fail": "Vérifier que le sélecteur de ce Service correspond à des pods prêts ; les appels échouent"
+  "Check the Service and the pods behind this Route; the router answers 503": "Vérifier le Service et les pods derrière cette Route ; le routeur répond 503"
+  "Check the storage class and the provisioner; the pods that mount this claim cannot start": "Vérifier la classe de stockage et le provisionneur ; les pods qui montent ce volume ne peuvent pas démarrer"
+  "Grow the volume or clean what the application writes, before writes fail": "Agrandir le volume ou nettoyer ce que l'application écrit, avant que les écritures échouent"
+  "Read the events of this PersistentVolume and check the storage backend": "Lire les événements de ce PersistentVolume et vérifier le stockage"
+  "Set memory requests close to real use, and read the node failure that caused the eviction": "Rapprocher les requests mémoire de l'usage réel, et lire la panne du nœud qui a causé l'éviction"
+  "Find what the pod writes to its local disk and move it to a volume, or raise the ephemeral storage limit, before the kubelet evicts it": "Trouver ce que le pod écrit sur son disque local et le déplacer vers un volume, ou augmenter la limite de stockage éphémère, avant l'éviction"
+  "Check the finalizers of the pod and the node it ran on; force deletion only once the node is known to be down": "Vérifier les finalizers du pod et son nœud ; ne forcer la suppression qu'une fois le nœud reconnu comme arrêté"
+  "Check the controller, the concurrency policy and the starting deadline of this CronJob; its scheduled run did not start": "Vérifier le contrôleur, la politique de concurrence et le délai de démarrage de ce CronJob ; l'exécution prévue n'a pas démarré"
+  "Check why the kubelet did not renew its client certificate (pending CSRs, approver); once it expires the node goes NotReady": "Vérifier pourquoi le kubelet n'a pas renouvelé son certificat client (CSR en attente, approbateur) ; à l'expiration le nœud devient indisponible"
+  "Check why the kubelet serving certificate was not renewed (pending CSRs); once it expires logs, exec and metrics of this node fail": "Vérifier pourquoi le certificat serveur du kubelet n'a pas été renouvelé (CSR en attente) ; à l'expiration les logs, exec et métriques de ce nœud échouent"
+  "Look for pending CertificateSigningRequests of this node and approve or fix the approver, before the certificate expires": "Chercher les CertificateSigningRequests en attente de ce nœud, les approuver ou réparer l'approbateur, avant l'expiration"
+  "Read the pool conditions (oc describe mcp) and the machine-config-daemon logs of the degraded node; updates of this pool are blocked": "Lire les conditions du pool (oc describe mcp) et les logs machine-config-daemon du nœud dégradé ; les mises à jour de ce pool sont bloquées"
+  "Check the called workload and the network path between them; the caller's requests fail with it": "Vérifier la charge appelée et le chemin réseau entre les deux ; les requêtes de l'appelant échouent avec elle"
+  "Read the new error messages of this workload; a burst usually comes just before or with a failure": "Lire les nouveaux messages d'erreur de cette charge ; une rafale précède ou accompagne souvent une panne"
+  "Find what fails in this workload's answers; at this rate a 30-day error budget is gone in about 2 days": "Trouver ce qui échoue dans les réponses de cette charge ; à ce rythme, un budget d'erreur de 30 jours disparaît en 2 jours environ"
+  "Check the network policies changed recently and the traffic they now deny; allow it if the calls are wanted": "Vérifier les règles réseau modifiées récemment et le trafic qu'elles refusent ; l'autoriser si ces appels sont voulus"
+  "Check whether this policy changed recently and the traffic it now denies; allow it if the calls are wanted": "Vérifier si cette règle a changé récemment et le trafic qu'elle refuse ; l'autoriser si ces appels sont voulus"
+  "Find the pods that start many processes or threads on this node and set a PID limit, before new processes cannot start": "Trouver les pods qui lancent beaucoup de processus ou de threads sur ce nœud et fixer une limite de PID, avant que plus rien ne démarre"
+  "Find the thread or process leak in this pod, or raise its PID limit, before it cannot start new threads": "Trouver la fuite de threads ou de processus dans ce pod, ou augmenter sa limite de PID, avant qu'il ne puisse plus en lancer"
+  # Evidence of the engine
+  "Last exit was OOMKilled": "dernier arrêt par manque de mémoire (OOMKilled)"
+  "Rollout passed its progress deadline": "la mise à jour a dépassé son délai"
+  "Repeated restarts in the last 30 minutes": "redémarrages répétés dans les 30 dernières minutes"
+  "Reported by kube-state-metrics at the last reading": "signalé par kube-state-metrics à la dernière lecture"
+  # Evidence of the catalog
+  "Clock offset over 50 ms, or time sync lost, reported by node-exporter": "décalage d'horloge de plus de 50 ms, ou synchronisation perdue, selon node-exporter"
+  "Ready condition changed more than twice in 15 minutes, reported by kube-state-metrics": "état Ready changé plus de deux fois en 15 minutes, selon kube-state-metrics"
+  "Over 1% of TCP segments sent by this node are retransmissions, reported by node-exporter": "plus de 1 % des segments TCP envoyés par ce nœud sont des retransmissions, selon node-exporter"
+  "The API server reports calls to this admission webhook failing, or a 99th percentile over 2 s": "l'API server signale des appels en échec à ce webhook, ou un 99e centile de plus de 2 s"
+  "Over 5% of API requests return 5xx, or the 99th percentile of non-watch requests is over 1 s": "plus de 5 % des requêtes à l'API en erreur 5xx, ou 99e centile de plus de 1 s"
+  "etcd WAL fsync 99th percentile over 0.5 s, or backend commit over 0.25 s": "99e centile du fsync etcd de plus de 0,5 s, ou du commit de plus de 0,25 s"
+  "This etcd member has no leader, or its metrics target is down": "ce membre etcd n'a pas de leader, ou ses métriques ne répondent pas"
+  "The cluster version operator reports this ClusterOperator Degraded": "OpenShift signale ce ClusterOperator comme dégradé"
+  "The cluster version operator reports this ClusterOperator not Available": "OpenShift signale ce ClusterOperator comme indisponible"
+  "OLM reports this ClusterServiceVersion not Succeeded": "OLM signale que cette ClusterServiceVersion n'a pas abouti"
+  "Prometheus cannot scrape this target": "Prometheus ne peut pas lire cette cible"
+  "Over 3% of DNS answers are SERVFAIL": "plus de 3 % des réponses DNS sont en erreur (SERVFAIL)"
+  "The kubelet reports failed liveness probes and the container restarted in the last 10 minutes": "sondes liveness en échec et conteneur redémarré dans les 10 dernières minutes, selon le kubelet"
+  "The kubelet reports failed readiness probes for over 5 minutes": "sondes readiness en échec depuis plus de 5 minutes, selon le kubelet"
+  "A container waits with CreateContainerConfigError or CreateContainerError": "un conteneur attend en erreur CreateContainerConfigError ou CreateContainerError"
+  "An init container waits in back-off or cannot be created": "un conteneur d'initialisation échoue ou ne peut pas être créé"
+  "This Service has endpoint slices but no ready endpoint": "ce Service n'a aucun point d'accès prêt"
+  "The OpenShift router reports the backend of this Route down": "le routeur OpenShift signale que rien ne répond derrière cette Route"
+  "A claim used by a pod has been Pending for over 5 minutes": "un volume demandé par un pod est en attente depuis plus de 5 minutes"
+  "This PersistentVolume is in phase Failed": "ce PersistentVolume est en phase Failed"
+  "This pod was evicted by the kubelet": "ce pod a été évincé par le kubelet"
+  "This pod has been terminating for over 10 minutes": "ce pod est en cours d'arrêt depuis plus de 10 minutes"
+  "The scheduled time of this CronJob passed over 5 minutes ago and it is not suspended": "l'heure prévue de ce CronJob est passée depuis plus de 5 minutes et il n'est pas suspendu"
+  "The kubelet failed to renew its client certificate in the last 15 minutes": "le kubelet n'a pas pu renouveler son certificat client dans les 15 dernières minutes"
+  "This MachineConfigPool reports Degraded or counts a degraded machine, read from the Kubernetes API": "ce MachineConfigPool est dégradé ou compte une machine dégradée, selon l'API Kubernetes"
+  "Over 5% of the calls from this workload to its dependency fail, measured from traces": "plus de 5 % des appels de cette charge à sa dépendance échouent, mesuré dans les traces"
+  "This workload logs errors at over 5 times its usual rate (at least 10 a minute), from OTLP logs": "cette charge journalise plus de 5 fois son taux habituel d'erreurs (au moins 10 par minute), selon les logs OTLP"
+  "This workload spends its error budget over 14 times faster than its objective allows, from failed calls measured in traces": "cette charge consomme son budget d'erreur plus de 14 fois trop vite, selon les appels en échec des traces"
+  "Cilium drops packets on this node because a network policy denies them": "Cilium rejette des paquets sur ce nœud à cause d'une règle réseau"
+  "Calico denies packets under this policy": "Calico rejette des paquets à cause de cette règle"
+  "OVN-Kubernetes logs packets dropped by a network policy of this namespace (ACL audit logging on)": "OVN-Kubernetes journalise des paquets rejetés par une règle réseau de ce namespace"
+  # Causes and types of incidents
+  "out of memory kill": "arrêt par manque de mémoire"
+  "container crash": "arrêt en erreur"
+  "container ended without error": "fin sans erreur"
+  "container restart": "redémarrage"
+  "image pull failure": "image impossible à télécharger"
+  "container configuration error": "erreur de configuration"
+  "node not ready": "serveur indisponible"
+  "the kernel killed the process because it had no memory left (reason OOMKilled)": "le système a arrêté le programme, qui n'avait plus de mémoire (OOMKilled)"
+  "the image could not be pulled (reason ImagePullBackOff)": "l'image n'a pas pu être téléchargée (ImagePullBackOff)"
+  "the image name is not valid (reason InvalidImageName)": "le nom de l'image n'est pas valide (InvalidImageName)"
+  "a ConfigMap, a Secret or a key the container needs is missing or not valid (reason CreateContainerConfigError)": "un ConfigMap, un Secret ou une clé manque ou n'est pas valide (CreateContainerConfigError)"
+  # What could not be checked
+  "nodes": "serveurs (nodes)"
+  "pods": "programmes (pods)"
+  "namespaces": "espaces de noms (namespaces)"
+  "resourcequotas": "quotas (resourcequotas)"
+  "limitranges": "limites par défaut (limitranges)"
+  "poddisruptionbudgets": "protections contre les interruptions (poddisruptionbudgets)"
+  "deployments": "applications (deployments)"
+  "statefulsets": "applications avec état (statefulsets)"
+  "daemonsets": "agents par serveur (daemonsets)"
+  "metrics": "mesures"
+  "history": "historique"
+  "own samples": "mesures gardées par Ruptura"
+  "incident history": "historique des incidents"
+  "engine failures": "pannes vues par le moteur"
+  "impact": "impact"
+  "impact: routes": "impact des adresses extérieures (routes)"
+  "impact: ingresses": "impact des adresses extérieures (ingresses)"
+  "dates of some risks": "date de certains risques"
+  "not readable: missing get/list in the reader ClusterRole": "droit de lecture manquant (get/list dans le ClusterRole de lecture)"
+  "no Prometheus found: set spec.input.prometheus.url; deadline risks are off": "aucun Prometheus trouvé : renseigner spec.input.prometheus.url ; les risques datés sont désactivés"
+  "the call graph is disabled": "le graphe d'appels est désactivé"
+  "workloads and services could not be listed": "les charges et les services n'ont pas pu être listés"
+  "the age of the restart history could not be read: only the last termination of each container is known": "l'âge de l'historique des redémarrages n'a pas pu être lu : seul le dernier arrêt de chaque conteneur est connu"
+
+# patterns gives the French of the sentences that carry values. Each captured
+# group is translated in turn.
+patterns:
+  - ['(\d+) days', '$1 jours']
+  - ['(\d+) hours', '$1 heures']
+  - ['(\d+) minutes', '$1 minutes']
+  - ['(\d+)d (\d+)h', '$1 j $2 h']
+  - ['Set the memory limit of container (\S+) to (\S+), after checking that the node has room; the change restarts the pods', "Fixer la limite de mémoire du conteneur $1 à $2, après avoir vérifié la place sur le nœud ; ce changement redémarre les pods"]
+  - ['Set a memory limit of at least (.+); the change restarts the pods', "Fixer une limite de mémoire d'au moins $1 ; ce changement redémarre les pods"]
+  - ['Restart or delete pod (\S+), the only replica growing, and check its node and its state', "Redémarrer ou supprimer le pod $1, seule réplique qui grossit, et vérifier son nœud et son état"]
+  - ['Roll back to (\S*) or fix the memory growth of (\S*)', "Revenir à la version $1 ou corriger la croissance mémoire de $2"]
+  - ['Free node capacity or relax the scheduling constraints of pod (\S+)', "Libérer de la place sur les nœuds ou assouplir les contraintes de placement du pod $1"]
+  - ['Read the pod events and fix the (\S+) cause', "Lire les événements du pod et corriger la cause de $1"]
+  - ['CrashLoopBackOff after OOMKilled, (\d+) restarts', "redémarre en boucle après manque de mémoire (OOMKilled), $1 redémarrages"]
+  - ['CrashLoopBackOff, (\d+) restarts, last reason (.*)', "redémarre en boucle, $1 redémarrages, dernière raison $2"]
+  - ['OOMKilled again (.+) ago, (\d+) restarts', "nouvel arrêt par manque de mémoire (OOMKilled) il y a $1, $2 redémarrages"]
+  - ['p99 (\d+) % over (.+)', "99e centile de la mémoire à $1 % de la limite sur $2"]
+  - ['rising, now at (\d+) % of the limit, (.+) of history', "en hausse, à $1 % de la limite, $2 d'historique"]
+  - ['rising, now at (\d+) % of the limit', "en hausse, à $1 % de la limite"]
+  - ['now at (\d+) % of the limit, limit reached in about (.+)', "à $1 % de la limite, atteinte dans environ $2"]
+  - ['deadline moved (.+) later since the last pass: the trend is not steady, no date shown', "échéance repoussée de $1 depuis le passage précédent : tendance instable, pas de date"]
+  - ['no memory limit on (\S+)', "aucune limite de mémoire sur $1"]
+  - ['node (\S+), allocatable (.+)', "nœud $1, $2 utilisables"]
+  - ['limits (.+), requests (.+), allocatable (.+)', "limites $1, requests $2, utilisable $3"]
+  - ['minAvailable (.+), maxUnavailable (.+), (\d+) of (\d+) healthy, disruptionsAllowed 0', "minAvailable $1, maxUnavailable $2, $3 sur $4 en bonne santé, aucune interruption autorisée"]
+  - ['none', 'aucun']
+  - ['if (\S+) goes down, (.+) of memory requests must move but only (.+) is free on the other nodes', "$2 de mémoire à déplacer, $3 libres sur les autres nœuds"]
+  - ['Memory at (\d+)% of its limit', "mémoire à $1 % de sa limite"]
+  - ['(\d+) OOM kills, about every (\d+) min', "$1 arrêts par manque de mémoire, environ toutes les $2 min"]
+  - ['(\d+) failures, about every (\d+) min', "$1 pannes, environ toutes les $2 min"]
+  - ['CPU throttled (\d+)% of the time', "processeur bridé $1 % du temps"]
+  - ['Kubernetes reports (\S+) for pod (\S+)', "Kubernetes signale $1 pour le pod $2"]
+  - ['Kubernetes reports (\S+)', "Kubernetes signale $1"]
+  - ['(\d+) replicas? unavailable for over 5 minutes', "$1 réplique(s) indisponible(s) depuis plus de 5 minutes"]
+  - ['(\d+) replicas? unavailable', "$1 réplique(s) indisponible(s)"]
+  - ['Pod grows (\S+) MiB per minute, its (\d+) replicas? (\S+)', "le pod prend $1 Mio par minute, ses $2 répliques $3"]
+  - ['Release (\S+) grows (\S+) MiB per minute, release (\S+) grew (\S+)', "la version $1 prend $2 Mio par minute, la version $3 en prenait $4"]
+  - ['Changed (\d+) min ago: (.+)', "modifiée il y a $1 min : $2"]
+  - ['Can hit its callers: (.+)', "peut toucher ses appelants : $1"]
+  - ['Expires in (.+)', "expire dans $1"]
+  - ['(\S+) MiB used of (\S+) MiB \((\d+)%\) and growing', "$1 Mio utilisés sur $2 Mio ($3 %), en hausse"]
+  - ['(\S+) used of (\S+) \((\d+)%\) and growing', "$1 utilisés sur $2 ($3 %), en hausse"]
+  - ['(\S+) calls it \((\S+) calls/min observed\)', "$1 l'appelle ($2 appels/min observés)"]
+  - ['(\S+) is configured to call it \((.+)\)', "$1 est configurée pour l'appeler ($2)"]
+  - ['(Route|Ingress) (\S+) \((.*)\) sends outside traffic to it', "$1 $2 ($3) lui envoie du trafic extérieur"]
+  - ['(Route|Ingress) (\S+) sends outside traffic to it', "$1 $2 lui envoie du trafic extérieur"]
+  - ['Service (\S+) points to it', "le Service $1 pointe vers elle"]
+  - ['API error: (.*)', "erreur de l'API : $1"]
+  - ['series absent: (.*) not evaluated', "mesure absente : non évalué ($1)"]
+  - ['range query failed: (.*)', "requête en échec : $1"]
+  - ['(\d+) series could not be read or saved in engine storage', "$1 séries n'ont pas pu être lues ou enregistrées"]
+  - ['no restart history \((\S+)\): only the last termination of each container is known', "pas d'historique des redémarrages ($1) : seul le dernier arrêt de chaque conteneur est connu"]
+  - ['read only until (\S+): (.*)', "lu seulement jusqu'à $1 : $2"]
+  - ['Prometheus holds (.+); Ruptura keeps its own samples and gives deadlines once each target has enough', "Prometheus garde $1 ; Ruptura conserve ses propres mesures et donnera les dates dès qu'il y en a assez"]
+  - ['(\d+) risks? without enough history yet; first date expected around (.+)', "$1 risque(s) sans assez d'historique ; première date attendue vers le $2"]
+  - ['(\d+) risks? without a steady trend', "$1 risque(s) sans tendance stable"]
+  - ['(\d+) risks? without enough history yet', "$1 risque(s) sans assez d'historique"]

@@ -6,12 +6,16 @@ import (
 	"time"
 )
 
-// Markdown writes a report for people: the three sections, then coverage,
-// changes and outcomes.
-func Markdown(r Report) string {
+// Markdown writes a report for people, in English.
+func Markdown(r Report) string { return MarkdownIn(r, LangEnglish) }
+
+// MarkdownIn writes the first page in a language, then the technical detail in
+// English: the three sections, coverage, changes and outcomes.
+func MarkdownIn(r Report, lang string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Ruptura predictive audit (%s)\n\n", r.Type)
-	fmt.Fprintf(&b, "Generated %s, report format %s. %s.\n\n", r.GeneratedAt.UTC().Format(time.RFC3339), r.SchemaVersion, r.Coverage.Calibration)
+	b.WriteString(renderFirstPage(Page(r, lang)))
+	fmt.Fprintf(&b, "%s\n\n", pageWords[lang].detail)
+	fmt.Fprintf(&b, "Report %s, generated %s, report format %s. %s.\n\n", r.Type, r.GeneratedAt.UTC().Format(time.RFC3339), r.SchemaVersion, r.Coverage.Calibration)
 	fmt.Fprintf(&b, "Risks and findings: %d on the platform, %d on tenants.\n\n", total(r.CountsByScope[ScopePlatform]), total(r.CountsByScope[ScopeTenant]))
 
 	b.WriteString("## Ongoing failures\n\n")
@@ -155,7 +159,6 @@ func writeFindings(b *strings.Builder, findings []Risk) {
 	b.WriteString("\n")
 }
 
-// writePlatform counts the platform posture; the JSON report lists it.
 func total(counts map[string]int) int {
 	sum := 0
 	for _, n := range counts {
@@ -164,6 +167,7 @@ func total(counts map[string]int) int {
 	return sum
 }
 
+// writePlatform counts the platform posture; the JSON report lists it.
 func writePlatform(b *strings.Builder, p Posture) {
 	if len(p.Items) == 0 {
 		return

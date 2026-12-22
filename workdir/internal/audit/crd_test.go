@@ -231,6 +231,20 @@ func TestEngineRoles_ReadDisruptionBudgets(t *testing.T) {
 	}
 }
 
+// install/ruptura.yaml is for plain Kubernetes, which has no such resource.
+func TestEngineRoles_ReadTheClusterName(t *testing.T) {
+	for _, path := range []string{"bundle/manifests/ruptura-instance-reader.clusterrole.yaml", "install/operator.yaml", "helm/templates/rbac.yaml"} {
+		t.Run(path, func(t *testing.T) {
+			for _, doc := range manifest(t, path) {
+				if strings.Contains(doc, "kind: ClusterRole\n") && grantsRead(doc, "infrastructures") {
+					return
+				}
+			}
+			t.Fatal("no ClusterRole gives get and list on infrastructures")
+		})
+	}
+}
+
 // grantsRead looks at the verbs that follow a resource, as Helm templates are
 // not plain YAML.
 func grantsRead(role, resource string) bool {

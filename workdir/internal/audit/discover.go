@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -41,8 +42,10 @@ type Prom interface {
 
 // Discovery is what the audit found at start.
 type Discovery struct {
-	Platform  string
-	Version   string
+	Platform string
+	Version  string
+	// Cluster is the name of an OpenShift cluster, empty elsewhere.
+	Cluster   string
 	Nodes     int
 	PromURL   string
 	Retention string
@@ -51,6 +54,24 @@ type Discovery struct {
 	Has   map[string]bool
 	Seen  []string
 	Gaps  []Gap
+}
+
+// clusterOf is the domain of an OpenShift cluster, else its infrastructure
+// name. Without the right to read it, the report names the platform instead.
+func clusterOf(ctx context.Context, kube *Kube) string {
+	var infra struct {
+		Status struct {
+			APIServerURL       string `json:"apiServerURL"`
+			InfrastructureName string `json:"infrastructureName"`
+		} `json:"status"`
+	}
+	if err := kube.Get(ctx, "/apis/config.openshift.io/v1/infrastructures/cluster", &infra); err != nil {
+		return ""
+	}
+	if u, err := url.Parse(infra.Status.APIServerURL); err == nil && u.Hostname() != "" {
+		return strings.TrimPrefix(u.Hostname(), "api.")
+	}
+	return infra.Status.InfrastructureName
 }
 
 // Discover reads the platform, the Prometheus retention and series, and which
@@ -65,6 +86,7 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 	}
 	if err := kube.Get(ctx, "/apis/route.openshift.io", &json.RawMessage{}); err == nil {
 		d.Platform = "openshift"
+		d.Cluster = clusterOf(ctx, kube)
 	}
 	for _, kind := range sortedKeys(objectPaths) {
 		var err error

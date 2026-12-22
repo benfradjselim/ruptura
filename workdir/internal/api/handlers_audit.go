@@ -34,20 +34,44 @@ func (h *Handlers) latestAudit(w http.ResponseWriter) (audit.Report, bool) {
 	return report, true
 }
 
-func (h *Handlers) handleAuditReport(w http.ResponseWriter, _ *http.Request) {
-	if report, ok := h.latestAudit(w); ok {
-		writeJSON(w, http.StatusOK, report)
+// auditLang reads the language of the first page, English by default.
+func auditLang(w http.ResponseWriter, r *http.Request) (string, bool) {
+	lang := r.URL.Query().Get("lang")
+	if lang == "" {
+		return audit.LangEnglish, true
 	}
+	if !audit.ValidLang(lang) {
+		writeError(w, http.StatusBadRequest, "invalid lang: use en or fr")
+		return "", false
+	}
+	return lang, true
 }
 
-func (h *Handlers) handleAuditMarkdown(w http.ResponseWriter, _ *http.Request) {
+func (h *Handlers) handleAuditReport(w http.ResponseWriter, r *http.Request) {
+	lang, ok := auditLang(w, r)
+	if !ok {
+		return
+	}
+	report, ok := h.latestAudit(w)
+	if !ok {
+		return
+	}
+	report.FirstPage = audit.Page(report, lang)
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (h *Handlers) handleAuditMarkdown(w http.ResponseWriter, r *http.Request) {
+	lang, ok := auditLang(w, r)
+	if !ok {
+		return
+	}
 	report, ok := h.latestAudit(w)
 	if !ok {
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="ruptura-audit.md"`)
-	_, _ = w.Write([]byte(audit.Markdown(report)))
+	_, _ = w.Write([]byte(audit.MarkdownIn(report, lang)))
 }
 
 func (h *Handlers) handleAuditReportByID(w http.ResponseWriter, r *http.Request) {

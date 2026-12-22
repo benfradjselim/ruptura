@@ -58,7 +58,10 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	report.Risks, report.Findings, report.Ongoing = advice.risks(risks), advice.risks(findings), advice.ongoing(ongoing)
 	report.Risks, report.Findings, report.Ongoing = in.Impacts.risks(report.Risks), in.Impacts.risks(report.Findings), in.Impacts.ongoing(report.Ongoing)
 	report = acknowledge(withScope(report), in.Cluster.Acknowledged)
-	return splitBlocks(report, in.SelfNamespace), ledger
+	report = splitBlocks(report, in.SelfNamespace)
+	report.FirstPage.Forecasts = ledger.forecasts(in.Now)
+	report.FirstPage = Page(report, LangEnglish)
+	return report, ledger
 }
 
 func sortRisks(in []Risk) []Risk {

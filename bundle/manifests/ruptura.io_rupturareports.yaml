@@ -99,6 +99,10 @@ spec:
                   type: object
                   description: Failures of the period really covered, one entry per workload and type.
                   x-kubernetes-preserve-unknown-fields: true
+                firstPage:
+                  type: object
+                  description: One page in plain words, what to do first, incidents, upcoming risks, forecast results and what was not checked.
+                  x-kubernetes-preserve-unknown-fields: true
                 countsByScope:
                   type: object
                   description: Risks and findings, counted by scope (platform or tenant) then rule.

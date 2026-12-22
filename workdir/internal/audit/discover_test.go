@@ -21,6 +21,7 @@ var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 type fakeAPI struct {
 	mu        sync.Mutex
 	lists     map[string]string
+	objects   map[string]string
 	forbidden map[string]bool
 	reports   map[string]map[string]any
 	created   int
@@ -61,6 +62,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"gitVersion":"v1.31.0"}`)
 	case strings.HasPrefix(r.URL.Path, "/apis/ruptura.io/"):
 		f.reportsAPI(w, r)
+	case f.objects[r.URL.Path] != "":
+		fmt.Fprint(w, f.objects[r.URL.Path])
 	case f.lists[r.URL.Path] != "":
 		fmt.Fprintf(w, `{"metadata":{},"items":%s}`, f.lists[r.URL.Path])
 	default:
@@ -223,4 +226,12 @@ func TestDepthBeforeTheFirstWholeHour(t *testing.T) {
 	if got != 30*time.Minute {
 		t.Fatalf("depth = %s, want 30m0s", got)
 	}
+}
+
+// discoverWith runs a discovery without Prometheus against the API.
+func discoverWith(t *testing.T, api *fakeAPI) Discovery {
+	t.Helper()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	return Discover(context.Background(), NewKube(srv.URL, "", srv.Client()), nil, "", now)
 }

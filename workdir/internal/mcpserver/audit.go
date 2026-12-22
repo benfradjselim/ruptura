@@ -49,6 +49,7 @@ type auditReport struct {
 	ID            string                    `json:"id"`
 	Type          string                    `json:"type"`
 	GeneratedAt   string                    `json:"generatedAt"`
+	FirstPage     map[string]any            `json:"firstPage"`
 	Coverage      map[string]any            `json:"coverage"`
 	Ongoing       []auditOngoing            `json:"ongoing"`
 	Risks         []auditRisk               `json:"risks"`
@@ -141,6 +142,7 @@ type ReportOutput struct {
 	Deadlines      int                       `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
 	Findings       int                       `json:"configurationFindings"`
 	Platform       map[string]int            `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
+	FirstPage      map[string]any            `json:"firstPage" jsonschema:"the audit in plain words: state, what to do first, incidents, upcoming risks, forecast results, what was not checked"`
 	Coverage       map[string]any            `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
 	Changes        map[string]any            `json:"changes"`
 	Outcomes       map[string]any            `json:"outcomes" jsonschema:"predicted, missed and not happened"`
@@ -167,7 +169,7 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 			if err != nil {
 				return nil, ReportOutput{}, err
 			}
-			for _, m := range []*map[string]any{&r.Coverage, &r.Changes, &r.Outcomes} {
+			for _, m := range []*map[string]any{&r.FirstPage, &r.Coverage, &r.Changes, &r.Outcomes} {
 				if *m == nil {
 					*m = map[string]any{}
 				}
@@ -180,7 +182,7 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 			}
 			incidents := slices.Concat([]AuditIncident{}, r.Incidents.Items, r.Ruptura.Incidents)
 			return nil, ReportOutput{SchemaVersion: r.SchemaVersion, CountsByScope: r.CountsByScope, Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
-				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
+				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, FirstPage: r.FirstPage, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
 		})
 
 	mcp.AddTool(server, &mcp.Tool{Name: "list_findings", Title: "List audit findings", Annotations: readOnly,

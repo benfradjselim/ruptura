@@ -242,7 +242,7 @@ func (r *Runner) saveLedger() {
 func (r *Runner) coverage(passGaps []Gap, nodes int) Coverage {
 	d := r.discovery.after(passGaps, nodes)
 	return Coverage{
-		Platform: d.Platform, Version: d.Version, Nodes: d.Nodes,
+		Platform: d.Platform, Version: d.Version, Cluster: d.Cluster, Nodes: d.Nodes,
 		Prometheus: redactURL(d.PromURL), Retention: d.Retention,
 		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), newGaps(d.Gaps, passGaps)...),
 	}
@@ -323,7 +323,7 @@ func dedupe(in []Ongoing) []Ongoing {
 const ledgerKeep = 30 * 24 * time.Hour
 
 func pruneLedger(l Ledger, now time.Time) Ledger {
-	out := Ledger{Predictions: map[string]Prediction{}, Open: l.Open}
+	out := Ledger{Predictions: map[string]Prediction{}, Open: l.Open, Since: l.Since, Results: l.recentResults(now)}
 	for k, p := range l.Predictions {
 		if !p.Scored || now.Sub(p.FirstSeen) < ledgerKeep {
 			out.Predictions[k] = p

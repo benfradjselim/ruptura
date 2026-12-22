@@ -41,8 +41,8 @@ func (s Series) covered() time.Duration {
 }
 
 // mapped applies f to each item, into a new list.
-func mapped[T any](in []T, f func(T) T) []T {
-	out := make([]T, len(in))
+func mapped[T, U any](in []T, f func(T) U) []U {
+	out := make([]U, len(in))
 	for i, item := range in {
 		out[i] = f(item)
 	}

@@ -156,6 +156,7 @@ type Gap struct {
 type Coverage struct {
 	Platform          string   `json:"platform"`
 	Version           string   `json:"version,omitempty"`
+	Cluster           string   `json:"cluster,omitempty"`
 	Nodes             int      `json:"nodes"`
 	Prometheus        string   `json:"prometheus,omitempty"`
 	Retention         string   `json:"retention,omitempty"`
@@ -244,6 +245,7 @@ type Report struct {
 	ID            string    `json:"id"`
 	Type          string    `json:"type"`
 	GeneratedAt   time.Time `json:"generatedAt"`
+	FirstPage     FirstPage `json:"firstPage"`
 	Coverage      Coverage  `json:"coverage"`
 	// HistoryDepth is the longest time the samples of one series cover, holes
 	// left out.
