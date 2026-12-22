@@ -2,7 +2,8 @@
 # Checks what the first page says against what kubectl shows, on a new cluster
 # with the commands of site/docs/install.md.
 #   scripts/test-first-report.sh healthy   nothing wrong for 15 minutes, then
-#                                          one workload broken on purpose
+#                                          one workload broken on purpose, then
+#                                          the same cluster at the other scopes
 #   scripts/test-first-report.sh startup   a report taken while the cluster
 #                                          starts, then one after a restart of
 #                                          the node, shown but not a test
@@ -145,6 +146,47 @@ test_broken() {
   echo "PASS: $broken is first and the only failure"
 }
 
+set_scope() {
+  kubectl -n ruptura patch rupturainstance ruptura --type merge -p "{\"spec\":{\"level\":{\"scope\":\"$1\"}}}"
+}
+
+# levels lists the levels of every entry of a report.
+levels() { jq -r '[.ongoing[]?, .risks[]?, .findings[]?, .ruptura.ongoing[]?, .ruptura.risks[]?, .ruptura.findings[]?] | .[].level' "$out/$1.json" | sort -u; }
+
+test_scopes() {
+  local scope unwanted changed
+  [[ "$(jq -r .coverage.scope "$out/broken.json")" == cluster ]] || fail "the default scope is not cluster"
+  for scope in namespace node; do
+    changed=$(date +%s)
+    set_scope "$scope"
+    wait_report "$scope" "$changed" 900 ".coverage.scope == \"$scope\" and any(.ongoing[]?; .workload == \"$broken\")"
+    unwanted='^(node|cluster)$'
+    [[ "$scope" == namespace ]] || unwanted='^(namespace|cluster)$'
+    if levels "$scope" | grep -E "$unwanted"; then fail "the $scope report goes beyond its scope"; fi
+    echo "PASS: the $scope report stays in its scope"
+  done
+}
+
+# test_no_report checks that the workload scope says why there is no report,
+# keeps the old reports and makes no new one.
+test_no_report() {
+  local before end
+  set_scope workload
+  end=$(($(date +%s) + 300))
+  until fetch workload && jq -e .message "$out/workload.json" >/dev/null; do
+    (($(date +%s) < end)) || fail "no message at workload scope"
+    sleep 5
+  done
+  note "workload"
+  jq -r .message "$out/workload.json"
+  before="$(kubectl -n ruptura get rupturareports -o name | sort)"
+  [[ -n "$before" ]] || fail "the reports made before are gone"
+  sleep 180
+  [[ "$(kubectl -n ruptura get rupturareports -o name | sort)" == "$before" ]] || fail "a report was made at workload scope"
+  kubectl -n ruptura get rupturareports
+  echo "PASS: no new report at workload scope, the old ones are still there"
+}
+
 test_startup() {
   local restarted
   note "cluster at the install"
@@ -163,7 +205,7 @@ test_startup() {
 }
 
 case "${1:-}" in
-  healthy) test_healthy; test_broken ;;
+  healthy) test_healthy; test_broken; test_scopes; test_no_report ;;
   startup) test_startup ;;
   *) fail "usage: $0 healthy|startup" ;;
 esac
