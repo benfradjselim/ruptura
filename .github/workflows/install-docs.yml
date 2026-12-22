@@ -1,0 +1,86 @@
+name: Install docs (kind)
+
+# Runs the commands of site/docs/install.md on a new kind cluster: install,
+# first report, uninstall in both orders, reinstall, upgrade. It measures the
+# time to install and to the first report, and fails on anything left behind.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/install-docs.yml"
+      - "install/operator.yaml"
+      - "scripts/doc-blocks.sh"
+      - "scripts/test-install-docs.sh"
+      - "site/docs/install.md"
+      - "workdir/internal/audit/**"
+      - "workdir/operator/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  KIND_VERSION: v0.33.0
+
+jobs:
+  install:
+    name: Install and uninstall from the docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSL "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64.sha256sum" |
+            awk '{print $1"  kind"}' | sha256sum -c -
+          sudo install kind /usr/local/bin/kind && rm kind
+
+      # The images of a release are published after its merge: build them from
+      # this commit under the names the manifest and the operator use.
+      - name: Build the images of this commit
+        run: |
+          operator_image="$(grep -oP 'image: \Kghcr.io/benfradjselim/ruptura-operator:\S+' install/operator.yaml)"
+          engine_image="$(grep -oP 'defaultImage = "\K[^"]+' workdir/operator/controller.go)"
+          docker build -t "$operator_image" ./workdir/operator
+          docker build -t "$engine_image" ./workdir
+          printf 'operator_image=%s\nengine_image=%s\n' "$operator_image" "$engine_image" >> "$GITHUB_ENV"
+
+      - name: Create the cluster
+        run: |
+          kind create cluster --wait 3m
+          kind load docker-image "$operator_image" "$engine_image"
+          kubectl get storageclass
+
+      # Something real for the first report to find.
+      - name: Add a workload that runs out of memory
+        run: |
+          kubectl create namespace shop
+          kubectl -n shop create deployment cart --image=busybox:1.36 -- tail /dev/zero
+          kubectl -n shop set resources deployment cart --limits=memory=32Mi
+
+      - name: Follow the docs
+        run: OUT_DIR="$RUNNER_TEMP/install-docs" && mkdir -p "$OUT_DIR" && export OUT_DIR && scripts/test-install-docs.sh
+
+      # The images above were already on the node, so their download is not in
+      # the measured times: measure it on the published ones.
+      - name: Download time of the published images
+        if: always()
+        run: |
+          docker image rm -f "$engine_image" >/dev/null
+          time docker pull -q docker.io/selimbf/ruptura:v8.10.0
+          time docker pull -q ghcr.io/benfradjselim/ruptura-operator:v1.6.0
+
+      - name: State of the cluster
+        if: failure()
+        run: |
+          kubectl get rupturainstances,pods,pvc -A || true
+          kubectl -n ruptura-system logs deploy/ruptura-operator --tail=100 || true
+          kubectl -n ruptura logs deploy/ruptura --tail=100 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-docs
+          path: ${{ runner.temp }}/install-docs

@@ -121,7 +121,7 @@ oc apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install
 oc -n ruptura-system rollout status deploy/ruptura-operator
 ```
 
-On Kubernetes, also set `spec.input.prometheus.url` to your Prometheus query endpoint. Then create the `RupturaInstance` and watch it reach `Running`:
+On Kubernetes, follow [the step by step guide](https://docs.getruptura.dev/install/#kubernetes-step-by-step), from Prometheus to the first report. On OpenShift, create a `RupturaInstance` and watch it reach `Running`:
 
 ```bash
 oc get rupturainstance -A

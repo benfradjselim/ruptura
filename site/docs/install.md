@@ -2,14 +2,16 @@
 
 ## With the operator
 
-One manifest installs the `RupturaInstance` resource definition, the operator and its permissions in `ruptura-system`.
+This section uses `oc` on OpenShift. On another Kubernetes cluster, follow [Kubernetes, step by step](#kubernetes-step-by-step). Both need cluster administrator rights.
+
+One manifest installs the `RupturaInstance` and `RupturaReport` resource definitions, the operator and its permissions in `ruptura-system`.
 
 ```bash
 oc apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
 oc -n ruptura-system rollout status deploy/ruptura-operator
 ```
 
-Create an instance in any namespace:
+Create a namespace with `oc create namespace ruptura-demo`, save this instance as `shop.yaml` and run `oc apply -f shop.yaml`. It reports only the workloads labelled `team: shop`; without `selector` it reports all of them.
 
 ```yaml
 apiVersion: ruptura.io/v1alpha1
@@ -34,7 +36,7 @@ On a cluster without internet access, see [Disconnected install](install-disconn
 
 An invalid instance deploys nothing: its status reports phase `Failed` with every problem found.
 
-Deleting the instance removes everything the operator created, cluster bindings included.
+To remove Ruptura, see [Uninstall](#uninstall).
 
 While the engine is not ready, `status.message` gives the cause Kubernetes reports: a failing container with its last log line, a pod the scheduler cannot place, an unbound volume claim, or a pod refused at creation. `oc get rupturainstance` shows it in the Message column.
 
@@ -53,14 +55,74 @@ One operator manages an instance at a time. It holds a Lease named `<instance>-o
 - Prometheus remote write is received at `:4318/api/v1/write`.
 - The engine pod restarts once after the upgrade.
 
-On Kubernetes the operator installs the same way. Every failure mode except `crash_loop` reads Prometheus, so declare its query endpoint:
+## Kubernetes, step by step
 
-```yaml
+You need `kubectl` with cluster administrator rights, `helm`, and a default StorageClass (`kubectl get storageclass` shows one marked `(default)`).
+
+### 1. Prometheus
+
+Ruptura reads the metrics of the containers and of kube-state-metrics in Prometheus. Without Prometheus only `crash_loop` is reported. If the cluster has none, install it:
+
+```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update prometheus-community
+helm install prometheus prometheus-community/prometheus \
+  --namespace monitoring --create-namespace \
+  --set alertmanager.enabled=false --set prometheus-pushgateway.enabled=false \
+  --wait --timeout 10m
+```
+
+If you already have one, note the address of its Service for step 3.
+
+### 2. Operator
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
+kubectl -n ruptura-system rollout status deploy/ruptura-operator --timeout=5m
+```
+
+### 3. Instance
+
+`url` is the address of Prometheus inside the cluster. This one matches step 1.
+
+```bash
+kubectl create namespace ruptura
+kubectl apply -f - <<'YAML'
+apiVersion: ruptura.io/v1alpha1
+kind: RupturaInstance
+metadata:
+  name: ruptura
+  namespace: ruptura
 spec:
   input:
     prometheus:
-      url: http://prometheus.monitoring.svc:9090
+      url: http://prometheus-server.monitoring.svc
+YAML
+kubectl -n ruptura wait rupturainstance/ruptura --for=jsonpath='{.status.phase}'=Running --timeout=5m
 ```
+
+If it does not reach `Running`, `kubectl -n ruptura get rupturainstance` shows the cause in the Message column.
+
+### 4. First report
+
+The engine writes a first report after its first pass. Wait for it:
+
+```bash
+until kubectl -n ruptura get rupturareports -o name | grep -q .; do sleep 5; done
+kubectl -n ruptura get rupturareports
+```
+
+Then read it. The first page tells what to do first:
+
+```bash
+kubectl -n ruptura port-forward svc/ruptura 18080:8080 >/dev/null &
+sleep 3
+KEY=$(kubectl -n ruptura get secret ruptura-api-key -o jsonpath='{.data.api-key}' | base64 -d)
+curl -s -H "Authorization: Bearer $KEY" http://localhost:18080/api/v2/audit/report.md
+kill %1
+```
+
+Dated forecasts need history: the first report lists what is already wrong, and says what it could not check yet. See [Reliability audit](reliability-audit.md).
 
 ## Kubernetes, with Helm
 
@@ -73,6 +135,56 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
 ```
 
 `thanos.url` is your Prometheus or Thanos query endpoint. With `--set openshift.enabled=true` the chart uses the OpenShift Thanos querier instead.
+
+## Uninstall
+
+This removes Ruptura installed with the operator. On OpenShift, `oc` takes the same arguments as `kubectl`.
+
+### 1. Delete the instances
+
+```bash
+kubectl delete rupturainstances --all --all-namespaces
+```
+
+Kubernetes then removes what the operator created for each instance: the engine and its console, Services, Routes, the generated API key, the reports, and the volume claim **with the history of the engine**. The operator removes the cluster bindings within a minute.
+
+### 2. Delete the operator
+
+```bash
+kubectl delete -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
+```
+
+This removes the operator, its permissions, both resource definitions and the namespace `ruptura-system` with everything in it. Deleting the resource definitions deletes the remaining instances and reports, so step 2 alone also works.
+
+### 3. What stays
+
+Ruptura never deletes what you created:
+
+| What | Remove it with |
+|---|---|
+| The namespace of the instance | `kubectl delete namespace <namespace>` |
+| A Secret you named in `apiKeyRef` | `kubectl -n <namespace> delete secret <name>` |
+| The Prometheus of step 1 | `helm -n monitoring uninstall prometheus`, then `kubectl delete namespace monitoring` |
+| A volume whose StorageClass has the reclaim policy `Retain` | `kubectl get pv`, then `kubectl delete pv <name>` and the disk at your storage provider |
+
+Check that nothing else is left; both commands must print no Ruptura object:
+
+```bash
+kubectl get crd,clusterrole,clusterrolebinding -o name | grep ruptura || true
+kubectl get all,pvc,secret,configmap,serviceaccount,role,rolebinding --all-namespaces | grep ruptura || true
+```
+
+The namespace you created for the instance still shows its `default` ServiceAccount and `kube-root-ca.crt`: Kubernetes makes them in every namespace.
+
+### Instance stuck in Terminating
+
+Operators up to 1.6.1 set a finalizer on each instance. If you deleted such an operator before its instances, remove the finalizer by hand:
+
+```bash
+kubectl -n <namespace> patch rupturainstance <name> --type merge -p '{"metadata":{"finalizers":null}}'
+```
+
+The cluster bindings of that instance then need `kubectl delete clusterrolebinding <name>`; the check of step 3 lists them. Operator 1.6.2 removes the finalizer when it starts.
 
 ## Locally
 
