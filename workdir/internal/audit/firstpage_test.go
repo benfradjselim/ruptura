@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -453,5 +454,23 @@ func TestFirstPage_UndatedWarningsAreCounted(t *testing.T) {
 	}
 	if md := renderFirstPage(p); !strings.Contains(md, "\nWarnings without a date: 2, see the technical detail.\n") {
 		t.Fatalf("warnings not shown:\n%s", md)
+	}
+}
+
+// Right after the install the history is shorter than one step: the header and
+// the detail still give the same duration.
+func TestFirstPage_CoversTheSamePeriodAsTheDetail(t *testing.T) {
+	for depth, want := range map[time.Duration]string{time.Minute: "1 minute", 4 * time.Minute: "4 minutes", 48 * time.Hour: "2 days"} {
+		h, _ := new(incidentLog).read(context.Background(), restartsProm(depth), true, Cluster{Now: now})
+		r, _ := Build(Input{Now: now, Incidents: newIncidents(h, nil)}, NewLedger())
+
+		md := Markdown(r)
+
+		if !strings.Contains(md, "period covered "+want+"\n") || !strings.Contains(md, "Period covered: "+want+", from ") {
+			t.Errorf("history of %s: header and detail do not both say %q:\n%s", depth, want, md)
+		}
+		if r.Incidents.Covered <= 0 || !r.Incidents.To.After(*r.Incidents.From) {
+			t.Errorf("history of %s: covered %s, from %s to %s", depth, Human(time.Duration(r.Incidents.Covered)), r.Incidents.From, r.Incidents.To)
+		}
 	}
 }

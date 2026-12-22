@@ -75,7 +75,16 @@ func (l *incidentLog) read(ctx context.Context, prom Prom, available bool, c Clu
 	if err != nil && len(gaps) == 0 {
 		gaps = []Gap{{What: gapIncidents, Reason: err.Error()}}
 	}
-	return known.completed(c, started), gaps
+	return known.completed(c, started).coveringNow(c.Now, len(gaps) == 0), gaps
+}
+
+// coveringNow ends at now a history too short for one whole step: Kubernetes
+// alone tells what happened since it began.
+func (h history) coveringNow(now time.Time, complete bool) history {
+	if !complete || h.from.IsZero() || h.to.After(h.from) {
+		return h
+	}
+	return history{from: h.from, to: now, items: h.items}
 }
 
 // update reads what is new. What it cannot read is a gap, and stays to be read
