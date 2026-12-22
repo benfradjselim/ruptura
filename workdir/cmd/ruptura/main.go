@@ -320,7 +320,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			handlers.SetHorizon(parsed)
 		}
 	}
-	if auditor := startAudit(ctx, store, cfg.Port, cfg.APIKey, callGraph); auditor != nil {
+	if auditor := startAudit(ctx, store, handlers.AllFailures, callGraph); auditor != nil {
 		handlers.SetAudit(auditor)
 	}
 	handlers.SetEdition(cfg.Edition)

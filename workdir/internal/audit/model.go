@@ -28,6 +28,16 @@ const (
 	ConfidenceHigh   = "high"
 )
 
+// SchemaVersion is the version of the report format. The minor part grows when
+// a field is added, the major part when one is removed or changes meaning.
+const SchemaVersion = "1.0"
+
+// Scopes: who can act on an entry. Nodes and the cluster itself are platform.
+const (
+	ScopePlatform = "platform"
+	ScopeTenant   = "tenant"
+)
+
 // Severities.
 const (
 	SeverityCritical = "critical"
@@ -78,6 +88,8 @@ type Risk struct {
 	Rules []string `json:"rules,omitempty"`
 	// Objects are the pods and containers behind the workload.
 	Objects []string `json:"objects,omitempty"`
+	Scope   string   `json:"scope"`
+	Acknowledgement
 }
 
 // Key identifies a risk across reports.
@@ -115,6 +127,8 @@ type Ongoing struct {
 	Cards []string `json:"cards,omitempty"`
 	// Objects are the pods and containers behind the workload.
 	Objects []string `json:"objects,omitempty"`
+	Scope   string   `json:"scope"`
+	Acknowledgement
 }
 
 // Key identifies an ongoing failure across reports.
@@ -224,12 +238,15 @@ type Own struct {
 	Incidents []Incident `json:"incidents"`
 }
 
-// Report is a full predictive audit report.
+// Report is a full reliability audit report.
 type Report struct {
-	ID           string    `json:"id"`
-	Type         string    `json:"type"`
-	GeneratedAt  time.Time `json:"generatedAt"`
-	Coverage     Coverage  `json:"coverage"`
+	SchemaVersion string    `json:"schemaVersion"`
+	ID            string    `json:"id"`
+	Type          string    `json:"type"`
+	GeneratedAt   time.Time `json:"generatedAt"`
+	Coverage      Coverage  `json:"coverage"`
+	// HistoryDepth is the longest time the samples of one series cover, holes
+	// left out.
 	HistoryDepth Duration  `json:"historyDepth"`
 	Ongoing      []Ongoing `json:"ongoing"`
 	Risks        []Risk    `json:"risks"`
@@ -239,4 +256,7 @@ type Report struct {
 	Incidents    Incidents `json:"incidents"`
 	Changes      Changes   `json:"changes"`
 	Outcomes     Outcomes  `json:"outcomes"`
+	// CountsByScope counts risks and findings by scope then rule, over every
+	// block. Each one stays listed.
+	CountsByScope map[string]map[string]int `json:"countsByScope"`
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -10,22 +9,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/audit"
 	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/discovery"
-	"github.com/benfradjselim/ruptura/internal/mcpserver"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
 )
 
 const (
-	auditEnv          = "RUPTURA_AUDIT"
-	instanceNameEnv   = "RUPTURA_INSTANCE_NAME"
-	instanceUIDEnv    = "RUPTURA_INSTANCE_UID"
-	namespaceFile     = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
-	promProbeTimeout  = 5 * time.Second
-	engineFailuresTTL = 30 * time.Second
+	auditEnv         = "RUPTURA_AUDIT"
+	instanceNameEnv  = "RUPTURA_INSTANCE_NAME"
+	instanceUIDEnv   = "RUPTURA_INSTANCE_UID"
+	namespaceFile    = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+	promProbeTimeout = 5 * time.Second
 	// impactWait is how long the first pass waits for the call graph.
 	impactWait     = time.Minute
 	impactPoll     = time.Second
@@ -43,30 +41,23 @@ func (a auditAPI) Latest() (audit.Report, bool) { return a.runner.Latest() }
 
 func (a auditAPI) AuditReport(id string) ([]byte, bool, error) { return a.store.AuditReport(id) }
 
-// startAudit runs the predictive audit when the engine runs in a cluster. It
-// writes RupturaReport objects only when the operator names the instance.
-func startAudit(ctx context.Context, store *storage.Store, port int, apiKey string, graph func() callgraph.Graph) *auditAPI {
+// startAudit runs the reliability audit when the engine runs in a cluster, over
+// every failure the engine names. It writes RupturaReport objects only when the operator names the instance.
+func startAudit(ctx context.Context, store *storage.Store, failures func() []*api.FailureResult, graph func() callgraph.Graph) *auditAPI {
 	if os.Getenv(auditEnv) == "false" {
-		logger.Default.Info("predictive audit disabled", "env", auditEnv)
+		logger.Default.Info("reliability audit disabled", "env", auditEnv)
 		return nil
 	}
 	base, token, client, err := discovery.InClusterCreds()
 	if err != nil {
-		logger.Default.Info("predictive audit skipped (not in-cluster)", "reason", err.Error())
+		logger.Default.Info("reliability audit skipped (not in-cluster)", "reason", err.Error())
 		return nil
 	}
 	kube := audit.NewKube(base, token, client)
 	promURL, prom := auditPrometheus(ctx, kube)
-	engine := mcpserver.NewEngine(fmt.Sprintf("http://127.0.0.1:%d", port), apiKey)
 	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Impact: impactSource(graph, impactWait),
-		Engine: func(ctx context.Context) ([]audit.Ongoing, []audit.Risk, error) {
-			ctx, cancel := context.WithTimeout(ctx, engineFailuresTTL)
-			defer cancel()
-			failures, err := engine.Failures(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			ongoing, risks := engineToAudit(failures, time.Now())
+		Engine: func(context.Context) ([]audit.Ongoing, []audit.Risk, error) {
+			ongoing, risks := engineToAudit(failures(), time.Now())
 			return ongoing, risks, nil
 		}}
 	if ns, err := os.ReadFile(namespaceFile); err != nil {
@@ -87,7 +78,7 @@ func auditPrometheus(ctx context.Context, kube *audit.Kube) (string, audit.Prom)
 	if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 		source, err := sources.NewPrometheus(prometheusConfig(url))
 		if err != nil {
-			logger.Default.Warn("predictive audit: Prometheus client", "err", err)
+			logger.Default.Warn("reliability audit: Prometheus client", "err", err)
 			return url, nil
 		}
 		return url, source
@@ -103,7 +94,7 @@ func auditPrometheus(ctx context.Context, kube *audit.Kube) (string, audit.Prom)
 	if url == "" {
 		return "", nil
 	}
-	logger.Default.Info("predictive audit: Prometheus found", "url", url)
+	logger.Default.Info("reliability audit: Prometheus found", "url", url)
 	return url, sources.NewThanos(url, "", nil)
 }
 
@@ -155,7 +146,7 @@ func impactsByWorkload(byID map[string][]string) audit.Impacts {
 
 // engineToAudit maps the engine's failures: detected ones are ongoing, live
 // forecasts are ready risks with their deadline.
-func engineToAudit(failures []mcpserver.Failure, now time.Time) ([]audit.Ongoing, []audit.Risk) {
+func engineToAudit(failures []*api.FailureResult, now time.Time) ([]audit.Ongoing, []audit.Risk) {
 	var ongoing []audit.Ongoing
 	var risks []audit.Risk
 	for _, f := range failures {

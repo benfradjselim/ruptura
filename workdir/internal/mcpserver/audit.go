@@ -26,6 +26,10 @@ type AuditFinding struct {
 	Advice       *AuditAdvice `json:"advice,omitempty"`
 	Impact       []string     `json:"impact,omitempty" jsonschema:"who the failure hits, from observed calls, Services and Routes"`
 	ImpactProven bool         `json:"impactProven" jsonschema:"false means the impact is not established, not that there is none"`
+	// Scope is who can act on it.
+	Scope            string `json:"scope,omitempty" jsonschema:"platform (cluster administrators) or tenant"`
+	Acknowledged     bool   `json:"acknowledged,omitempty" jsonschema:"the owner marked it as known; it is still counted"`
+	AcknowledgedNote string `json:"acknowledgedNote,omitempty"`
 }
 
 // AuditAdvice is what stands behind an action.
@@ -40,14 +44,16 @@ type AuditAdvice struct {
 
 // auditReport mirrors the fields of /api/v2/audit/report the tools read.
 type auditReport struct {
-	ID          string         `json:"id"`
-	Type        string         `json:"type"`
-	GeneratedAt string         `json:"generatedAt"`
-	Coverage    map[string]any `json:"coverage"`
-	Ongoing     []auditOngoing `json:"ongoing"`
-	Risks       []auditRisk    `json:"risks"`
-	Findings    []auditRisk    `json:"findings"`
-	Incidents   struct {
+	SchemaVersion string                    `json:"schemaVersion"`
+	CountsByScope map[string]map[string]int `json:"countsByScope"`
+	ID            string                    `json:"id"`
+	Type          string                    `json:"type"`
+	GeneratedAt   string                    `json:"generatedAt"`
+	Coverage      map[string]any            `json:"coverage"`
+	Ongoing       []auditOngoing            `json:"ongoing"`
+	Risks         []auditRisk               `json:"risks"`
+	Findings      []auditRisk               `json:"findings"`
+	Incidents     struct {
 		From  string          `json:"from"`
 		To    string          `json:"to"`
 		Items []AuditIncident `json:"items"`
@@ -66,30 +72,36 @@ type auditReport struct {
 }
 
 type auditOngoing struct {
-	Card         string       `json:"card"`
-	Level        string       `json:"level"`
-	Target       string       `json:"target"`
-	Action       string       `json:"action"`
-	Advice       *AuditAdvice `json:"advice"`
-	Impact       []string     `json:"impact"`
-	ImpactProven bool         `json:"impactProven"`
+	Card             string       `json:"card"`
+	Level            string       `json:"level"`
+	Target           string       `json:"target"`
+	Action           string       `json:"action"`
+	Advice           *AuditAdvice `json:"advice"`
+	Impact           []string     `json:"impact"`
+	ImpactProven     bool         `json:"impactProven"`
+	Scope            string       `json:"scope"`
+	Acknowledged     bool         `json:"acknowledged"`
+	AcknowledgedNote string       `json:"acknowledgedNote"`
 }
 
 type auditRisk struct {
-	ID           string       `json:"id"`
-	Level        string       `json:"level"`
-	Target       string       `json:"target"`
-	Card         string       `json:"card"`
-	Severity     string       `json:"severity"`
-	Summary      string       `json:"summary"`
-	Deadline     string       `json:"deadline"`
-	Confidence   string       `json:"confidence"`
-	Calibration  string       `json:"calibration"`
-	ReadyAt      string       `json:"readyAt"`
-	Action       string       `json:"action"`
-	Advice       *AuditAdvice `json:"advice"`
-	Impact       []string     `json:"impact"`
-	ImpactProven bool         `json:"impactProven"`
+	ID               string       `json:"id"`
+	Level            string       `json:"level"`
+	Target           string       `json:"target"`
+	Card             string       `json:"card"`
+	Severity         string       `json:"severity"`
+	Summary          string       `json:"summary"`
+	Deadline         string       `json:"deadline"`
+	Confidence       string       `json:"confidence"`
+	Calibration      string       `json:"calibration"`
+	ReadyAt          string       `json:"readyAt"`
+	Action           string       `json:"action"`
+	Advice           *AuditAdvice `json:"advice"`
+	Impact           []string     `json:"impact"`
+	ImpactProven     bool         `json:"impactProven"`
+	Scope            string       `json:"scope"`
+	Acknowledged     bool         `json:"acknowledged"`
+	AcknowledgedNote string       `json:"acknowledgedNote"`
 }
 
 // AuditReport returns the latest predictive audit report.
@@ -111,24 +123,27 @@ type AuditIncident struct {
 	StillFailing bool   `json:"stillFailing"`
 	Cause        string `json:"cause,omitempty"`
 	CauseProven  bool   `json:"causeProven"`
+	Scope        string `json:"scope,omitempty" jsonschema:"platform or tenant"`
 }
 
 // ReportOutput is the latest report: summary counts, coverage and changes.
 type ReportOutput struct {
-	ID             string          `json:"id"`
-	Type           string          `json:"type" jsonschema:"initial, daily or weekly"`
-	GeneratedAt    string          `json:"generatedAt"`
-	Ongoing        int             `json:"ongoing" jsonschema:"failures already there"`
-	Incidents      []AuditIncident `json:"incidents" jsonschema:"what failed over the period, latest first, at most 50"`
-	IncidentsTotal int             `json:"incidentsTotal"`
-	IncidentsFrom  string          `json:"incidentsFrom,omitempty" jsonschema:"start of the period covered, absent without history"`
-	IncidentsTo    string          `json:"incidentsTo"`
-	Deadlines      int             `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
-	Findings       int             `json:"configurationFindings"`
-	Platform       map[string]int  `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
-	Coverage       map[string]any  `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
-	Changes        map[string]any  `json:"changes"`
-	Outcomes       map[string]any  `json:"outcomes" jsonschema:"predicted, missed and not happened"`
+	SchemaVersion  string                    `json:"schemaVersion"`
+	CountsByScope  map[string]map[string]int `json:"countsByScope" jsonschema:"risks and findings per rule, by who can act: platform or tenant"`
+	ID             string                    `json:"id"`
+	Type           string                    `json:"type" jsonschema:"initial, daily or weekly, or audit-pass for the pass every 15 minutes"`
+	GeneratedAt    string                    `json:"generatedAt"`
+	Ongoing        int                       `json:"ongoing" jsonschema:"failures already there"`
+	Incidents      []AuditIncident           `json:"incidents" jsonschema:"what failed over the period, latest first, at most 50"`
+	IncidentsTotal int                       `json:"incidentsTotal"`
+	IncidentsFrom  string                    `json:"incidentsFrom,omitempty" jsonschema:"start of the period covered, absent without history"`
+	IncidentsTo    string                    `json:"incidentsTo"`
+	Deadlines      int                       `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
+	Findings       int                       `json:"configurationFindings"`
+	Platform       map[string]int            `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
+	Coverage       map[string]any            `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
+	Changes        map[string]any            `json:"changes"`
+	Outcomes       map[string]any            `json:"outcomes" jsonschema:"predicted, missed and not happened"`
 }
 
 // FindingsInput selects audit entries.
@@ -160,8 +175,11 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 			if r.Platform.Counts == nil {
 				r.Platform.Counts = map[string]int{}
 			}
+			if r.CountsByScope == nil {
+				r.CountsByScope = map[string]map[string]int{}
+			}
 			incidents := slices.Concat([]AuditIncident{}, r.Incidents.Items, r.Ruptura.Incidents)
-			return nil, ReportOutput{Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
+			return nil, ReportOutput{SchemaVersion: r.SchemaVersion, CountsByScope: r.CountsByScope, Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
 				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
 		})
 
@@ -182,7 +200,7 @@ func flatten(r auditReport) []AuditFinding {
 	var out []AuditFinding
 	for _, o := range slices.Concat(r.Ongoing, r.Ruptura.Ongoing) {
 		out = append(out, AuditFinding{Section: "ongoing", Level: o.Level, Target: o.Target, Card: o.Card, Action: o.Action, Advice: o.Advice,
-			Impact: o.Impact, ImpactProven: o.ImpactProven})
+			Impact: o.Impact, ImpactProven: o.ImpactProven, Scope: o.Scope, Acknowledged: o.Acknowledged, AcknowledgedNote: o.AcknowledgedNote})
 	}
 	for _, section := range []struct {
 		name  string
@@ -192,7 +210,7 @@ func flatten(r auditReport) []AuditFinding {
 			out = append(out, AuditFinding{Section: section.name, ID: k.ID, Level: k.Level, Target: k.Target, Card: k.Card,
 				Severity: k.Severity, Summary: k.Summary, Deadline: k.Deadline, Confidence: k.Confidence,
 				Calibration: k.Calibration, ReadyAt: k.ReadyAt, Action: k.Action, Advice: k.Advice,
-				Impact: k.Impact, ImpactProven: k.ImpactProven})
+				Impact: k.Impact, ImpactProven: k.ImpactProven, Scope: k.Scope, Acknowledged: k.Acknowledged, AcknowledgedNote: k.AcknowledgedNote})
 		}
 	}
 	return out

@@ -11,7 +11,8 @@ import (
 func Markdown(r Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Ruptura predictive audit (%s)\n\n", r.Type)
-	fmt.Fprintf(&b, "Generated %s. %s.\n\n", r.GeneratedAt.UTC().Format(time.RFC3339), r.Coverage.Calibration)
+	fmt.Fprintf(&b, "Generated %s, report format %s. %s.\n\n", r.GeneratedAt.UTC().Format(time.RFC3339), r.SchemaVersion, r.Coverage.Calibration)
+	fmt.Fprintf(&b, "Risks and findings: %d on the platform, %d on tenants.\n\n", total(r.CountsByScope[ScopePlatform]), total(r.CountsByScope[ScopeTenant]))
 
 	b.WriteString("## Ongoing failures\n\n")
 	writeOngoing(&b, r.Ongoing, "None detected now.\n\n")
@@ -54,6 +55,7 @@ func writeOngoing(b *strings.Builder, ongoing []Ongoing, none string) {
 			forgotten = " (left alone for a while)"
 		}
 		fmt.Fprintf(b, "- **%s** `%s` %s%s. %s Action: %s\n", o.Level, o.Target, o.Card, forgotten, strings.Join(o.Evidence, "; "), o.Action)
+		writeAcknowledged(b, o.Acknowledgement)
 		writeAdvice(b, o.Advice)
 		writeImpact(b, o.Impact)
 	}
@@ -107,10 +109,22 @@ func writeRisks(b *strings.Builder, risks []Risk, now time.Time) {
 	b.WriteString("\n")
 	for _, k := range risks {
 		fmt.Fprintf(b, "- `%s`\n", k.Target)
+		writeAcknowledged(b, k.Acknowledgement)
 		writeAdvice(b, k.Advice)
 		writeImpact(b, k.Impact)
 	}
 	b.WriteString("\n")
+}
+
+func writeAcknowledged(b *strings.Builder, a Acknowledgement) {
+	if !a.Acknowledged {
+		return
+	}
+	note := a.AcknowledgedNote
+	if note == "" {
+		note = "no note"
+	}
+	fmt.Fprintf(b, "  Acknowledged: %s\n", note)
 }
 
 func writeAdvice(b *strings.Builder, a *Advice) {
@@ -131,6 +145,7 @@ func writeFindings(b *strings.Builder, findings []Risk) {
 	}
 	for _, f := range findings {
 		fmt.Fprintf(b, "- **%s** %s `%s`: %s. Action: %s\n", f.ID, f.Level, f.Target, f.Summary, f.Action)
+		writeAcknowledged(b, f.Acknowledgement)
 		writeAdvice(b, f.Advice)
 		writeImpact(b, f.Impact)
 		if len(f.Exposed) > 0 {
@@ -141,6 +156,14 @@ func writeFindings(b *strings.Builder, findings []Risk) {
 }
 
 // writePlatform counts the platform posture; the JSON report lists it.
+func total(counts map[string]int) int {
+	sum := 0
+	for _, n := range counts {
+		sum += n
+	}
+	return sum
+}
+
 func writePlatform(b *strings.Builder, p Posture) {
 	if len(p.Items) == 0 {
 		return

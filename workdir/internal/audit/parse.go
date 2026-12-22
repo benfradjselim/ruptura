@@ -8,8 +8,9 @@ import (
 )
 
 type meta struct {
-	Name            string `json:"name"`
-	Namespace       string `json:"namespace"`
+	Name            string            `json:"name"`
+	Namespace       string            `json:"namespace"`
+	Annotations     map[string]string `json:"annotations"`
 	OwnerReferences []struct {
 		Kind string `json:"kind"`
 		Name string `json:"name"`

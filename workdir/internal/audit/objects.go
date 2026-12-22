@@ -14,6 +14,9 @@ var objectPaths = map[string]string{
 	"resourcequotas":       "/api/v1/resourcequotas",
 	"limitranges":          "/api/v1/limitranges",
 	"poddisruptionbudgets": "/apis/policy/v1/poddisruptionbudgets",
+	"deployments":          "/apis/apps/v1/deployments",
+	"statefulsets":         "/apis/apps/v1/statefulsets",
+	"daemonsets":           "/apis/apps/v1/daemonsets",
 }
 
 // ownerOf returns the workload behind the owner of a pod: the Deployment of a

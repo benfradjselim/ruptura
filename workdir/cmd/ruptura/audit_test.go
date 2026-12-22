@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/audit"
 	"github.com/benfradjselim/ruptura/internal/callgraph"
-	"github.com/benfradjselim/ruptura/internal/mcpserver"
 )
 
 func TestEngineToAudit(t *testing.T) {
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	failures := []mcpserver.Failure{
+	failures := []*api.FailureResult{
 		{FailureMode: "crash_loop", Kind: "detected", Level: "workload", Target: "a/web", RecommendedAction: "read logs"},
 		{FailureMode: "oom_killed", Kind: "predicted", Level: "workload", Target: "a/leak-pod", Workload: "a/Deployment/leak", ETASeconds: 600, ETAEarlySeconds: 300, ETALateSeconds: 900, Confidence: 0.95},
 		{FailureMode: "saturation", Kind: "predicted", Level: "workload", Target: "a/zero"},

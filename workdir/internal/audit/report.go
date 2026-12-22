@@ -48,8 +48,8 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	coverage := in.Coverage
 	coverage.CalibratedPercent, coverage.Calibration = calibratedShare(risks)
 	report := Report{
-		ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
-		HistoryDepth: Duration(maxHistory(in.Risks)),
+		SchemaVersion: SchemaVersion, ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
+		HistoryDepth: Duration(in.Cluster.Series.covered()),
 		Ongoing:      ongoing, Risks: risks, Findings: findings, Incidents: in.Incidents,
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
@@ -57,6 +57,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	advice := newAdviser(in, risks, ongoing)
 	report.Risks, report.Findings, report.Ongoing = advice.risks(risks), advice.risks(findings), advice.ongoing(ongoing)
 	report.Risks, report.Findings, report.Ongoing = in.Impacts.risks(report.Risks), in.Impacts.risks(report.Findings), in.Impacts.ongoing(report.Ongoing)
+	report = acknowledge(withScope(report), in.Cluster.Acknowledged)
 	return splitBlocks(report, in.SelfNamespace), ledger
 }
 
@@ -95,16 +96,6 @@ func calibratedShare(risks []Risk) (int, string) {
 		return share, "calibrated: every target has enough history"
 	}
 	return share, fmt.Sprintf("calibrating: %d %% of targets have enough history", share)
-}
-
-func maxHistory(risks []Risk) time.Duration {
-	var out time.Duration
-	for _, r := range risks {
-		if time.Duration(r.History) > out {
-			out = time.Duration(r.History)
-		}
-	}
-	return out
 }
 
 // diff compares with the last written report. A risk also counts as

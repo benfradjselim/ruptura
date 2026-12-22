@@ -105,6 +105,38 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 	return d
 }
 
+// after is the discovery corrected by what a later pass could read: rights may
+// be given or removed, and nodes added, while the engine runs.
+func (d Discovery) after(pass []Gap, nodes int) Discovery {
+	failed := map[string]bool{}
+	for _, g := range pass {
+		failed[g.What] = true
+	}
+	read := func(what string) bool { return objectPaths[what] != "" && !failed[what] }
+	out := d
+	out.Seen, out.Gaps = nil, nil
+	for _, what := range d.Seen {
+		if !failed[what] && !read(what) {
+			out.Seen = append(out.Seen, what)
+		}
+	}
+	for _, kind := range sortedKeys(objectPaths) {
+		if read(kind) {
+			out.Seen = append(out.Seen, kind)
+		}
+	}
+	sort.Strings(out.Seen)
+	for _, g := range d.Gaps {
+		if !read(g.What) {
+			out.Gaps = append(out.Gaps, g)
+		}
+	}
+	if read("nodes") {
+		out.Nodes = nodes
+	}
+	return out
+}
+
 // retention reads the configured retention; a Thanos querier has no flags.
 func retention(ctx context.Context, prom Prom) string {
 	var flags map[string]string

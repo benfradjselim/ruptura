@@ -32,6 +32,7 @@ type Incident struct {
 	StillFailing bool   `json:"stillFailing"`
 	Cause        string `json:"cause,omitempty"`
 	CauseProven  bool   `json:"causeProven"`
+	Scope        string `json:"scope"`
 }
 
 func (i Incident) namespace() string { return namespaceOf(i.Level, i.Workload) }

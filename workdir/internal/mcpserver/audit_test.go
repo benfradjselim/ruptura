@@ -29,3 +29,11 @@ func TestFlatten_KeepsRupturaAndLeavesPlatformOut(t *testing.T) {
 		t.Fatalf("platform counts = %v", r.Platform.Counts)
 	}
 }
+
+func TestFlattenKeepsScopeAndAcknowledgement(t *testing.T) {
+	entry := auditRisk{ID: "W1", Scope: "tenant", Acknowledged: true, AcknowledgedNote: "known"}
+	got := flatten(auditReport{Ongoing: []auditOngoing{{Scope: "platform", Acknowledged: true, AcknowledgedNote: "seen"}}, Findings: []auditRisk{entry}})
+	if len(got) != 2 || got[0].Scope != "platform" || got[0].AcknowledgedNote != "seen" || got[1].Scope != "tenant" || !got[1].Acknowledged || got[1].AcknowledgedNote != "known" {
+		t.Fatalf("entries = %+v", got)
+	}
+}
