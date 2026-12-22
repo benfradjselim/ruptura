@@ -9,6 +9,7 @@ import (
 )
 
 const auditReport = `{
+  "schemaVersion": "1.0",
   "id": "initial-20261218-0400",
   "type": "initial",
   "generatedAt": "2026-12-18T04:00:00Z",
@@ -16,14 +17,26 @@ const auditReport = `{
     "retention": "15d", "seen": ["pods"], "notSeen": [{"what": "hidden/api", "reason": "no limits"}],
     "calibratedPercent": 50, "calibration": "half calibrated"},
   "historyDepth": "36h0m0s",
+  "firstPage": {"lang": "en", "cluster": "prod", "state": "critical", "reason": "1 failing now, starting with hidden/db", "actions": [{"target": "hidden/db"}]},
+  "platform": {"counts": {"W1": 1}, "items": [{"id": "W1", "level": "workload", "target": "openshift-dns/dns"}]},
+  "ruptura": {"ongoing": [{"card": "oom", "level": "workload", "target": "ruptura-system/ruptura"}]},
+  "countsByScope": {"platform": {"N1": 1}},
+  "incidents": {"from": "2026-12-17T04:00:00Z", "to": "2026-12-18T04:00:00Z", "covered": "24h0m0s", "items": [
+    {"workload": "shop/api", "level": "workload", "type": "out of memory kill", "count": 3},
+    {"workload": "hidden/db", "level": "workload", "type": "container crash", "count": 2},
+    {"workload": "worker-1", "level": "node", "type": "node not ready", "count": 1}
+  ]},
+  "addedLater": "hidden/db",
   "ongoing": [
     {"card": "oom-loop", "level": "workload", "target": "shop/api-1/app", "kind": "detected", "action": "raise",
-     "impact": ["shop/Deployment/web", "hidden/Deployment/billing"]},
+     "impactProven": true, "evidence": ["Memory at 97% of its limit", "Can hit its callers: billing"],
+     "impact": ["shop/web calls it (12.5 calls/min observed)", "hidden/billing calls it (3.0 calls/min observed)",
+       "Route shop/web (shop.example.com/a) sends outside traffic to it", "Service hidden/api points to it"]},
     {"card": "oom-loop", "level": "workload", "target": "hidden/db-0/db", "kind": "detected", "action": "raise"}
   ],
   "risks": [
     {"id": "W1", "level": "workload", "target": "shop/Deployment/api", "card": "c", "severity": "warning", "summary": "s", "action": "a",
-     "exposed": ["shop/web-1", "hidden/db-0"]},
+     "rules": ["W1", "W2"], "exposed": ["shop/web-1", "hidden/db-0"]},
     {"id": "NS1", "level": "namespace", "target": "hidden/quota", "card": "c", "severity": "warning", "summary": "s", "action": "a"},
     {"id": "N1", "level": "node", "target": "worker-1/var", "card": "c", "severity": "critical", "summary": "s", "action": "a"}
   ],
@@ -35,12 +48,13 @@ const auditReport = `{
     {"id": "C1", "level": "cluster", "target": "hidden/pdb", "card": "c", "severity": "warning", "summary": "s", "action": "a"},
     {"id": "C2", "level": "cluster", "target": "busiest node worker-1", "card": "c", "severity": "warning", "summary": "s", "action": "a"}
   ],
-  "changes": {"previous": "initial-20261217-0400", "new": ["W1|shop/Deployment/api", "N1|worker-1/var"],
+  "changes": {"previous": "initial-20261217-0400", "new": ["W1|shop/Deployment/api", "W2|shop/Deployment/api", "N1|worker-1/var"],
     "resolved": ["W2|shop/Deployment/web"], "stillOpen": ["NS1|hidden/quota", "oom-loop|shop/api-1/app"], "calibrated": ["N1|worker-1/var"]},
-  "outcomes": {"predicted": 2, "missed": 1, "notHappened": 0, "items": [
-    {"key": "W1|shop/Deployment/api", "result": "predicted", "at": "2026-12-18T03:00:00Z", "leadMinutes": 40},
-    {"key": "N1|worker-1/var", "result": "predicted", "at": "2026-12-18T03:00:00Z", "leadMinutes": 90},
-    {"key": "oom-loop|hidden/db-0/db", "result": "missed", "at": "2026-12-18T03:00:00Z"}
+  "outcomes": {"predicted": 2, "missed": 1, "notHappened": 0, "alreadyOngoing": 2, "recurrences": 5, "items": [
+    {"key": "container|shop/api", "workload": "shop/api", "result": "predicted", "at": "2026-12-18T03:00:00Z", "leadTime": "40m0s"},
+    {"key": "container|shop/web", "workload": "shop/web", "result": "alreadyOngoing", "at": "2026-12-18T03:00:00Z", "recurrences": 2},
+    {"key": "disk|shop/var", "workload": "shop/var", "result": "predicted", "at": "2026-12-18T03:00:00Z"},
+    {"key": "container|hidden/db", "workload": "hidden/db", "result": "alreadyOngoing", "at": "2026-12-18T03:00:00Z", "recurrences": 3}
   ]}
 }`
 
@@ -104,8 +118,14 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 		t.Errorf("C1 = %v, want only its own fields and the PDB status evidence, without exposed pods or node", pdb)
 	}
 	impact := got["ongoing"].([]interface{})[0].(map[string]interface{})["impact"]
-	if !reflect.DeepEqual(impact, []interface{}{"shop/Deployment/web"}) {
+	if !reflect.DeepEqual(impact, []interface{}{
+		"shop/web calls it (12.5 calls/min observed)", "Route shop/web (shop.example.com/a) sends outside traffic to it",
+	}) {
 		t.Errorf("impact = %v", impact)
+	}
+	evidence := got["ongoing"].([]interface{})[0].(map[string]interface{})["evidence"]
+	if !reflect.DeepEqual(evidence, []interface{}{"Memory at 97% of its limit"}) {
+		t.Errorf("evidence = %v, want no caller names", evidence)
 	}
 	exposed := got["risks"].([]interface{})[0].(map[string]interface{})["exposed"]
 	if !reflect.DeepEqual(exposed, []interface{}{"shop/web-1"}) {
@@ -125,7 +145,7 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 	changes := got["changes"].(map[string]interface{})
 	wantChanges := map[string]interface{}{
 		"previous":   "initial-20261217-0400",
-		"new":        []interface{}{"W1|shop/Deployment/api"},
+		"new":        []interface{}{"W1|shop/Deployment/api", "W2|shop/Deployment/api"},
 		"resolved":   []interface{}{},
 		"stillOpen":  []interface{}{"oom-loop|shop/api-1/app"},
 		"calibrated": []interface{}{},
@@ -135,11 +155,57 @@ func TestFilterAudit_NamespaceUser(t *testing.T) {
 	}
 
 	outcomes := got["outcomes"].(map[string]interface{})
-	if outcomes["predicted"] != float64(1) || outcomes["missed"] != float64(0) || outcomes["notHappened"] != float64(0) {
-		t.Errorf("outcomes counts = %v, want only the visible predicted one", outcomes)
+	wantCounts := map[string]float64{"predicted": 1, "missed": 0, "notHappened": 0, "alreadyOngoing": 1, "recurrences": 2}
+	for name, want := range wantCounts {
+		if outcomes[name] != want {
+			t.Errorf("outcomes %s = %v, want %v", name, outcomes[name], want)
+		}
 	}
-	if n := len(outcomes["items"].([]interface{})); n != 1 {
-		t.Errorf("outcomes items = %d, want 1", n)
+	if n := len(outcomes["items"].([]interface{})); n != 2 {
+		t.Errorf("outcomes items = %d, want 2", n)
+	}
+}
+
+func TestFilterAudit_NamespaceUserGetsNoClusterBlock(t *testing.T) {
+	checker := &mapChecker{allowed: map[string]bool{"shop": true}}
+	out, err := filterAudit([]byte(auditReport), newNamespaceFilter(context.Background(), "t", checker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decodeAudit(t, out)
+
+	for _, hidden := range []string{"firstPage", "platform", "ruptura", "countsByScope", "addedLater"} {
+		if _, ok := got[hidden]; ok {
+			t.Errorf("namespace user gets %q, computed on the whole cluster", hidden)
+		}
+	}
+	if got["schemaVersion"] != "1.0" || got["historyDepth"] != "36h0m0s" {
+		t.Errorf("report header lost: %v", got)
+	}
+	incidents := got["incidents"].(map[string]interface{})
+	if incidents["covered"] != "24h0m0s" {
+		t.Errorf("covered = %v", incidents["covered"])
+	}
+	items := incidents["items"].([]interface{})
+	if len(items) != 1 || items[0].(map[string]interface{})["workload"] != "shop/api" {
+		t.Errorf("incidents = %v, want only shop/api", items)
+	}
+}
+
+func TestImpactNamespace(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"shop/web calls it (12.5 calls/min observed)", "shop"},
+		{"shop/web is configured to call it (env API_URL)", "shop"},
+		{"Ingress shop/web (host/path) sends outside traffic to it", "shop"},
+		{"Service shop/api points to it", "shop"},
+		{"something else entirely", ""},
+		{"called from hidden/db", ""},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := impactNamespace(tt.in); got != tt.want {
+			t.Errorf("impactNamespace(%q) = %q, want %q", tt.in, got, tt.want)
+		}
 	}
 }
 

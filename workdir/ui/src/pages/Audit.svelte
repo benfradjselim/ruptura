@@ -1,7 +1,8 @@
 <script>
-  // Predictive audit: the latest report of the engine, read only, with the
+  // Reliability audit: the latest report of the engine, read only, with the
   // Markdown export.
   import { onMount, onDestroy } from 'svelte'
+  import AuditFirstPage from '../lib/components/AuditFirstPage.svelte'
   import { api } from '../lib/api.js'
   import { deadlineLabel, levelLabel, pendingReason, utcLabel } from '../lib/util/audit.js'
 
@@ -54,8 +55,8 @@
 <div class="audit-page">
   <div class="page-header">
     <div>
-      <h1>Predictive audit</h1>
-      <span class="subtitle">What is failing now, what will fail and when, and what the configuration allows, with the action to take.</span>
+      <h1>Reliability audit</h1>
+      <span class="subtitle">What happened, what is failing or badly configured, what is coming and when, and what to do first.</span>
     </div>
     {#if report}
       <div class="header-end">
@@ -77,6 +78,7 @@
   {:else if pending}
     <p class="notice">{pending}. The first report is written a few minutes after the engine starts.</p>
   {:else if report}
+    {#if report.firstPage}<AuditFirstPage page={report.firstPage} />{/if}
     <div class="stats">
       <div class="stat" class:crit={report.ongoing.length > 0}><strong>{report.ongoing.length}</strong><span>Ongoing</span></div>
       <div class="stat"><strong>{report.risks.length - calibrating}</strong><span>Risks with a deadline</span></div>

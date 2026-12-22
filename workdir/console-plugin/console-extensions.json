@@ -24,7 +24,7 @@
       "id": "ruptura-audit",
       "perspective": "admin",
       "section": "observe",
-      "name": "Predictive audit",
+      "name": "Reliability audit",
       "href": "/ruptura/audit",
       "insertAfter": "ruptura-ruptures"
     }

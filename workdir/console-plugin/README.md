@@ -5,8 +5,9 @@ engine names inside the OpenShift console:
 
 - **Observe > Ruptures**: every failure, predicted first, with workload,
   failure mode, evidence, recommended action and the callers it can take down.
-- **Observe > Predictive audit**: the latest audit report, read only:
-  ongoing failures, risks with their deadline, configuration findings, and
+- **Observe > Reliability audit**: the latest audit report, read only: a first
+  page in plain words (what to do first, incidents, upcoming risks, forecast
+  reliability, what was not checked), then ongoing failures, risks with their deadline, configuration findings, and
   what the audit sees.
 - A **Ruptura** tab on Deployment, StatefulSet and DaemonSet details, with the
   memory chart and forecast of a predicted memory failure.

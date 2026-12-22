@@ -1,10 +1,11 @@
-// Observe > Predictive audit: the latest audit report of the engine, read
+// Observe > Reliability audit: the latest audit report of the engine, read
 // only, limited by the plugin proxy to the namespaces the user may see.
 import * as React from 'react';
 import { fetchAudit, usePolling } from '../api';
 import { ageLabel } from '../util/horizon';
 import { utcLabel } from '../util/audit';
 import { CoverageSection, FindingsSection, OngoingSection, RisksSection } from './AuditSections';
+import { FirstPageSection } from './AuditFirstPage';
 import { Banner, Loading, Stat } from './ui';
 import './plugin.css';
 
@@ -18,8 +19,8 @@ export default function AuditPage(): JSX.Element {
     <div className="ruptura-page">
       <header className="ruptura-header">
         <div className="ruptura-header__text">
-          <h1 className="ruptura-header__title">Predictive audit</h1>
-          <p className="ruptura-header__lead">What is failing now, what will fail and when, and what the configuration allows, with the action to take.</p>
+          <h1 className="ruptura-header__title">Reliability audit</h1>
+          <p className="ruptura-header__lead">What happened, what is failing or badly configured, what is coming and when, and what to do first.</p>
         </div>
         <p className="ruptura-header__meta">
           {report && <span>{`${report.type} report of ${utcLabel(report.generatedAt)}`}</span>}
@@ -36,13 +37,14 @@ export default function AuditPage(): JSX.Element {
         )}
         {report?.scope === 'namespaces' && (
           <Banner variant="info" title="Limited to your projects">
-            Node and cluster entries (except PodDisruptionBudgets in your projects), and changes resolved since the last report, are shown only to users who may list pods in every namespace.
+            The first page, node and cluster entries (except PodDisruptionBudgets in your projects), and changes resolved since the last report, are shown only to users who may list pods in every namespace.
           </Banner>
         )}
         {!loaded && <Loading label="Reading the audit report" />}
 
         {report && (
           <>
+            {report.firstPage && <FirstPageSection page={report.firstPage} />}
             <div className="ruptura-stats">
               <Stat label="Ongoing" value={report.ongoing.length} tone={report.ongoing.length > 0 ? 'critical' : 'quiet'} />
               <Stat label="Risks with a deadline" value={report.risks.length - calibrating} />

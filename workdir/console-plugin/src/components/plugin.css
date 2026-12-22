@@ -688,7 +688,7 @@
 }
 
 /* Narrow screens: counters in two columns, rows as cards. */
-/* Predictive audit */
+/* Reliability audit */
 .ruptura-list__static td:first-child {
   box-shadow: inset 4px 0 0 var(--r-border);
 }

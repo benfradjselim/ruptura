@@ -1,4 +1,4 @@
-// Labels of the predictive audit page, written as the engine's Markdown export
+// Labels of the reliability audit page, written as the engine's Markdown export
 // writes them, so both read the same.
 
 const MINUTE_MS = 60 * 1000
@@ -47,11 +47,44 @@ export function levelLabel(level) {
   return level.charAt(0).toUpperCase() + level.slice(1)
 }
 
+const STATE_LABELS = { critical: 'Critical', watch: 'To watch', healthy: 'Healthy' }
+
+/** Milliseconds of a duration the engine writes, such as 36h0m0s; 0 when unknown. */
+export function durationMs(text) {
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text)
+  if (!match) return 0
+  const [hours, minutes, seconds] = match.slice(1).map((n) => Number(n || 0))
+  return hours * HOUR_MS + minutes * MINUTE_MS + seconds * 1000
+}
+
+/** The period in plain words, or unknown. */
+export function periodLabel(text) {
+  const ms = durationMs(text)
+  return ms > 0 ? humanDuration(ms) : 'unknown'
+}
+
+export function stateLabel(state) {
+  return STATE_LABELS[state] || state
+}
+
+/** The results of the forecasts, as the Markdown export writes them. */
+export function forecastLabel(f) {
+  if (durationMs(f.period) === 0) return 'First pass: nothing to score yet'
+  return `${f.predicted} predicted / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}`
+}
+
+/** What happened, how often, when last and why. */
+export function incidentLabel(i) {
+  const times = `${i.count} time${i.count === 1 ? '' : 's'}`
+  const cause = i.causeProven && i.cause ? `proven cause: ${i.cause}` : 'unknown cause'
+  return `${i.type}, ${times}, last ${utcLabel(i.last)}, ${cause}`
+}
+
 /**
  * The reason the engine gives while the audit is not ready (503), else null.
  * @param {{ status?: number, message?: string }} error
  * @returns {string | null}
  */
 export function pendingReason(error) {
-  return error?.status === SERVICE_UNAVAILABLE ? error.message || 'predictive audit not ready' : null
+  return error?.status === SERVICE_UNAVAILABLE ? error.message || 'reliability audit not ready' : null
 }

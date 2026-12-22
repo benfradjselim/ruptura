@@ -1,5 +1,5 @@
 import { AuditRisk } from '../types';
-import { auditAnswer, deadlineLabel, humanDuration, levelLabel } from './audit';
+import { auditAnswer, deadlineLabel, forecastLabel, humanDuration, incidentLabel, levelLabel, periodLabel, stateLabel } from './audit';
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 
@@ -49,8 +49,8 @@ describe('levelLabel', () => {
 
 describe('auditAnswer', () => {
   it('reads a 503 as an audit not ready, with its reason', () => {
-    const error = Object.assign(new Error('predictive audit: first pass not finished yet'), { response: { status: 503 } });
-    expect(auditAnswer(error)).toEqual({ report: null, pending: 'predictive audit: first pass not finished yet' });
+    const error = Object.assign(new Error('reliability audit: first pass not finished yet'), { response: { status: 503 } });
+    expect(auditAnswer(error)).toEqual({ report: null, pending: 'reliability audit: first pass not finished yet' });
   });
 
   it('reads the status from code as well', () => {
@@ -61,5 +61,35 @@ describe('auditAnswer', () => {
   it('rethrows any other error', () => {
     const error = Object.assign(new Error('boom'), { response: { status: 502 } });
     expect(() => auditAnswer(error)).toThrow('boom');
+  });
+});
+
+describe('first page labels', () => {
+  it.each([
+    ['36h0m0s', '36 hours'],
+    ['169h30m0s', '7 days'],
+    ['45m10s', '45 minutes'],
+    ['0s', 'unknown'],
+    ['nonsense', 'unknown'],
+  ])('period %s is %s', (text, want) => {
+    expect(periodLabel(text)).toBe(want);
+  });
+
+  it('names the state in plain words', () => expect(stateLabel('watch')).toBe('To watch'));
+
+  it('counts the forecasts over their period', () => {
+    expect(forecastLabel({ period: '48h0m0s', predicted: 3, missed: 1, falseAlerts: 0 }))
+      .toBe('3 predicted / 1 missed / 0 false alerts over 2 days');
+  });
+
+  it('scores nothing at the first pass', () => {
+    expect(forecastLabel({ period: '0s', predicted: 0, missed: 0, falseAlerts: 0 })).toBe('First pass: nothing to score yet');
+  });
+
+  it('gives a cause only when it is proven', () => {
+    const incident = { target: 'shop/api', type: 'out of memory kill', count: 1, last: '2026-12-18T11:00:00Z', causeProven: false };
+    expect(incidentLabel(incident)).toBe('out of memory kill, 1 time, last 2026-12-18 11:00 UTC, unknown cause')
+    expect(incidentLabel({ ...incident, count: 4, cause: 'no memory left', causeProven: true }))
+      .toBe('out of memory kill, 4 times, last 2026-12-18 11:00 UTC, proven cause: no memory left');
   });
 });

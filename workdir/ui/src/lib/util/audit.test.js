@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { humanDuration, deadlineLabel, levelLabel, pendingReason } from './audit.js'
+import { humanDuration, deadlineLabel, forecastLabel, incidentLabel, levelLabel, pendingReason, periodLabel, stateLabel } from './audit.js'
 
 const NOW = Date.parse('2026-12-18T12:00:00Z')
 
@@ -40,11 +40,41 @@ describe('levelLabel', () => {
 
 describe('pendingReason', () => {
   it('reads a 503 as an audit not ready', () => {
-    const e = Object.assign(new Error('predictive audit: first pass not finished yet'), { status: 503 })
-    expect(pendingReason(e)).toBe('predictive audit: first pass not finished yet')
+    const e = Object.assign(new Error('reliability audit: first pass not finished yet'), { status: 503 })
+    expect(pendingReason(e)).toBe('reliability audit: first pass not finished yet')
   })
 
   it('is null for any other error', () => {
     expect(pendingReason(Object.assign(new Error('boom'), { status: 500 }))).toBe(null)
+  })
+})
+
+describe('first page labels', () => {
+  it.each([
+    ['36h0m0s', '36 hours'],
+    ['169h30m0s', '7 days'],
+    ['45m10s', '45 minutes'],
+    ['0s', 'unknown'],
+    ['nonsense', 'unknown'],
+  ])('period %s is %s', (text, want) => {
+    expect(periodLabel(text)).toBe(want)
+  })
+
+  it('names the state in plain words', () => expect(stateLabel('watch')).toBe('To watch'))
+
+  it('counts the forecasts over their period', () => {
+    expect(forecastLabel({ period: '48h0m0s', predicted: 3, missed: 1, falseAlerts: 0 }))
+      .toBe('3 predicted / 1 missed / 0 false alerts over 2 days')
+  })
+
+  it('scores nothing at the first pass', () => {
+    expect(forecastLabel({ period: '0s', predicted: 0, missed: 0, falseAlerts: 0 })).toBe('First pass: nothing to score yet')
+  })
+
+  it('gives a cause only when it is proven', () => {
+    const incident = { target: 'shop/api', type: 'out of memory kill', count: 1, last: '2026-12-18T11:00:00Z', causeProven: false }
+    expect(incidentLabel(incident)).toBe('out of memory kill, 1 time, last 2026-12-18 11:00 UTC, unknown cause')
+    expect(incidentLabel({ ...incident, count: 4, cause: 'no memory left', causeProven: true }))
+      .toBe('out of memory kill, 4 times, last 2026-12-18 11:00 UTC, proven cause: no memory left')
   })
 })

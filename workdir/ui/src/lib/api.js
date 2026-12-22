@@ -63,7 +63,7 @@ export const api = {
   coverage:       () => req('GET', '/coverage'),
   eventHistory:   () => req('GET', '/event-history'),
 
-  // ── Predictive audit (read only) ───────────────────────────────────────────
+  // ── Reliability audit (read only) ───────────────────────────────────────────
   auditReport:   () => req('GET', '/audit/report'),
   auditMarkdown: () => reqText('/audit/report.md'),
 

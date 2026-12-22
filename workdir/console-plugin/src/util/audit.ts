@@ -1,6 +1,6 @@
-// Labels of the predictive audit page, written as the engine's Markdown export
+// Labels of the reliability audit page, written as the engine's Markdown export
 // writes them, so both read the same.
-import { AuditLevel, AuditReport, AuditRisk } from '../types';
+import { AuditFirstPage, AuditLevel, AuditReport, AuditRisk } from '../types';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -39,6 +39,39 @@ export function levelLabel(level: AuditLevel | string): string {
   return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
+const STATE_LABELS: Record<AuditFirstPage['state'], string> = { critical: 'Critical', watch: 'To watch', healthy: 'Healthy' };
+
+/** Milliseconds of a duration the engine writes, such as 36h0m0s; 0 when unknown. */
+export function durationMs(text: string): number {
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(text);
+  if (!match) return 0;
+  const [hours, minutes, seconds] = match.slice(1).map((n) => Number(n || 0));
+  return hours * HOUR_MS + minutes * MINUTE_MS + seconds * 1000;
+}
+
+/** The period in plain words, or unknown. */
+export function periodLabel(text: string): string {
+  const ms = durationMs(text);
+  return ms > 0 ? humanDuration(ms) : 'unknown';
+}
+
+export function stateLabel(state: AuditFirstPage['state']): string {
+  return STATE_LABELS[state] || state;
+}
+
+/** The results of the forecasts, as the Markdown export writes them. */
+export function forecastLabel(f: AuditFirstPage['forecasts']): string {
+  if (durationMs(f.period) === 0) return 'First pass: nothing to score yet';
+  return `${f.predicted} predicted / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}`;
+}
+
+/** What happened, how often, when last and why. */
+export function incidentLabel(i: AuditFirstPage['incidents'][number]): string {
+  const times = `${i.count} time${i.count === 1 ? '' : 's'}`;
+  const cause = i.causeProven && i.cause ? `proven cause: ${i.cause}` : 'unknown cause';
+  return `${i.type}, ${times}, last ${utcLabel(i.last)}, ${cause}`;
+}
+
 /** The report, or the reason the engine gives while it is not ready. */
 export interface AuditAnswer {
   report: AuditReport | null;
@@ -56,7 +89,7 @@ export function auditAnswer(error: unknown): AuditAnswer {
   const http = error as { code?: number; response?: { status?: number } } | null;
   const status = http?.response?.status ?? http?.code;
   if (status === SERVICE_UNAVAILABLE) {
-    return { report: null, pending: error instanceof Error ? error.message : 'predictive audit not ready' };
+    return { report: null, pending: error instanceof Error ? error.message : 'reliability audit not ready' };
   }
   throw error;
 }

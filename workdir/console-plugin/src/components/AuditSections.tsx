@@ -1,4 +1,4 @@
-// The sections of the predictive audit page: ongoing failures, risks with a
+// The sections of the reliability audit page: ongoing failures, risks with a
 // deadline, configuration findings, and what the audit sees.
 import * as React from 'react';
 import { AuditOngoing, AuditReport, AuditRisk } from '../types';
