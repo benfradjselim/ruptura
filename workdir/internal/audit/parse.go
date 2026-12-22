@@ -10,6 +10,7 @@ import (
 type meta struct {
 	Name            string            `json:"name"`
 	Namespace       string            `json:"namespace"`
+	Created         time.Time         `json:"creationTimestamp"`
 	Annotations     map[string]string `json:"annotations"`
 	OwnerReferences []struct {
 		Kind string `json:"kind"`
@@ -57,7 +58,7 @@ func parsePod(raw json.RawMessage) (Pod, error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return Pod{}, fmt.Errorf("audit: pod: %w", err)
 	}
-	p := Pod{Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, Node: r.Spec.NodeName, Phase: r.Status.Phase, QoS: r.Status.QOSClass}
+	p := Pod{Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, Node: r.Spec.NodeName, Phase: r.Status.Phase, QoS: r.Status.QOSClass, Created: r.Metadata.Created}
 	if len(r.Metadata.OwnerReferences) > 0 {
 		owner := r.Metadata.OwnerReferences[0]
 		p.Owner, p.OwnerKind = ownerOf(owner.Kind, owner.Name)

@@ -141,14 +141,13 @@ func (r *Runner) Pass(ctx context.Context) {
 		r.discovery.Depth = depth(ctx, r.Prom, now)
 	}
 	cluster, gaps := Collect(ctx, r.Kube, r.Prom, r.Store, r.discovery, now)
-	risks, findings, ongoing := Evaluate(cluster)
+	var live []Ongoing
+	var forecasts []Risk
 	if r.Engine != nil {
-		live, forecasts, err := r.Engine(ctx)
-		if err != nil {
+		var err error
+		if live, forecasts, err = r.Engine(ctx); err != nil {
 			gaps = append(gaps, Gap{What: gapEngine, Reason: err.Error()})
 		}
-		ongoing = dedupe(append(live, ongoing...))
-		risks = append(risks, forecasts...)
 	}
 	var impacts Impacts
 	if r.Impact != nil {
@@ -157,13 +156,19 @@ func (r *Runner) Pass(ctx context.Context) {
 	}
 	past, unread := r.incidents.read(ctx, r.Prom, r.discovery.Has[seriesRestarts], cluster)
 	gaps = append(gaps, unread...)
+	cluster.Stops = past.stops()
+	risks, findings, ongoing := Evaluate(cluster)
+	if r.Engine != nil {
+		ongoing = dedupe(append(live, ongoing...))
+		risks = append(risks, forecasts...)
+	}
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
 	typ, previous := r.due(now)
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, len(cluster.Nodes)), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, cluster, ongoing), Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, len(cluster.Nodes)), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, ongoing), Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()

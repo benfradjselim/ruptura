@@ -128,7 +128,7 @@ func limitBelowPeak(c Cluster) []Risk {
 			}
 			// Already killed again and again: that is an ongoing failure, and
 			// the hour of a past peak does not date the next kill.
-			if card, _ := recurrent(ct, c.Now); card == CardOOMLoop {
+			if card := recurrent(ct, c.Now); card == CardOOMLoop {
 				continue
 			}
 			key := p.Ref() + "/" + ct.Name
@@ -226,13 +226,13 @@ func recurrentFailures(c Cluster) []Ongoing {
 	var out []Ongoing
 	for _, p := range c.Pods {
 		for _, ct := range p.Containers {
-			card, why := recurrent(ct, c.Now)
+			card := recurrent(ct, c.Now)
 			if card == "" {
 				continue
 			}
 			out = append(out, Ongoing{
 				Card: card, Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Kind: "detected",
-				Evidence:  []string{why},
+				Evidence:  []string{c.stopEvidence(p.Workload(), ct)},
 				Action:    "Read the last logs and the termination reason, then fix the cause or the limit",
 				Forgotten: ct.Restarts >= forgottenRestarts,
 			})
@@ -241,16 +241,16 @@ func recurrentFailures(c Cluster) []Ongoing {
 	return out
 }
 
-func recurrent(ct Container, now time.Time) (card, why string) {
+func recurrent(ct Container, now time.Time) (card string) {
 	switch {
 	case ct.Waiting == "CrashLoopBackOff" && ct.LastReason == "OOMKilled":
-		return CardOOMLoop, fmt.Sprintf("CrashLoopBackOff after OOMKilled, %d restarts", ct.Restarts)
+		return CardOOMLoop
 	case ct.Waiting == "CrashLoopBackOff":
-		return CardCrashLoop, fmt.Sprintf("CrashLoopBackOff, %d restarts, last reason %s", ct.Restarts, orNone(ct.LastReason))
+		return CardCrashLoop
 	case ct.LastReason == "OOMKilled" && ct.Restarts >= recurrentRestarts && now.Sub(ct.LastEndedAt) < recurrentWithin:
-		return CardOOMLoop, fmt.Sprintf("OOMKilled again %s ago, %d restarts", Human(now.Sub(ct.LastEndedAt)), ct.Restarts)
+		return CardOOMLoop
 	}
-	return "", ""
+	return ""
 }
 
 // N1: node filesystem filling.

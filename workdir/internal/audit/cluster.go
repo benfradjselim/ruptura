@@ -34,6 +34,7 @@ type Pod struct {
 	OwnerKind  string
 	QoS        string
 	Phase      string
+	Created    time.Time
 	Containers []Container
 }
 
@@ -95,6 +96,8 @@ type Cluster struct {
 	// Acknowledged holds the note of each object acknowledged by its owner,
 	// keyed by ackKey.
 	Acknowledged map[string]string
+	// Stops is how often each workload stopped over the period.
+	Stops stopCounts
 }
 
 // Series holds the time series of one pass, keyed by target. Values are ratios

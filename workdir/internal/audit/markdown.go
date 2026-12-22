@@ -89,7 +89,11 @@ func writeIncidentItems(b *strings.Builder, items []Incident, none string) {
 		if i.Confirmed < i.Count {
 			cause += fmt.Sprintf(" (reason read for %d of %d)", i.Confirmed, i.Count)
 		}
-		fmt.Fprintf(b, "- `%s` %s, %s, first %s, last %s, %s\n", i.Workload, i.Type, timesText(i.Count), i.First.UTC().Format(time.RFC3339), i.Last.UTC().Format(time.RFC3339), cause)
+		first := ""
+		if i.Count == 1 || i.First.Before(i.Last) {
+			first = "first " + i.First.UTC().Format(time.RFC3339) + ", "
+		}
+		fmt.Fprintf(b, "- `%s` %s, %s, %slast %s, %s\n", i.Workload, i.Type, timesText(i.Count), first, i.Last.UTC().Format(time.RFC3339), cause)
 	}
 	b.WriteString("\n")
 }

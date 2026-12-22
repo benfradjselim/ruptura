@@ -46,10 +46,12 @@ var incidentQueries = []string{queryRestarts, queryWaiting, queryNodeDown}
 // occurrence is one or more failures seen at one step.
 type occurrence struct {
 	workload string
-	level    string
-	reason   string
-	at       time.Time
-	count    int
+	// container is ns/pod/container, empty for a node.
+	container string
+	level     string
+	reason    string
+	at        time.Time
+	count     int
 }
 
 // history is what was read of the past. from is zero when nothing was.
@@ -62,9 +64,20 @@ type history struct {
 // new.
 type incidentLog struct{ known history }
 
-// read brings the history up to c.Now. What it cannot read is a gap, and stays
-// to be read at the next pass.
+// read brings the history up to c.Now and completes it with what Kubernetes
+// says of the containers that still exist.
 func (l *incidentLog) read(ctx context.Context, prom Prom, available bool, c Cluster) (history, []Gap) {
+	known, gaps := l.update(ctx, prom, available, c)
+	started, err := startCounters(ctx, prom, known, c)
+	if err != nil && len(gaps) == 0 {
+		gaps = []Gap{{What: gapIncidents, Reason: err.Error()}}
+	}
+	return known.completed(c, started), gaps
+}
+
+// update reads what is new. What it cannot read is a gap, and stays to be read
+// at the next pass.
+func (l *incidentLog) update(ctx context.Context, prom Prom, available bool, c Cluster) (history, []Gap) {
 	if prom == nil || !available {
 		return history{to: c.Now}, []Gap{{What: gapIncidents, Reason: "no restart history (" + seriesRestarts + "): only the last termination of each container is known"}}
 	}
@@ -135,7 +148,7 @@ func occurrencesIn(ctx context.Context, prom Prom, start, end time.Time, pods []
 	}
 	var out []occurrence
 	for _, s := range series {
-		base := occurrence{workload: owners[podRef(s.Labels)], level: LevelWorkload, reason: s.Labels["reason"]}
+		base := occurrence{workload: owners[podRef(s.Labels)], container: podRef(s.Labels) + "/" + s.Labels["container"], level: LevelWorkload, reason: s.Labels["reason"]}
 		if node := s.Labels["node"]; node != "" {
 			base = occurrence{workload: node, level: LevelNode, reason: reasonNodeNotReady}
 		}

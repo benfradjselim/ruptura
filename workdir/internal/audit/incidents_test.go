@@ -40,6 +40,9 @@ type historyProm struct {
 	owners []sources.Series
 	failAt time.Time
 	ranges int
+	// baseline answers the query of the counters at the start of the period.
+	baseline    []sources.RangeSeries
+	baselineErr error
 }
 
 func (p *historyProm) QueryVector(ctx context.Context, q string) ([]sources.Series, error) {
@@ -52,6 +55,9 @@ func (p *historyProm) QueryVector(ctx context.Context, q string) ([]sources.Seri
 func (p *historyProm) QueryRange(_ context.Context, q string, start, end time.Time, _ time.Duration) ([]sources.RangeSeries, error) {
 	if strings.HasPrefix(q, "min(timestamp(") {
 		return nil, nil
+	}
+	if strings.HasPrefix(q, queryRestartsAtStart) {
+		return p.baseline, p.baselineErr
 	}
 	p.ranges++
 	if !p.failAt.IsZero() && end.After(p.failAt) {
@@ -88,7 +94,7 @@ func TestRepeatedKillsAreOneIncident(t *testing.T) {
 	c := Cluster{Now: now, Pods: []Pod{ownedPod("accel-1", "accel-leak"), ownedPod("accel-2", "accel-leak")}}
 
 	history, gaps := new(incidentLog).read(context.Background(), prom, true, c)
-	got := newIncidents(history, c, []Ongoing{{Workload: "shop/accel-leak"}})
+	got := newIncidents(history, []Ongoing{{Workload: "shop/accel-leak"}})
 
 	if len(gaps) != 0 || len(got.Items) != 1 {
 		t.Fatalf("gaps %v, incidents %+v", gaps, got.Items)
@@ -123,7 +129,7 @@ func TestIncidentCauseIsProvenOnlyByItsReason(t *testing.T) {
 			prom := restartsProm(48*time.Hour, increments("web-1", tt.reason, tt.value, now.Add(-time.Hour)))
 
 			history, _ := new(incidentLog).read(context.Background(), prom, true, c)
-			got := newIncidents(history, c, nil).Items
+			got := newIncidents(history, nil).Items
 
 			if len(got) != 1 || got[0].Type != tt.typ || got[0].CauseProven != tt.proven || got[0].Count != int(tt.value) || got[0].Confirmed != tt.confirmed {
 				t.Fatalf("incidents = %+v", got)
@@ -139,7 +145,7 @@ func TestIncidentOfADeletedPodKeepsItsWorkload(t *testing.T) {
 
 	history, _ := new(incidentLog).read(context.Background(), prom, true, c)
 
-	if got := newIncidents(history, c, nil).Items; len(got) != 1 || got[0].Workload != "shop/api" {
+	if got := newIncidents(history, nil).Items; len(got) != 1 || got[0].Workload != "shop/api" {
 		t.Fatalf("incidents = %+v", got)
 	}
 }
@@ -157,7 +163,7 @@ func TestIncidentLogReadsOnlyWhatIsNew(t *testing.T) {
 	if delta := prom.ranges - first; delta != len(incidentQueries) {
 		t.Errorf("second pass ran %d range queries", delta)
 	}
-	if got := newIncidents(history, c, nil).Items; len(got) != 1 || got[0].Count != 2 {
+	if got := newIncidents(history, nil).Items; len(got) != 1 || got[0].Count != 2 {
 		t.Fatalf("incidents = %+v", got)
 	}
 }
@@ -168,7 +174,7 @@ func TestUnreadHistoryIsSaid(t *testing.T) {
 
 	t.Run("no history at all", func(t *testing.T) {
 		history, gaps := new(incidentLog).read(context.Background(), nil, false, c)
-		got := newIncidents(history, c, nil)
+		got := newIncidents(history, nil)
 		if len(gaps) != 1 || gaps[0].What != gapIncidents || got.From != nil {
 			t.Errorf("gaps %v, from %v", gaps, got.From)
 		}
@@ -242,7 +248,7 @@ func TestIncidentsAreGroupedByWorkloadAndCause(t *testing.T) {
 		{workload: "shop/web", level: LevelWorkload, reason: "ImagePullBackOff", at: now.Add(-time.Minute), count: 3},
 	}}
 
-	got := newIncidents(h, Cluster{Now: now}, nil).Items
+	got := newIncidents(h, nil).Items
 
 	if len(got) != 2 || got[0].Count != 5 || got[1].Count != 1 || got[0].Cause == got[1].Cause {
 		t.Fatalf("incidents = %+v", got)
@@ -256,7 +262,7 @@ func TestIncidentStillFailingNeedsAnOutage(t *testing.T) {
 		card, kind string
 		want       bool
 	}{{"crash_loop", "detected", true}, {"cpu_throttling", "detected", false}, {"crash_loop", "predicted", false}} {
-		got := newIncidents(h, Cluster{Now: now}, []Ongoing{{Workload: "shop/web", Card: tt.card, Kind: tt.kind}}).Items
+		got := newIncidents(h, []Ongoing{{Workload: "shop/web", Card: tt.card, Kind: tt.kind}}).Items
 
 		if got[0].StillFailing != tt.want {
 			t.Errorf("%s %s: still failing = %v", tt.kind, tt.card, got[0].StillFailing)

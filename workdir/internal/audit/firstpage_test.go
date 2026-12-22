@@ -291,6 +291,9 @@ func TestTranslate(t *testing.T) {
 		{"rising, now at 81 % of the limit, 5 hours of history", "en hausse, à 81 % de la limite, 5 heures d'historique"},
 		{"shop/web calls it (12.5 calls/min observed)", "shop/web l'appelle (12.5 appels/min observés)"},
 		{"something nobody translated", "something nobody translated"},
+		{"OOMKilled again 7 minutes ago, 301 stops of the workload in 2 days", "nouvel arrêt par manque de mémoire (OOMKilled) il y a 7 minutes, 301 arrêts de la charge en 2 jours"},
+		{"CrashLoopBackOff, 3818 stops of the workload in 6 days, last reason Error", "redémarre en boucle, 3818 arrêts de la charge en 6 jours, dernière raison Error"},
+		{"CrashLoopBackOff after OOMKilled, 12 restarts", "redémarre en boucle après manque de mémoire (OOMKilled), 12 redémarrages"},
 		{"Set a memory limit of at least api: 256Mi; the change restarts the pods", "Fixer une limite de mémoire d'au moins api: 256Mi ; ce changement redémarre les pods"},
 	}
 	for _, tt := range tests {

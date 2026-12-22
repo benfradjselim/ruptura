@@ -25,10 +25,11 @@ type Incident struct {
 	Type     string `json:"type"`
 	// Count is how many times it happened. Confirmed is for how many of them
 	// the reason was read.
-	Count     int       `json:"count"`
-	Confirmed int       `json:"confirmed"`
-	First     time.Time `json:"first"`
-	Last      time.Time `json:"last"`
+	Count     int `json:"count"`
+	Confirmed int `json:"confirmed"`
+	// First is the oldest one whose time is known.
+	First time.Time `json:"first"`
+	Last  time.Time `json:"last"`
 	// StillFailing marks a workload that is also down now, not only slowed.
 	StillFailing bool   `json:"stillFailing"`
 	Cause        string `json:"cause,omitempty"`
@@ -70,15 +71,14 @@ func kindOf(reason string) (typ, cause string) {
 }
 
 // newIncidents groups a history by workload, type and cause.
-func newIncidents(h history, c Cluster, ongoing []Ongoing) Incidents {
-	occurrences := append(slices.Clone(h.items), lastTerminations(h, c)...)
+func newIncidents(h history, ongoing []Ongoing) Incidents {
 	failing := map[string]bool{}
 	for _, o := range ongoing {
 		failing[o.Workload] = failing[o.Workload] || isOutage(o)
 	}
 	type key struct{ workload, typ, cause string }
 	groups := map[key]Incident{}
-	for _, o := range occurrences {
+	for _, o := range h.items {
 		typ, cause := kindOf(o.reason)
 		k := key{o.workload, typ, cause}
 		i, seen := groups[k]
@@ -116,25 +116,4 @@ func (i Incident) with(o occurrence, cause string) Incident {
 		i.Cause, i.CauseProven = cause, true
 	}
 	return i
-}
-
-// lastTerminations are the last terminations Kubernetes keeps, for the
-// workloads and types the history does not have.
-func lastTerminations(h history, c Cluster) []occurrence {
-	known := map[string]bool{}
-	for _, o := range h.items {
-		typ, _ := kindOf(o.reason)
-		known[o.workload+"|"+typ] = true
-	}
-	var out []occurrence
-	for _, p := range c.Pods {
-		for _, ct := range p.Containers {
-			typ, _ := kindOf(ct.LastReason)
-			if ct.LastEndedAt.IsZero() || ct.LastEndedAt.Before(h.from) || known[p.Workload()+"|"+typ] {
-				continue
-			}
-			out = append(out, occurrence{workload: p.Workload(), level: LevelWorkload, reason: ct.LastReason, at: ct.LastEndedAt, count: 1})
-		}
-	}
-	return out
 }
