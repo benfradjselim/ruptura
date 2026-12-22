@@ -47,13 +47,19 @@ type auditReport struct {
 	Ongoing     []auditOngoing `json:"ongoing"`
 	Risks       []auditRisk    `json:"risks"`
 	Findings    []auditRisk    `json:"findings"`
-	Platform    struct {
+	Incidents   struct {
+		From  string          `json:"from"`
+		To    string          `json:"to"`
+		Items []AuditIncident `json:"items"`
+	} `json:"incidents"`
+	Platform struct {
 		Counts map[string]int `json:"counts"`
 	} `json:"platform"`
 	Ruptura struct {
-		Ongoing  []auditOngoing `json:"ongoing"`
-		Risks    []auditRisk    `json:"risks"`
-		Findings []auditRisk    `json:"findings"`
+		Ongoing   []auditOngoing  `json:"ongoing"`
+		Risks     []auditRisk     `json:"risks"`
+		Findings  []auditRisk     `json:"findings"`
+		Incidents []AuditIncident `json:"incidents"`
 	} `json:"ruptura"`
 	Changes  map[string]any `json:"changes"`
 	Outcomes map[string]any `json:"outcomes"`
@@ -93,18 +99,36 @@ func (e *Engine) AuditReport(ctx context.Context) (auditReport, error) {
 	return out, err
 }
 
+// AuditIncident is every failure of one type on one workload over the period.
+type AuditIncident struct {
+	Workload     string `json:"workload"`
+	Level        string `json:"level"`
+	Type         string `json:"type"`
+	Count        int    `json:"count"`
+	Confirmed    int    `json:"confirmed" jsonschema:"for how many of them the reason was read"`
+	First        string `json:"first"`
+	Last         string `json:"last"`
+	StillFailing bool   `json:"stillFailing"`
+	Cause        string `json:"cause,omitempty"`
+	CauseProven  bool   `json:"causeProven"`
+}
+
 // ReportOutput is the latest report: summary counts, coverage and changes.
 type ReportOutput struct {
-	ID          string         `json:"id"`
-	Type        string         `json:"type" jsonschema:"initial, daily or weekly"`
-	GeneratedAt string         `json:"generatedAt"`
-	Ongoing     int            `json:"ongoing" jsonschema:"failures already there"`
-	Deadlines   int            `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
-	Findings    int            `json:"configurationFindings"`
-	Platform    map[string]int `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
-	Coverage    map[string]any `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
-	Changes     map[string]any `json:"changes"`
-	Outcomes    map[string]any `json:"outcomes" jsonschema:"predicted, missed and not happened"`
+	ID             string          `json:"id"`
+	Type           string          `json:"type" jsonschema:"initial, daily or weekly"`
+	GeneratedAt    string          `json:"generatedAt"`
+	Ongoing        int             `json:"ongoing" jsonschema:"failures already there"`
+	Incidents      []AuditIncident `json:"incidents" jsonschema:"what failed over the period, latest first, at most 50"`
+	IncidentsTotal int             `json:"incidentsTotal"`
+	IncidentsFrom  string          `json:"incidentsFrom,omitempty" jsonschema:"start of the period covered, absent without history"`
+	IncidentsTo    string          `json:"incidentsTo"`
+	Deadlines      int             `json:"deadlines" jsonschema:"risks with an estimated date, ready or calibrating"`
+	Findings       int             `json:"configurationFindings"`
+	Platform       map[string]int  `json:"platformFindings" jsonschema:"configuration findings on the platform, counted per rule: no action is advised and list_findings leaves them out"`
+	Coverage       map[string]any  `json:"coverage" jsonschema:"what Ruptura sees, what it does not and why, and the calibration state"`
+	Changes        map[string]any  `json:"changes"`
+	Outcomes       map[string]any  `json:"outcomes" jsonschema:"predicted, missed and not happened"`
 }
 
 // FindingsInput selects audit entries.
@@ -122,7 +146,7 @@ type FindingsOutput struct {
 
 func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotations) {
 	mcp.AddTool(server, &mcp.Tool{Name: "get_latest_report", Title: "Latest predictive audit report", Annotations: readOnly,
-		Description: "Summary of the latest predictive audit: how many failures are already there, risks with an estimated date, configuration findings, what Ruptura sees of the cluster, changes since the previous report and the predicted, missed and not happened balance."},
+		Description: "Summary of the latest predictive audit: how many failures are already there, the incidents of the period, risks with an estimated date, configuration findings, what Ruptura sees of the cluster, changes since the previous report and the predicted, missed and not happened balance."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, ReportOutput, error) {
 			r, err := engine.AuditReport(ctx)
 			if err != nil {
@@ -136,7 +160,8 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 			if r.Platform.Counts == nil {
 				r.Platform.Counts = map[string]int{}
 			}
-			return nil, ReportOutput{ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
+			incidents := slices.Concat([]AuditIncident{}, r.Incidents.Items, r.Ruptura.Incidents)
+			return nil, ReportOutput{Incidents: incidents[:min(len(incidents), defaultLimit)], IncidentsTotal: len(incidents), IncidentsFrom: r.Incidents.From, IncidentsTo: r.Incidents.To, ID: r.ID, Type: r.Type, GeneratedAt: r.GeneratedAt, Ongoing: len(r.Ongoing) + len(r.Ruptura.Ongoing),
 				Deadlines: len(r.Risks) + len(r.Ruptura.Risks), Findings: len(r.Findings) + len(r.Ruptura.Findings), Platform: r.Platform.Counts, Coverage: r.Coverage, Changes: r.Changes, Outcomes: r.Outcomes}, nil
 		})
 

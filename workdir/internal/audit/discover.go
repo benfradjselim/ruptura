@@ -29,6 +29,7 @@ var RequiredSeries = []struct {
 	{"node_filesystem_avail_bytes", "N1"},
 	{"node_filesystem_size_bytes", "N1"},
 	{"kube_resourcequota", "NS1"},
+	{seriesRestarts, "incident history"},
 }
 
 // Prom is the Prometheus API the audit reads.
@@ -126,12 +127,17 @@ const depthStep = 30 * time.Second
 // than the last whole hour has no step inside its data and the subquery returns
 // nothing: the range query over the last hour alone then gives the depth.
 func depth(ctx context.Context, prom Prom, now time.Time) time.Duration {
+	return depthOf(ctx, prom, "up", now)
+}
+
+// depthOf is depth for the samples of one metric.
+func depthOf(ctx context.Context, prom Prom, metric string, now time.Time) time.Duration {
 	var d time.Duration
-	got, err := prom.QueryVector(ctx, "time() - min(min_over_time(timestamp(up)[15d:1h]))")
+	got, err := prom.QueryVector(ctx, "time() - min(min_over_time(timestamp("+metric+")[15d:1h]))")
 	if err == nil && len(got) > 0 && got[0].Value > 0 {
 		d = time.Duration(got[0].Value * float64(time.Second))
 	}
-	if oldest, ok := oldestUp(ctx, prom, now.Add(-d)); ok && now.Sub(oldest) > d {
+	if oldest, ok := oldestSample(ctx, prom, metric, now.Add(-d)); ok && now.Sub(oldest) > d {
 		d = now.Sub(oldest)
 	}
 	if d > lookbackMax {
@@ -140,9 +146,9 @@ func depth(ctx context.Context, prom Prom, now time.Time) time.Duration {
 	return d.Round(time.Second)
 }
 
-// oldestUp returns the oldest up sample in the hour before coarse.
-func oldestUp(ctx context.Context, prom Prom, coarse time.Time) (time.Time, bool) {
-	series, err := prom.QueryRange(ctx, "min(timestamp(up))", coarse.Add(-time.Hour-depthStep), coarse, depthStep)
+// oldestSample returns the oldest sample of a metric in the hour before coarse.
+func oldestSample(ctx context.Context, prom Prom, metric string, coarse time.Time) (time.Time, bool) {
+	series, err := prom.QueryRange(ctx, "min(timestamp("+metric+"))", coarse.Add(-time.Hour-depthStep), coarse, depthStep)
 	if err != nil {
 		return time.Time{}, false
 	}

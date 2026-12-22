@@ -18,9 +18,10 @@ type Input struct {
 	Risks    []Risk
 	Findings []Risk
 	// Cluster is what the pass read, to back the advice with real names.
-	Cluster  Cluster
-	Impacts  Impacts
-	Previous *Report
+	Cluster   Cluster
+	Impacts   Impacts
+	Incidents Incidents
+	Previous  *Report
 	// PreviousPass is the report of the pass before, written or not.
 	PreviousPass *Report
 	// OOMKills is the last OOM kill of each workload.
@@ -49,7 +50,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	report := Report{
 		ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
 		HistoryDepth: Duration(maxHistory(in.Risks)),
-		Ongoing:      ongoing, Risks: risks, Findings: findings,
+		Ongoing:      ongoing, Risks: risks, Findings: findings, Incidents: in.Incidents,
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
 	report.Outcomes, ledger = score(in, risks, in.Ongoing, ledger)

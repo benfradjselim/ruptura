@@ -20,8 +20,9 @@ func fakeEngine(t *testing.T) *httptest.Server {
 		"/api/v2/coverage":  Coverage{Watched: 10, Protected: 8, Uncovered: 2, Unprotected: []string{"shop/legacy"}},
 		"/api/v2/health":    map[string]any{"status": "ready", "version": "8.7.11", "edition": "community"},
 		"/api/v2/audit/report": map[string]any{"id": "initial-20261216-1200", "type": "initial", "generatedAt": "2026-12-16T12:00:00Z",
-			"coverage": map[string]any{"calibration": "calibrating: 50 % of targets have enough history"},
-			"ongoing":  []map[string]any{{"card": "crash-loop", "level": "workload", "target": "shop/api", "action": "read logs"}},
+			"coverage":  map[string]any{"calibration": "calibrating: 50 % of targets have enough history"},
+			"incidents": map[string]any{"from": "2026-12-01T00:00:00Z", "to": "2026-12-16T12:00:00Z", "items": []map[string]any{{"workload": "shop/api", "type": "out of memory kill", "count": 60, "causeProven": true}}},
+			"ongoing":   []map[string]any{{"card": "crash-loop", "level": "workload", "target": "shop/api", "action": "read logs"}},
 			"risks": []map[string]any{{"id": "N1", "level": "node", "target": "n1:/var", "card": "node-filesystem-filling", "deadline": "2026-12-18T09:00:00Z", "calibration": "ready", "action": "clean", "impact": []string{"shop/api calls it"}, "impactProven": true, "advice": map[string]any{"cause": "logs", "command": "oc describe node n1", "effect": "levels off"}},
 				{"id": "NS1", "level": "namespace", "target": "shop/q/pods", "card": "resource-quota-exhausted", "calibration": "calibrating", "readyAt": "2026-12-16T18:00:00Z", "action": "raise"}},
 			"findings": []map[string]any{{"id": "C1", "level": "cluster", "target": "shop/db", "card": "pdb-blocks-drain", "action": "allow one"}}},
@@ -161,6 +162,9 @@ func TestAuditTools(t *testing.T) {
 	call(t, session, "get_latest_report", nil, &report)
 	if report.Type != "initial" || report.Ongoing != 1 || report.Deadlines != 2 || report.Findings != 1 || report.Changes == nil {
 		t.Fatalf("get_latest_report = %+v", report)
+	}
+	if report.IncidentsTotal != 1 || report.Incidents[0].Count != 60 || !report.Incidents[0].CauseProven || report.IncidentsFrom == "" {
+		t.Fatalf("incidents = %+v", report.Incidents)
 	}
 	var all FindingsOutput
 	call(t, session, "list_findings", nil, &all)

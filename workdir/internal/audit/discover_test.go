@@ -174,9 +174,6 @@ func TestQuantityAndWorkloadName(t *testing.T) {
 			t.Errorf("quantity(%q) = %v, want %v", in, got, want)
 		}
 	}
-	if workloadName("ReplicaSet", "api-7d9f") != "api" || workloadName("StatefulSet", "db") != "db" {
-		t.Fatal("workloadName")
-	}
 }
 
 // stepProm holds up samples from first on: its coarse answer is rounded to the

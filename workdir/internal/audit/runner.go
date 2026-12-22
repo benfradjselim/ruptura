@@ -64,6 +64,7 @@ type Runner struct {
 	mu        sync.RWMutex
 	latest    *Report
 	discovery Discovery
+	incidents incidentLog
 	ledger    Ledger
 	written   map[string]*Report
 	pending   map[string][]Outcome
@@ -154,13 +155,15 @@ func (r *Runner) Pass(ctx context.Context) {
 		known, unread := r.Impact(ctx)
 		impacts, gaps = known, append(gaps, unread...)
 	}
+	past, unread := r.incidents.read(ctx, r.Prom, r.discovery.Has[seriesRestarts], cluster)
+	gaps = append(gaps, unread...)
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
 	typ, previous := r.due(now)
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, cluster, ongoing), Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()

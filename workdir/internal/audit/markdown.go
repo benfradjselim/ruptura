@@ -15,6 +15,7 @@ func Markdown(r Report) string {
 
 	b.WriteString("## Ongoing failures\n\n")
 	writeOngoing(&b, r.Ongoing, "None detected now.\n\n")
+	writeIncidents(&b, r.Incidents)
 	b.WriteString("## Risks with a deadline\n\n")
 	writeRisks(&b, r.Risks, r.GeneratedAt)
 	b.WriteString("## Configuration findings\n\n")
@@ -57,6 +58,41 @@ func writeOngoing(b *strings.Builder, ongoing []Ongoing, none string) {
 		writeImpact(b, o.Impact)
 	}
 	b.WriteString("\n")
+}
+
+func writeIncidents(b *strings.Builder, in Incidents) {
+	b.WriteString("## Incidents of the period\n\n")
+	if in.From == nil {
+		b.WriteString("No history: only the last termination of each container is known.\n\n")
+	} else {
+		fmt.Fprintf(b, "Period covered: %s, from %s to %s.\n\n", Human(time.Duration(in.Covered)), in.From.UTC().Format(time.RFC3339), in.To.UTC().Format(time.RFC3339))
+	}
+	writeIncidentItems(b, in.Items, "None seen.\n\n")
+}
+
+func writeIncidentItems(b *strings.Builder, items []Incident, none string) {
+	if len(items) == 0 {
+		b.WriteString(none)
+		return
+	}
+	for _, i := range items {
+		cause := "cause unknown"
+		if i.CauseProven {
+			cause = "cause proven: " + i.Cause
+		}
+		if i.Confirmed < i.Count {
+			cause += fmt.Sprintf(" (reason read for %d of %d)", i.Confirmed, i.Count)
+		}
+		fmt.Fprintf(b, "- `%s` %s, %s, first %s, last %s, %s\n", i.Workload, i.Type, timesText(i.Count), i.First.UTC().Format(time.RFC3339), i.Last.UTC().Format(time.RFC3339), cause)
+	}
+	b.WriteString("\n")
+}
+
+func timesText(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprintf("%d times", n)
 }
 
 func writeRisks(b *strings.Builder, risks []Risk, now time.Time) {
@@ -113,11 +149,12 @@ func writePlatform(b *strings.Builder, p Posture) {
 }
 
 func writeOwn(b *strings.Builder, o Own, now time.Time) {
-	if len(o.Ongoing)+len(o.Risks)+len(o.Findings) == 0 {
+	if len(o.Ongoing)+len(o.Incidents)+len(o.Risks)+len(o.Findings) == 0 {
 		return
 	}
 	b.WriteString("## Ruptura itself\n\n")
 	writeOngoing(b, o.Ongoing, "")
+	writeIncidentItems(b, o.Incidents, "")
 	if len(o.Risks) > 0 {
 		writeRisks(b, o.Risks, now)
 	}

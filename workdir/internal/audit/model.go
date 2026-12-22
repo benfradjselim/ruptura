@@ -218,9 +218,10 @@ type Posture struct {
 
 // Own is what the audit finds on Ruptura itself.
 type Own struct {
-	Ongoing  []Ongoing `json:"ongoing"`
-	Risks    []Risk    `json:"risks"`
-	Findings []Risk    `json:"findings"`
+	Ongoing   []Ongoing  `json:"ongoing"`
+	Risks     []Risk     `json:"risks"`
+	Findings  []Risk     `json:"findings"`
+	Incidents []Incident `json:"incidents"`
 }
 
 // Report is a full predictive audit report.
@@ -235,6 +236,7 @@ type Report struct {
 	Findings     []Risk    `json:"findings"`
 	Platform     Posture   `json:"platform"`
 	Ruptura      Own       `json:"ruptura"`
+	Incidents    Incidents `json:"incidents"`
 	Changes      Changes   `json:"changes"`
 	Outcomes     Outcomes  `json:"outcomes"`
 }

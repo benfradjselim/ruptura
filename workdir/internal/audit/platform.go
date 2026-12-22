@@ -46,6 +46,7 @@ func splitBlocks(r Report, self string) Report {
 	out.Ruptura.Ongoing, out.Ongoing = partition(r.Ongoing, func(o Ongoing) bool { return isOwn(o.namespace(), self) })
 	out.Ruptura.Risks, out.Risks = partition(r.Risks, ownRisk)
 	out.Ruptura.Findings, out.Findings = partition(r.Findings, ownRisk)
+	out.Ruptura.Incidents, out.Incidents.Items = partition(r.Incidents.Items, func(i Incident) bool { return isOwn(i.namespace(), self) })
 	dated, risks := partition(out.Risks, posture)
 	undated, findings := partition(out.Findings, posture)
 	out.Risks, out.Findings = risks, findings
