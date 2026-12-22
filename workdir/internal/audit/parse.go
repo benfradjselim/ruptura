@@ -42,15 +42,18 @@ type rawPod struct {
 				Waiting *struct {
 					Reason string `json:"reason"`
 				} `json:"waiting"`
+				Terminated *rawTermination `json:"terminated"`
 			} `json:"state"`
 			LastState struct {
-				Terminated *struct {
-					Reason     string    `json:"reason"`
-					FinishedAt time.Time `json:"finishedAt"`
-				} `json:"terminated"`
+				Terminated *rawTermination `json:"terminated"`
 			} `json:"lastState"`
 		} `json:"containerStatuses"`
 	} `json:"status"`
+}
+
+type rawTermination struct {
+	Reason     string    `json:"reason"`
+	FinishedAt time.Time `json:"finishedAt"`
 }
 
 func parsePod(raw json.RawMessage) (Pod, error) {
@@ -79,6 +82,9 @@ func parsePod(raw json.RawMessage) (Pod, error) {
 			ct.Restarts = s.RestartCount
 			if s.State.Waiting != nil {
 				ct.Waiting = s.State.Waiting.Reason
+			}
+			if t := s.State.Terminated; t != nil && t.Reason != reasonCompleted {
+				ct.StoppedReason, ct.StoppedAt = t.Reason, t.FinishedAt
 			}
 			if t := s.LastState.Terminated; t != nil {
 				ct.LastReason, ct.LastEndedAt = t.Reason, t.FinishedAt

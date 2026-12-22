@@ -16,6 +16,8 @@ const queryRestartsAtStart = `min by (namespace, pod, container) (min_over_time(
 type stopCount struct {
 	count int
 	last  time.Time
+	// earlier is set when some of them came before the period.
+	earlier bool
 }
 
 // stopCounts is the one source of the number of stops of a workload and of the
@@ -45,7 +47,7 @@ func (h history) stops() stopCounts {
 		if o.at.After(known.last) {
 			known.last = o.at
 		}
-		out.by[stopKey(o.workload, typ)] = stopCount{count: known.count + o.count, last: known.last}
+		out.by[stopKey(o.workload, typ)] = stopCount{count: known.count + o.count, last: known.last, earlier: known.earlier || o.earlier}
 	}
 	return out
 }
@@ -63,6 +65,7 @@ func startCounters(ctx context.Context, prom Prom, h history, c Cluster) (map[st
 	out, older := map[string]int{}, false
 	for _, p := range c.Pods {
 		for _, ct := range p.Containers {
+			ct = ct.withCurrentStop()
 			if h.from.IsZero() || !p.Created.Before(h.from) {
 				out[p.Ref()+"/"+ct.Name] = 0
 				continue
@@ -92,7 +95,7 @@ func startCounters(ctx context.Context, prom Prom, h history, c Cluster) (map[st
 
 // completed aligns the history with the restart counter and the last
 // termination Kubernetes gives for each container. The history misses the stops
-// that happened while its metrics were not read.
+// that happened while its metrics were not read, or before it began.
 func (h history) completed(c Cluster, started map[string]int) history {
 	out := history{from: h.from, to: h.to, items: slices.Clone(h.items)}
 	seen := map[string][]int{}
@@ -101,26 +104,61 @@ func (h history) completed(c Cluster, started map[string]int) history {
 			seen[o.container] = append(seen[o.container], n)
 		}
 	}
+	oldest := c.Now.Add(-lookbackMax)
 	for _, p := range c.Pods {
 		for _, ct := range p.Containers {
-			if ct.LastEndedAt.IsZero() || ct.LastEndedAt.Before(h.from) {
+			ct = ct.withCurrentStop()
+			if ct.LastEndedAt.IsZero() || (!h.from.IsZero() && ct.LastEndedAt.Before(oldest)) {
 				continue
 			}
 			key := p.Ref() + "/" + ct.Name
 			counted := alignLast(out.items, seen[key], ct)
-			missed := 0
-			if start, known := started[key]; known {
-				missed = ct.Restarts - start - counted
-			}
-			if missed <= 0 && !endsWith(out.items, seen[key], ct) {
-				missed = 1
-			}
+			missed, earlier := h.missing(p, ct, started, counted, endsWith(out.items, seen[key], ct), oldest)
+			stop := occurrence{workload: p.Workload(), container: key, level: LevelWorkload, reason: ct.LastReason, at: ct.LastEndedAt}
 			if missed > 0 {
-				out.items = append(out.items, occurrence{workload: p.Workload(), container: key, level: LevelWorkload, reason: ct.LastReason, at: ct.LastEndedAt, count: missed})
+				stop.count = missed
+				out.items = append(out.items, stop)
+			}
+			if earlier > 0 {
+				stop.count, stop.earlier = earlier, true
+				out.items = append(out.items, stop)
 			}
 		}
 	}
 	return out
+}
+
+// withCurrentStop counts the end of a container that is down now as its last
+// one.
+func (ct Container) withCurrentStop() Container {
+	if !ct.StoppedAt.IsZero() {
+		ct.LastReason, ct.LastEndedAt = ct.StoppedReason, ct.StoppedAt
+		ct.Restarts++
+	}
+	return ct
+}
+
+// missing returns the stops of ct the history lacks, in its period and before.
+// The restart counter gives the earlier ones when the pod is younger than the
+// longest period; otherwise only the last termination is known.
+func (h history) missing(p Pod, ct Container, started map[string]int, counted int, hasLast bool, oldest time.Time) (missed, earlier int) {
+	inPeriod := !ct.LastEndedAt.Before(h.from)
+	if start, known := started[p.Ref()+"/"+ct.Name]; known && inPeriod {
+		missed = max(0, ct.Restarts-start-counted)
+	}
+	if missed == 0 && inPeriod && !hasLast {
+		missed = 1
+	}
+	if h.from.IsZero() || !p.Created.Before(h.from) {
+		return missed, 0
+	}
+	if !p.Created.Before(oldest) {
+		earlier = max(0, ct.Restarts-counted-missed)
+	}
+	if !inPeriod && counted == 0 {
+		earlier = max(1, earlier)
+	}
+	return missed, earlier
 }
 
 // alignLast corrects in items the stops of one container dated after its last
@@ -155,7 +193,7 @@ func (c Cluster) stopEvidence(workload string, ct Container) string {
 	stops, last, restarts := c.Stops.of(workload, typ), ct.LastEndedAt, fmt.Sprintf("%d restarts", ct.Restarts)
 	if stops.count > 0 {
 		last, restarts = stops.last, fmt.Sprintf("%d stops of the workload", stops.count)
-		if c.Stops.covered > 0 {
+		if c.Stops.covered > 0 && !stops.earlier {
 			restarts += " in " + Human(c.Stops.covered)
 		}
 	}

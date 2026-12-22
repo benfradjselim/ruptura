@@ -27,6 +27,8 @@ type Incident struct {
 	// the reason was read.
 	Count     int `json:"count"`
 	Confirmed int `json:"confirmed"`
+	// Earlier is how many of them Kubernetes counted before the period.
+	Earlier int `json:"earlier,omitempty"`
 	// First is the oldest one whose time is known.
 	First time.Time `json:"first"`
 	Last  time.Time `json:"last"`
@@ -54,7 +56,7 @@ type Incidents struct {
 var reasonKinds = map[string]struct{ typ, cause string }{
 	"OOMKilled":                  {IncidentOOM, "the kernel killed the process because it had no memory left (reason OOMKilled)"},
 	"Error":                      {IncidentCrash, ""},
-	"Completed":                  {IncidentExit, ""},
+	reasonCompleted:              {IncidentExit, ""},
 	"ImagePullBackOff":           {IncidentImage, "the image could not be pulled (reason ImagePullBackOff)"},
 	"InvalidImageName":           {IncidentImage, "the image name is not valid (reason InvalidImageName)"},
 	"CreateContainerConfigError": {IncidentConfig, "a ConfigMap, a Secret or a key the container needs is missing or not valid (reason CreateContainerConfigError)"},
@@ -103,6 +105,9 @@ func newIncidents(h history, ongoing []Ongoing) Incidents {
 
 func (i Incident) with(o occurrence, cause string) Incident {
 	i.Count += o.count
+	if o.earlier {
+		i.Earlier += o.count
+	}
 	if o.reason != "" {
 		i.Confirmed++
 	}

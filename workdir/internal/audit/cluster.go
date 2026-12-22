@@ -23,6 +23,10 @@ type Container struct {
 	Waiting     string
 	LastReason  string
 	LastEndedAt time.Time
+	// StoppedReason and StoppedAt are set while the container is down after a
+	// failure, before Kubernetes starts it again, if it does.
+	StoppedReason string
+	StoppedAt     time.Time
 }
 
 // Pod is a pod as the rules read it.

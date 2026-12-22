@@ -19,6 +19,7 @@ const (
 	seriesRestarts     = "kube_pod_container_status_restarts_total"
 	gapIncidents       = "incident history"
 	reasonNodeNotReady = "NodeNotReady"
+	reasonCompleted    = "Completed"
 )
 
 // queryRestarts returns, at each step, the restarts since the step before, with
@@ -52,6 +53,8 @@ type occurrence struct {
 	reason    string
 	at        time.Time
 	count     int
+	// earlier marks stops that Kubernetes counted before the history began.
+	earlier bool
 }
 
 // history is what was read of the past. from is zero when nothing was.
