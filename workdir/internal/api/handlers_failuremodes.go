@@ -142,9 +142,16 @@ func reportedEstimate(est failuremodes.Estimate, horizon time.Duration) *failure
 	return &est
 }
 
+// Memory actions look for the cause: a higher limit can hide a leak, and a
+// container killed at its limit does not show what it needs.
+const (
+	findLeakAction = "Find the leak first (heap profile, recent release); a higher limit only buys time"
+	oomAction      = "Find what uses the memory before changing the limit: the real need is unknown"
+)
+
 func estimateAction(est failuremodes.Estimate) string {
 	if est.LeakLoop() {
-		return "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill"
+		return findLeakAction
 	}
 	if est.Mode == failuremodes.ModeReplicaDivergence {
 		return "Restart or delete pod " + podName(est.Pod) + ", the only replica growing, and check its node and its state"
@@ -153,7 +160,7 @@ func estimateAction(est failuremodes.Estimate) string {
 		return "Roll back to " + est.PreviousVersion + " or fix the memory growth of " + est.Version
 	}
 	if est.Mode == failuremodes.ModeRecurrentFailure && est.Reason == failuremodes.OOMReason {
-		return "Raise the memory limit or find the memory spike before the next OOM kill"
+		return oomAction
 	}
 	if est.Mode == failuremodes.ModeRecurrentFailure {
 		return "Find what restarts this workload before the next failure"
@@ -162,7 +169,7 @@ func estimateAction(est failuremodes.Estimate) string {
 		return "Inspect the new revision or roll back"
 	}
 	if est.Mode == failuremodes.ModeOOMKilled {
-		return "Raise the memory limit or find the memory spike"
+		return oomAction
 	}
 	if est.Mode == failuremodes.ModeReplicasUnavailable && est.Reason == "FailedScheduling" {
 		return "Free node capacity or relax the scheduling constraints of pod " + podName(est.Pod)
@@ -176,7 +183,7 @@ func estimateAction(est failuremodes.Estimate) string {
 	if est.Mode == failuremodes.ModeCPUThrottling {
 		return "Raise the CPU limit or reduce the workload's CPU demand"
 	}
-	return "Review the memory limit or restart the pod before it is killed"
+	return findLeakAction
 }
 
 // podName drops the namespace of a namespace/pod key.

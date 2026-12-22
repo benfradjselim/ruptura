@@ -17,6 +17,8 @@ type Input struct {
 	Ongoing  []Ongoing
 	Risks    []Risk
 	Findings []Risk
+	// Cluster is what the pass read, to back the advice with real names.
+	Cluster  Cluster
 	Previous *Report
 	// PreviousPass is the report of the pass before, written or not.
 	PreviousPass *Report
@@ -50,6 +52,8 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
 	report.Outcomes, ledger = score(in, risks, in.Ongoing, ledger)
+	advice := newAdviser(in, risks, ongoing)
+	report.Risks, report.Findings, report.Ongoing = advice.risks(risks), advice.risks(findings), advice.ongoing(ongoing)
 	return splitBlocks(report, in.SelfNamespace), ledger
 }
 

@@ -150,7 +150,7 @@ func (r *Runner) Pass(ctx context.Context) {
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()

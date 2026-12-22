@@ -56,7 +56,7 @@ func splitBlocks(r Report, self string) Report {
 func newPosture(items []Risk) Posture {
 	out := Posture{Counts: map[string]int{}, Items: make([]Risk, len(items))}
 	for i, item := range items {
-		item.Action = ""
+		item.Action, item.Advice = "", nil
 		out.Items[i] = item
 		out.Counts[item.ID]++
 	}

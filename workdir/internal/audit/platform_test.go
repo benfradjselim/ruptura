@@ -46,7 +46,7 @@ func TestBuild_PlatformPostureLeavesThePriorities(t *testing.T) {
 		t.Fatalf("platform counts %v, %d items", r.Platform.Counts, len(r.Platform.Items))
 	}
 	for _, item := range r.Platform.Items {
-		if item.Action != "" {
+		if item.Action != "" || item.Advice != nil {
 			t.Fatalf("%s has an action: %q", item.Key(), item.Action)
 		}
 	}

@@ -53,6 +53,7 @@ func writeOngoing(b *strings.Builder, ongoing []Ongoing, none string) {
 			forgotten = " (left alone for a while)"
 		}
 		fmt.Fprintf(b, "- **%s** `%s` %s%s. %s Action: %s\n", o.Level, o.Target, o.Card, forgotten, strings.Join(o.Evidence, "; "), o.Action)
+		writeAdvice(b, o.Advice)
 	}
 	b.WriteString("\n")
 }
@@ -67,6 +68,20 @@ func writeRisks(b *strings.Builder, risks []Risk, now time.Time) {
 		fmt.Fprintf(b, "| %s | %s | `%s` | %s | %s | %s | %s |\n", k.ID, k.Level, k.Target, deadlineText(k, now), orNone(k.Confidence), k.Summary, k.Action)
 	}
 	b.WriteString("\n")
+	for _, k := range risks {
+		if k.Advice != nil {
+			fmt.Fprintf(b, "- `%s`\n", k.Target)
+			writeAdvice(b, k.Advice)
+		}
+	}
+	b.WriteString("\n")
+}
+
+func writeAdvice(b *strings.Builder, a *Advice) {
+	if a == nil {
+		return
+	}
+	fmt.Fprintf(b, "  Probable cause: %s. Expected effect: %s.\n  Look first: `%s`\n", a.Cause, a.Effect, a.Command)
 }
 
 func writeFindings(b *strings.Builder, findings []Risk) {
@@ -76,6 +91,7 @@ func writeFindings(b *strings.Builder, findings []Risk) {
 	}
 	for _, f := range findings {
 		fmt.Fprintf(b, "- **%s** %s `%s`: %s. Action: %s\n", f.ID, f.Level, f.Target, f.Summary, f.Action)
+		writeAdvice(b, f.Advice)
 		if len(f.Exposed) > 0 {
 			fmt.Fprintf(b, "  Exposed first: %s\n", strings.Join(f.Exposed, ", "))
 		}

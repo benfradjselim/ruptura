@@ -165,7 +165,7 @@ func peakRisk(c Cluster, p Pod, ct Container, series []failuremodes.Sample, rati
 		ID: "W2", Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Card: CardLimitBelowPeak,
 		Summary:  fmt.Sprintf("peak memory reaches %s of the %s limit: the next peak may be killed", percent(ratio), sizeText(ct.MemLimit)),
 		Evidence: []Evidence{{Query: QueryContainerMem, Value: fmt.Sprintf("p99 %s over %s", percent(ratio), Human(history))}},
-		Action:   fmt.Sprintf("Raise the memory limit above %s, or find what makes the peak", sizeText(ct.MemLimit*ratio*1.2)),
+		Action:   "Find what makes the peak, or size the limit above it",
 		History:  Duration(history),
 	}
 	if history < FloorPeak {
@@ -220,7 +220,7 @@ func memoryToLimit(c Cluster) []Risk {
 				ID: "W3", Level: LevelWorkload, Target: key, Workload: p.Workload(), Card: CardMemoryToLimit,
 				Summary:  "memory keeps rising towards the " + sizeText(ct.MemLimit) + " limit",
 				Evidence: []Evidence{{Query: QueryContainerMem}},
-				Action:   "Find the leak (heap profile, recent release) or raise the limit before the deadline",
+				Action:   leakAction,
 			}
 			// Under its floor a working set cannot tell a leak from a sawtooth,
 			// so W3 is not listed while it calibrates on history alone.

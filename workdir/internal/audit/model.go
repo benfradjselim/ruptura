@@ -68,6 +68,7 @@ type Risk struct {
 	History     Duration   `json:"history,omitempty"`
 	Evidence    []Evidence `json:"evidence,omitempty"`
 	Action      string     `json:"action,omitempty"`
+	Advice      *Advice    `json:"advice,omitempty"`
 	Exposed     []string   `json:"exposed,omitempty"`
 	// Rules are the rules that name this workload, the one that speaks first.
 	Rules []string `json:"rules,omitempty"`
@@ -99,6 +100,7 @@ type Ongoing struct {
 	Kind     string   `json:"kind"`
 	State    string   `json:"state,omitempty"`
 	Action   string   `json:"action"`
+	Advice   *Advice  `json:"advice,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
 	Impact   []string `json:"impact,omitempty"`
 	// Forgotten marks a failure that has lasted more than a day.
