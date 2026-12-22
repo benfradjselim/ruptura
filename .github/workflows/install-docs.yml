@@ -3,6 +3,8 @@ name: Install docs (kind)
 # Runs the commands of site/docs/install.md on a new kind cluster: install,
 # first report, uninstall in both orders, reinstall, upgrade. It measures the
 # time to install and to the first report, and fails on anything left behind.
+# A second job checks what the first page says against kubectl: healthy cluster,
+# one workload broken on purpose, report taken while the cluster starts.
 
 on:
   pull_request:
@@ -10,6 +12,8 @@ on:
       - ".github/workflows/install-docs.yml"
       - "install/operator.yaml"
       - "scripts/doc-blocks.sh"
+      - "scripts/kind-with-registry.sh"
+      - "scripts/test-first-report.sh"
       - "scripts/test-install-docs.sh"
       - "site/docs/install.md"
       - "workdir/internal/audit/**"
@@ -84,3 +88,54 @@ jobs:
         with:
           name: install-docs
           path: ${{ runner.temp }}/install-docs
+
+  first-report:
+    name: First report, ${{ matrix.scenario }} cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {scenario: healthy, wait: 3m}
+          - {scenario: startup, wait: 0s}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSL "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64.sha256sum" |
+            awk '{print $1"  kind"}' | sha256sum -c -
+          sudo install kind /usr/local/bin/kind && rm kind
+
+      # The images of a release are published after its merge: build them from
+      # this commit under the names the manifest and the operator use.
+      - name: Build the images of this commit
+        run: |
+          operator_image="$(grep -oP 'image: \Kghcr.io/benfradjselim/ruptura-operator:\S+' install/operator.yaml)"
+          engine_image="$(grep -oP 'defaultImage = "\K[^"]+' workdir/operator/controller.go)"
+          docker build -t "$operator_image" ./workdir/operator
+          docker build -t "$engine_image" ./workdir
+          printf 'operator_image=%s\nengine_image=%s\n' "$operator_image" "$engine_image" >> "$GITHUB_ENV"
+
+      - name: Create a cluster without any image of Ruptura
+        env:
+          KIND_WAIT: ${{ matrix.wait }}
+        run: scripts/kind-with-registry.sh "$operator_image" "$engine_image"
+
+      - name: Read the first report
+        run: OUT_DIR="$RUNNER_TEMP/first-report" && mkdir -p "$OUT_DIR" && export OUT_DIR && scripts/test-first-report.sh ${{ matrix.scenario }}
+
+      - name: State of the cluster
+        if: failure()
+        run: |
+          kubectl get rupturainstances,pods,pvc -A || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -60 || true
+          kubectl -n ruptura logs deploy/ruptura --tail=100 || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-report-${{ matrix.scenario }}
+          path: ${{ runner.temp }}/first-report
