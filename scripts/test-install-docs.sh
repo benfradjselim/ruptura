@@ -123,8 +123,9 @@ test_reverse_order() {
   expect_clean "operator first"
 }
 
+# test_upgrade deletes the operator first, $1 seconds after an upgrade.
 test_upgrade() {
-  note "upgrade from $old_release"
+  note "upgrade from $old_release, operator deleted $1 s later"
   kubectl apply -f "https://raw.githubusercontent.com/benfradjselim/ruptura/$old_release/install/operator.yaml"
   kubectl -n ruptura-system rollout status deploy/ruptura-operator --timeout=5m
   step "3. Instance"
@@ -139,8 +140,9 @@ test_upgrade() {
   [[ "$key" == "$(kubectl -n ruptura get secret ruptura-api-key -o jsonpath='{.data.api-key}' | sha256sum)" ]] || fail "the upgrade changed the API key"
   kubectl -n ruptura get rupturainstance ruptura -o jsonpath='{.metadata.uid}{"\n"}'
   show_owners
+  sleep "$1"
   delete_operator "deleting the operator after the upgrade is stuck"
-  expect_clean "upgrade from $old_release, operator first"
+  expect_clean "upgrade from $old_release, operator first after $1 s"
 }
 
 test_first_install
@@ -152,6 +154,7 @@ step "3. Instance"
 step "4. First report" > /dev/null
 test_shared_namespace
 test_uninstall
-test_upgrade
+test_upgrade 120
+test_upgrade 0
 note "all passed"
 cat "$out/times.txt"
