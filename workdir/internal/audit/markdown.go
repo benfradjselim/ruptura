@@ -69,6 +69,7 @@ func Markdown(r Report) string {
 	fmt.Fprintf(&b, "New %d, resolved %d, still open %d, deadline now estimated %d.\n\n", len(r.Changes.New), len(r.Changes.Resolved), len(r.Changes.StillOpen), len(r.Changes.Calibrated))
 	b.WriteString("## Outcomes\n\n")
 	fmt.Fprintf(&b, "Predicted %d, missed %d, announced but not happened %d.\n", r.Outcomes.Predicted, r.Outcomes.Missed, r.Outcomes.NotHappened)
+	fmt.Fprintf(&b, "Not scored: %d failures already ongoing, with %d more occurrences nobody announced.\n", r.Outcomes.AlreadyOngoing, r.Outcomes.Recurrences)
 	return b.String()
 }
 

@@ -70,7 +70,7 @@ func noMemoryLimit(c Cluster) []Risk {
 	for _, workload := range sortedKeys(byWorkload) {
 		pods := byWorkload[workload]
 		base := Risk{
-			ID: "W1", Level: LevelWorkload, Target: workload, Card: CardNoMemoryLimit,
+			ID: "W1", Level: LevelWorkload, Target: workload, Workload: workload, Card: CardNoMemoryLimit,
 			Severity: SeverityWarning,
 			Summary:  fmt.Sprintf("%d running pod(s) without a memory limit can use all the memory of their node", len(pods)),
 			Evidence: []Evidence{{Query: "pod spec", Value: "no resources.limits.memory on " + pods[0].Ref()}},
@@ -153,16 +153,16 @@ func limitBelowPeak(c Cluster) []Risk {
 			if ratio < peakRatio || ratio >= 1 {
 				continue
 			}
-			out = append(out, peakRisk(c, key, ct, series, ratio, at))
+			out = append(out, peakRisk(c, p, ct, series, ratio, at))
 		}
 	}
 	return out
 }
 
-func peakRisk(c Cluster, key string, ct Container, series []failuremodes.Sample, ratio float64, peakAt time.Time) Risk {
+func peakRisk(c Cluster, p Pod, ct Container, series []failuremodes.Sample, ratio float64, peakAt time.Time) Risk {
 	history := span(series)
 	risk := Risk{
-		ID: "W2", Level: LevelWorkload, Target: key, Card: CardLimitBelowPeak,
+		ID: "W2", Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Card: CardLimitBelowPeak,
 		Summary:  fmt.Sprintf("peak memory reaches %s of the %s limit: the next peak may be killed", percent(ratio), sizeText(ct.MemLimit)),
 		Evidence: []Evidence{{Query: QueryContainerMem, Value: fmt.Sprintf("p99 %s over %s", percent(ratio), Human(history))}},
 		Action:   fmt.Sprintf("Raise the memory limit above %s, or find what makes the peak", sizeText(ct.MemLimit*ratio*1.2)),
@@ -217,7 +217,7 @@ func memoryToLimit(c Cluster) []Risk {
 				ratios[i] = failuremodes.Sample{At: s.At, Ratio: s.Ratio / ct.MemLimit}
 			}
 			base := Risk{
-				ID: "W3", Level: LevelWorkload, Target: key, Card: CardMemoryToLimit,
+				ID: "W3", Level: LevelWorkload, Target: key, Workload: p.Workload(), Card: CardMemoryToLimit,
 				Summary:  "memory keeps rising towards the " + sizeText(ct.MemLimit) + " limit",
 				Evidence: []Evidence{{Query: QueryContainerMem}},
 				Action:   "Find the leak (heap profile, recent release) or raise the limit before the deadline",
@@ -243,7 +243,7 @@ func recurrentFailures(c Cluster) []Ongoing {
 				continue
 			}
 			out = append(out, Ongoing{
-				Card: card, Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Kind: "detected",
+				Card: card, Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Kind: "detected",
 				Evidence:  []string{why},
 				Action:    "Read the last logs and the termination reason, then fix the cause or the limit",
 				Forgotten: ct.Restarts >= forgottenRestarts,

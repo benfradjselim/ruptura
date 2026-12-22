@@ -103,13 +103,14 @@ func engineToAudit(failures []mcpserver.Failure, now time.Time) ([]audit.Ongoing
 	var risks []audit.Risk
 	for _, f := range failures {
 		if f.Kind != "predicted" || f.ETASeconds <= 0 {
-			ongoing = append(ongoing, audit.Ongoing{Card: f.FailureMode, Level: f.Level, Target: f.Target, Kind: f.Kind,
+			ongoing = append(ongoing, audit.Ongoing{Card: f.FailureMode, Level: f.Level, Target: f.Target, Workload: audit.WorkloadRef(f.Workload), Kind: f.Kind,
 				State: f.State, Action: f.RecommendedAction, Evidence: f.Evidence, Impact: f.Affects})
 			continue
 		}
 		deadline := now.Add(time.Duration(f.ETASeconds) * time.Second)
-		risk := audit.Risk{ID: "LIVE", Level: f.Level, Target: f.Target, Card: f.FailureMode,
+		risk := audit.Risk{ID: "LIVE", Level: f.Level, Target: f.Target, Workload: audit.WorkloadRef(f.Workload), Card: f.FailureMode,
 			Severity: audit.SeverityCritical, Summary: "live forecast of the engine", Deadline: &deadline,
+			DeadlineMin: after(now, f.ETAEarlySeconds), DeadlineMax: after(now, f.ETALateSeconds),
 			Calibration: audit.Ready, Confidence: liveConfidence(f.Confidence), Action: f.RecommendedAction}
 		for _, e := range f.Evidence {
 			risk.Evidence = append(risk.Evidence, audit.Evidence{Value: e})
@@ -117,6 +118,15 @@ func engineToAudit(failures []mcpserver.Failure, now time.Time) ([]audit.Ongoing
 		risks = append(risks, risk)
 	}
 	return ongoing, risks
+}
+
+// after is now plus seconds, nil when the engine gives none.
+func after(now time.Time, seconds int) *time.Time {
+	if seconds <= 0 {
+		return nil
+	}
+	at := now.Add(time.Duration(seconds) * time.Second)
+	return &at
 }
 
 func liveConfidence(c float64) string {

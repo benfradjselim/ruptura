@@ -55,6 +55,7 @@ type Risk struct {
 	ID          string     `json:"id"`
 	Level       string     `json:"level"`
 	Target      string     `json:"target"`
+	Workload    string     `json:"workload,omitempty"`
 	Card        string     `json:"card"`
 	Severity    string     `json:"severity"`
 	Summary     string     `json:"summary"`
@@ -78,6 +79,7 @@ type Ongoing struct {
 	Card     string   `json:"card"`
 	Level    string   `json:"level"`
 	Target   string   `json:"target"`
+	Workload string   `json:"workload,omitempty"`
 	Kind     string   `json:"kind"`
 	State    string   `json:"state,omitempty"`
 	Action   string   `json:"action"`
@@ -123,12 +125,27 @@ func (c Changes) Empty() bool {
 	return len(c.New) == 0 && len(c.Resolved) == 0 && len(c.Calibrated) == 0
 }
 
-// Outcome is one failure checked against earlier reports.
+// Window is the time range a prediction announced.
+type Window struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// Outcome is one failure, or one prediction, checked against the other.
 type Outcome struct {
-	Key     string    `json:"key"`
-	Result  string    `json:"result"`
-	At      time.Time `json:"at"`
-	LeadMin int       `json:"leadMinutes,omitempty"`
+	Key string `json:"key"`
+	// Workload is what failed: namespace/name, a node filesystem or a quota.
+	Workload string `json:"workload"`
+	Result   string `json:"result"`
+	// At is when the failure happened, or when the prediction expired.
+	At time.Time `json:"at"`
+	// Window is the one announced; LeadTime runs from the announcement to the
+	// failure.
+	Window   *Window  `json:"window,omitempty"`
+	LeadTime Duration `json:"leadTime,omitempty"`
+	// Recurrences counts new occurrences of a failure already open that no
+	// forecast announced.
+	Recurrences int `json:"recurrences,omitempty"`
 }
 
 // Outcome results.
@@ -136,14 +153,20 @@ const (
 	OutcomePredicted   = "predicted"
 	OutcomeMissed      = "missed"
 	OutcomeNotHappened = "notHappened"
+	// OutcomeAlreadyOngoing is a failure open at the previous pass, or before
+	// the first one. It is shown but not scored.
+	OutcomeAlreadyOngoing = "alreadyOngoing"
 )
 
-// Outcomes is the predicted, happened, missed balance.
+// Outcomes is the balance of the predictions. AlreadyOngoing and Recurrences
+// are out of the score.
 type Outcomes struct {
-	Predicted   int       `json:"predicted"`
-	Missed      int       `json:"missed"`
-	NotHappened int       `json:"notHappened"`
-	Items       []Outcome `json:"items,omitempty"`
+	Predicted      int       `json:"predicted"`
+	Missed         int       `json:"missed"`
+	NotHappened    int       `json:"notHappened"`
+	AlreadyOngoing int       `json:"alreadyOngoing"`
+	Recurrences    int       `json:"recurrences"`
+	Items          []Outcome `json:"items,omitempty"`
 }
 
 // Report is a full predictive audit report.
