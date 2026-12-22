@@ -84,10 +84,12 @@ type PageRisk struct {
 
 // Forecasts counts the results of the forecasts over Period.
 type Forecasts struct {
-	Period      Duration `json:"period"`
-	Predicted   int      `json:"predicted"`
-	Missed      int      `json:"missed"`
-	FalseAlerts int      `json:"falseAlerts"`
+	// Since is when the scoring started, zero in a report before 8.10.2.
+	Since       time.Time `json:"since"`
+	Period      Duration  `json:"period"`
+	Predicted   int       `json:"predicted"`
+	Missed      int       `json:"missed"`
+	FalseAlerts int       `json:"falseAlerts"`
 }
 
 // ValidLang reports whether the first page exists in the language.

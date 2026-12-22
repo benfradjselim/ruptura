@@ -140,7 +140,8 @@ export interface AuditFirstPage {
   moreIncidentsPlatform?: number;
   upcoming: { target: string; failure: string; date: string; confidence: string }[];
   moreUpcoming: number;
-  forecasts: { period: string; predicted: number; missed: number; falseAlerts: number };
+  /** since is left out by an engine before 8.10.2. */
+  forecasts: { since?: string; period: string; predicted: number; missed: number; falseAlerts: number };
   notChecked: { what: string; reason: string }[];
   moreNotChecked: number;
 }

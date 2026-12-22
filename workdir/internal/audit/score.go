@@ -93,7 +93,7 @@ func (l Ledger) recentResults(now time.Time) []Result {
 
 // forecasts counts the recent results.
 func (l Ledger) forecasts(now time.Time) Forecasts {
-	out := Forecasts{Period: Duration(min(now.Sub(l.Since), ledgerKeep))}
+	out := Forecasts{Since: l.Since, Period: Duration(min(now.Sub(l.Since), ledgerKeep))}
 	for _, r := range l.recentResults(now) {
 		switch r.Result {
 		case OutcomePredicted:

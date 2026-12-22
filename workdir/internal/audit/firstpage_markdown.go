@@ -31,7 +31,7 @@ var pageWords = map[string]wordSet{
 		detail:   "# Technical detail",
 		expected: "%s is expected to fail around %s", unread: "nothing is seen failing, but this could not be read: %s", recent: "nothing is failing now, but %s failed in the last 24 hours",
 		healthy: "no failure, no dated risk and nothing to correct first", unchecked: "; some checks could not be done, see the end of the page",
-		noForecasts: "first pass: nothing to score yet",
+		noForecasts: "no score yet, measuring since %s",
 		failing:     func(n int, name string) string { return fmt.Sprintf("%d failing now, starting with %s", n, name) },
 		toHandle: func(n int) string {
 			return fmt.Sprintf("nothing is failing, %d point%s to correct", n, plural(n))
@@ -48,7 +48,7 @@ var pageWords = map[string]wordSet{
 		detail:   "# Détail technique, en anglais",
 		expected: "panne de %s attendue vers %s", unread: "aucune panne visible, mais lecture impossible : %s", recent: "rien n'est en panne en ce moment, mais %s l'a été dans les dernières 24 heures",
 		healthy: "aucune panne, aucun risque daté et rien à corriger en priorité", unchecked: " ; certains contrôles n'ont pas pu être faits, voir en fin de page",
-		noForecasts: "premier passage : rien à compter pour l'instant",
+		noForecasts: "pas encore de score, mesure commencée le %s",
 		failing: func(n int, name string) string {
 			return fmt.Sprintf("%d élément%s en panne en ce moment, à commencer par %s", n, plural(n), name)
 		},
@@ -136,8 +136,12 @@ func moreIncidentsText(w wordSet, p FirstPage) string {
 
 func forecastText(p FirstPage) string {
 	w, f := pageWords[p.Lang], p.Forecasts
-	if f.Period <= 0 {
-		return w.noForecasts
+	if f.Predicted+f.Missed+f.FalseAlerts == 0 {
+		since := f.Since
+		if since.IsZero() {
+			since = p.GeneratedAt.Add(-time.Duration(f.Period))
+		}
+		return fmt.Sprintf(w.noForecasts, since.UTC().Format(pageTime))
 	}
 	return fmt.Sprintf(w.results, f.Predicted, f.Missed, f.FalseAlerts, periodText(p.Lang, f.Period))
 }

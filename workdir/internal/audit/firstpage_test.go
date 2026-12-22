@@ -222,6 +222,31 @@ func TestFirstPage_ScoresForecastsOverPasses(t *testing.T) {
 	}
 }
 
+// Before any result the page gives the start of the measure, never 0 / 0 / 0.
+func TestFirstPage_NoScoreBeforeAResult(t *testing.T) {
+	_, ledger := Build(Input{Now: now}, NewLedger())
+	later := now.Add(40 * 24 * time.Hour)
+	quiet, ledger := Build(Input{Now: later}, ledger)
+	missed, _ := Build(Input{Now: later.Add(time.Hour), OOMKills: map[string]time.Time{"a/spike": later.Add(time.Hour)}}, ledger)
+
+	for _, tc := range []struct {
+		name, lang, want string
+		report           Report
+	}{
+		{"no result", LangEnglish, "no score yet, measuring since 2026-12-16 12:00 UTC\n", quiet},
+		{"no result in French", LangFrench, "pas encore de score, mesure commencée le 2026-12-16 12:00 UTC\n", quiet},
+		{"a missed failure", LangEnglish, "0 predicted / 1 missed / 0 false alerts over 30 days\n", missed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			md := renderFirstPage(Page(tc.report, tc.lang))
+
+			if !strings.Contains(md, tc.want) || strings.Contains(md, "0 predicted / 0 missed / 0 false") {
+				t.Fatalf("missing %q in:\n%s", tc.want, md)
+			}
+		})
+	}
+}
+
 func TestMarkdown_StartsWithTheFirstPage(t *testing.T) {
 	r, _ := Build(brokenInput(), NewLedger())
 

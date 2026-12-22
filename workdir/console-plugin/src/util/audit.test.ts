@@ -82,8 +82,10 @@ describe('first page labels', () => {
       .toBe('3 predicted / 1 missed / 0 false alerts over 2 days');
   });
 
-  it('scores nothing at the first pass', () => {
-    expect(forecastLabel({ period: '0s', predicted: 0, missed: 0, falseAlerts: 0 })).toBe('First pass: nothing to score yet');
+  it('gives no score before the first result', () => {
+    const none = { period: '48h0m0s', predicted: 0, missed: 0, falseAlerts: 0 };
+    expect(forecastLabel({ ...none, since: '2026-12-18T11:00:00Z' })).toBe('No score yet, measuring since 2026-12-18 11:00 UTC');
+    expect(forecastLabel(none)).toBe('No score yet');
   });
 
   it('tells the platform from the applications in the incidents not shown', () => {

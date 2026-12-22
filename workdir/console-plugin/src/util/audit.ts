@@ -61,7 +61,7 @@ export function stateLabel(state: AuditFirstPage['state']): string {
 
 /** The results of the forecasts, as the Markdown export writes them. */
 export function forecastLabel(f: AuditFirstPage['forecasts']): string {
-  if (durationMs(f.period) === 0) return 'First pass: nothing to score yet';
+  if (f.predicted + f.missed + f.falseAlerts === 0) return f.since ? `No score yet, measuring since ${utcLabel(f.since)}` : 'No score yet';
   return `${f.predicted} predicted / ${f.missed} missed / ${f.falseAlerts} false alerts over ${periodLabel(f.period)}`;
 }
 
