@@ -77,11 +77,9 @@ func noMemoryLimit(c Cluster) []Risk {
 			Action:   "Set a memory limit near the observed peak, or a LimitRange default in the namespace",
 		}
 		if risk, ok := nodeTrend(c, base, pods[0].Node); ok {
-			risk.Exposed = neighbours(c, pods[0])
 			out = append(out, risk)
 			continue
 		}
-		base.Exposed = neighbours(c, pods[0])
 		out = append(out, base)
 	}
 	return out
@@ -118,21 +116,6 @@ func nodeAlloc(c Cluster, name string) float64 {
 		}
 	}
 	return 0
-}
-
-// neighbours lists the pods sharing a node with p, first evicted first.
-func neighbours(c Cluster, p Pod) []string {
-	var pods []Pod
-	for _, other := range c.Pods {
-		if other.Node == p.Node && other.Ref() != p.Ref() && other.Phase == "Running" {
-			pods = append(pods, other)
-		}
-	}
-	ranked := evictionOrder(c, pods)
-	if len(ranked) > maxExposed {
-		ranked = ranked[:maxExposed]
-	}
-	return ranked
 }
 
 // W2: a memory limit below the peaks seen over the lookback.

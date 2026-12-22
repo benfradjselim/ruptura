@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/audit"
+	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/mcpserver"
 	"github.com/benfradjselim/ruptura/internal/sources"
@@ -23,6 +26,11 @@ const (
 	namespaceFile     = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 	promProbeTimeout  = 5 * time.Second
 	engineFailuresTTL = 30 * time.Second
+	// impactWait is how long the first pass waits for the call graph.
+	impactWait     = time.Minute
+	impactPoll     = time.Second
+	gapImpact      = "impact"
+	gapImpactReads = "impact: "
 )
 
 // auditAPI serves the latest pass from the runner and stored reports.
@@ -37,7 +45,7 @@ func (a auditAPI) AuditReport(id string) ([]byte, bool, error) { return a.store.
 
 // startAudit runs the predictive audit when the engine runs in a cluster. It
 // writes RupturaReport objects only when the operator names the instance.
-func startAudit(ctx context.Context, store *storage.Store, port int, apiKey string) *auditAPI {
+func startAudit(ctx context.Context, store *storage.Store, port int, apiKey string, graph func() callgraph.Graph) *auditAPI {
 	if os.Getenv(auditEnv) == "false" {
 		logger.Default.Info("predictive audit disabled", "env", auditEnv)
 		return nil
@@ -50,7 +58,7 @@ func startAudit(ctx context.Context, store *storage.Store, port int, apiKey stri
 	kube := audit.NewKube(base, token, client)
 	promURL, prom := auditPrometheus(ctx, kube)
 	engine := mcpserver.NewEngine(fmt.Sprintf("http://127.0.0.1:%d", port), apiKey)
-	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default,
+	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Impact: impactSource(graph, impactWait),
 		Engine: func(ctx context.Context) ([]audit.Ongoing, []audit.Risk, error) {
 			ctx, cancel := context.WithTimeout(ctx, engineFailuresTTL)
 			defer cancel()
@@ -99,6 +107,52 @@ func auditPrometheus(ctx context.Context, kube *audit.Kube) (string, audit.Prom)
 	return url, sources.NewThanos(url, "", nil)
 }
 
+// impactSource reads who uses each workload from the call graph. It waits up to
+// wait for a graph not built yet, so the first report has its impacts.
+func impactSource(graph func() callgraph.Graph, wait time.Duration) audit.ImpactSource {
+	return func(ctx context.Context) (audit.Impacts, []audit.Gap) {
+		if graph == nil {
+			return nil, []audit.Gap{{What: gapImpact, Reason: "the call graph is disabled"}}
+		}
+		ctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		known := graph()
+		for known.BuiltAt.IsZero() {
+			select {
+			case <-ctx.Done():
+				return nil, []audit.Gap{{What: gapImpact, Reason: "workloads and services could not be listed"}}
+			case <-time.After(impactPoll):
+				known = graph()
+			}
+		}
+		return impactsByWorkload(known.Impacts()), unreadGaps(known.Unread)
+	}
+}
+
+func unreadGaps(unread map[string]string) []audit.Gap {
+	var gaps []audit.Gap
+	for _, what := range slices.Sorted(maps.Keys(unread)) {
+		gaps = append(gaps, audit.Gap{What: gapImpactReads + what, Reason: unread[what]})
+	}
+	return gaps
+}
+
+// impactsByWorkload keys impacts as the audit names workloads. Two workloads of
+// different kinds with one name cannot be told apart: neither gets an impact.
+func impactsByWorkload(byID map[string][]string) audit.Impacts {
+	seen := map[string]int{}
+	for id := range byID {
+		seen[audit.WorkloadRef(id)]++
+	}
+	out := audit.Impacts{}
+	for id, impact := range byID {
+		if ref := audit.WorkloadRef(id); seen[ref] == 1 {
+			out[ref] = impact
+		}
+	}
+	return out
+}
+
 // engineToAudit maps the engine's failures: detected ones are ongoing, live
 // forecasts are ready risks with their deadline.
 func engineToAudit(failures []mcpserver.Failure, now time.Time) ([]audit.Ongoing, []audit.Risk) {
@@ -107,7 +161,7 @@ func engineToAudit(failures []mcpserver.Failure, now time.Time) ([]audit.Ongoing
 	for _, f := range failures {
 		if f.Kind != "predicted" || f.ETASeconds <= 0 {
 			ongoing = append(ongoing, audit.Ongoing{Card: f.FailureMode, Level: f.Level, Target: f.Target, Workload: audit.WorkloadRef(f.Workload), Kind: f.Kind,
-				State: f.State, Action: f.RecommendedAction, Evidence: f.Evidence, Impact: f.Affects})
+				State: f.State, Action: f.RecommendedAction, Evidence: f.Evidence})
 			continue
 		}
 		deadline := now.Add(time.Duration(f.ETASeconds) * time.Second)

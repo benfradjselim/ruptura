@@ -30,6 +30,10 @@ type ReportStore interface {
 // ongoing, live forecasts as risks.
 type EngineFailures func(ctx context.Context) ([]Ongoing, []Risk, error)
 
+// ImpactSource returns who a failure of each workload hits, and what could not
+// be read to know it.
+type ImpactSource func(ctx context.Context) (Impacts, []Gap)
+
 // Writer publishes a report, such as a RupturaReport object.
 type Writer interface {
 	Write(ctx context.Context, r Report) error
@@ -49,6 +53,7 @@ type Runner struct {
 	PromURL  string
 	Store    ReportStore
 	Engine   EngineFailures
+	Impact   ImpactSource
 	Writer   Writer
 	Log      Logger
 	Now      func() time.Time
@@ -144,13 +149,18 @@ func (r *Runner) Pass(ctx context.Context) {
 		ongoing = dedupe(append(live, ongoing...))
 		risks = append(risks, forecasts...)
 	}
+	var impacts Impacts
+	if r.Impact != nil {
+		known, unread := r.Impact(ctx)
+		impacts, gaps = known, append(gaps, unread...)
+	}
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
 	typ, previous := r.due(now)
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()

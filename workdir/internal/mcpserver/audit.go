@@ -23,7 +23,9 @@ type AuditFinding struct {
 	ReadyAt     string `json:"readyAt,omitempty"`
 	Action      string `json:"action"`
 	// Advice is what stands behind the action.
-	Advice *AuditAdvice `json:"advice,omitempty"`
+	Advice       *AuditAdvice `json:"advice,omitempty"`
+	Impact       []string     `json:"impact,omitempty" jsonschema:"who the failure hits, from observed calls, Services and Routes"`
+	ImpactProven bool         `json:"impactProven" jsonschema:"false means the impact is not established, not that there is none"`
 }
 
 // AuditAdvice is what stands behind an action.
@@ -58,26 +60,30 @@ type auditReport struct {
 }
 
 type auditOngoing struct {
-	Card   string       `json:"card"`
-	Level  string       `json:"level"`
-	Target string       `json:"target"`
-	Action string       `json:"action"`
-	Advice *AuditAdvice `json:"advice"`
+	Card         string       `json:"card"`
+	Level        string       `json:"level"`
+	Target       string       `json:"target"`
+	Action       string       `json:"action"`
+	Advice       *AuditAdvice `json:"advice"`
+	Impact       []string     `json:"impact"`
+	ImpactProven bool         `json:"impactProven"`
 }
 
 type auditRisk struct {
-	ID          string       `json:"id"`
-	Level       string       `json:"level"`
-	Target      string       `json:"target"`
-	Card        string       `json:"card"`
-	Severity    string       `json:"severity"`
-	Summary     string       `json:"summary"`
-	Deadline    string       `json:"deadline"`
-	Confidence  string       `json:"confidence"`
-	Calibration string       `json:"calibration"`
-	ReadyAt     string       `json:"readyAt"`
-	Action      string       `json:"action"`
-	Advice      *AuditAdvice `json:"advice"`
+	ID           string       `json:"id"`
+	Level        string       `json:"level"`
+	Target       string       `json:"target"`
+	Card         string       `json:"card"`
+	Severity     string       `json:"severity"`
+	Summary      string       `json:"summary"`
+	Deadline     string       `json:"deadline"`
+	Confidence   string       `json:"confidence"`
+	Calibration  string       `json:"calibration"`
+	ReadyAt      string       `json:"readyAt"`
+	Action       string       `json:"action"`
+	Advice       *AuditAdvice `json:"advice"`
+	Impact       []string     `json:"impact"`
+	ImpactProven bool         `json:"impactProven"`
 }
 
 // AuditReport returns the latest predictive audit report.
@@ -150,7 +156,8 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 func flatten(r auditReport) []AuditFinding {
 	var out []AuditFinding
 	for _, o := range slices.Concat(r.Ongoing, r.Ruptura.Ongoing) {
-		out = append(out, AuditFinding{Section: "ongoing", Level: o.Level, Target: o.Target, Card: o.Card, Action: o.Action, Advice: o.Advice})
+		out = append(out, AuditFinding{Section: "ongoing", Level: o.Level, Target: o.Target, Card: o.Card, Action: o.Action, Advice: o.Advice,
+			Impact: o.Impact, ImpactProven: o.ImpactProven})
 	}
 	for _, section := range []struct {
 		name  string
@@ -159,7 +166,8 @@ func flatten(r auditReport) []AuditFinding {
 		for _, k := range section.risks {
 			out = append(out, AuditFinding{Section: section.name, ID: k.ID, Level: k.Level, Target: k.Target, Card: k.Card,
 				Severity: k.Severity, Summary: k.Summary, Deadline: k.Deadline, Confidence: k.Confidence,
-				Calibration: k.Calibration, ReadyAt: k.ReadyAt, Action: k.Action, Advice: k.Advice})
+				Calibration: k.Calibration, ReadyAt: k.ReadyAt, Action: k.Action, Advice: k.Advice,
+				Impact: k.Impact, ImpactProven: k.ImpactProven})
 		}
 	}
 	return out

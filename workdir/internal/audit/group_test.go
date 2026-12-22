@@ -72,7 +72,7 @@ func TestOtherLevelsAreNotGrouped(t *testing.T) {
 
 func TestOngoingFailuresOfAWorkloadAreOneLine(t *testing.T) {
 	got := groupOngoing([]Ongoing{
-		{Card: "cpu_throttling", Level: LevelWorkload, Target: "a/web-1", Workload: "a/web", Kind: "detected", Impact: []string{"a/front"}, Evidence: []string{"throttled 80 %"}},
+		{Card: "cpu_throttling", Level: LevelWorkload, Target: "a/web-1", Workload: "a/web", Kind: "detected", Evidence: []string{"throttled 80 %"}},
 		{Card: CardCrashLoop, Level: LevelWorkload, Target: "a/web-1/c", Workload: "a/web", Kind: "detected", Evidence: []string{"12 restarts"}, Forgotten: true},
 		{Card: CardOOMLoop, Level: LevelWorkload, Target: "a/web-2/c", Workload: "a/web", Kind: "detected", Evidence: []string{"OOMKilled"}, Action: "fix"},
 	})
@@ -80,7 +80,7 @@ func TestOngoingFailuresOfAWorkloadAreOneLine(t *testing.T) {
 		t.Fatalf("got %d lines", len(got))
 	}
 	o := got[0]
-	if o.Card != CardOOMLoop || o.Target != "a/web" || o.Action != "fix" || !o.Forgotten || !slices.Equal(o.Impact, []string{"a/front"}) {
+	if o.Card != CardOOMLoop || o.Target != "a/web" || o.Action != "fix" || !o.Forgotten {
 		t.Fatalf("ongoing = %+v", o)
 	}
 	if !slices.Equal(o.Cards, []string{CardOOMLoop, CardCrashLoop, "cpu_throttling"}) || len(o.Evidence) != 3 || len(o.Objects) != 3 {

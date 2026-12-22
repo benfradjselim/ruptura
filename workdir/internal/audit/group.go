@@ -35,7 +35,6 @@ func mergeRisks(in []Risk) Risk {
 	for i, r := range ranked {
 		main.Rules = appendNew(main.Rules, r.ID)
 		main.Objects = appendNew(main.Objects, r.Target)
-		main.Exposed = appendNew(main.Exposed, r.Exposed...)
 		if i > 0 {
 			main.Evidence = append(main.Evidence, asEvidence(r))
 		}
@@ -94,12 +93,11 @@ func mergeOngoing(in []Ongoing) Ongoing {
 	sort.SliceStable(ranked, func(i, j int) bool { return ongoingRank(ranked[i]) < ongoingRank(ranked[j]) })
 	main := ranked[0]
 	main.Target = main.Workload
-	main.Cards, main.Objects, main.Evidence, main.Impact = nil, nil, nil, nil
+	main.Cards, main.Objects, main.Evidence = nil, nil, nil
 	for _, o := range ranked {
 		main.Cards = appendNew(main.Cards, o.Card)
 		main.Objects = appendNew(main.Objects, o.Target)
 		main.Evidence = appendNew(main.Evidence, o.Evidence...)
-		main.Impact = appendNew(main.Impact, o.Impact...)
 		main.Forgotten = main.Forgotten || o.Forgotten
 	}
 	return main

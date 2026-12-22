@@ -12,7 +12,15 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "nodes", "namespaces", "services", "events", "resourcequotas", "limitranges", "persistentvolumeclaims"]
     verbs: ["get", "list", "watch"]
-  # Predictive audit: drain blockers and autoscaling limits
+  # Who a failure hits. On a cluster without Routes this grants nothing, and
+  # tells "no Routes here" from "not allowed to read them".
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["route.openshift.io"]
+    resources: ["routes"]
+    verbs: ["get", "list", "watch"]
+  # Audit: drain blockers and autoscaling limits
   - apiGroups: ["policy"]
     resources: ["poddisruptionbudgets"]
     verbs: ["get", "list", "watch"]

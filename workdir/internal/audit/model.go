@@ -69,7 +69,11 @@ type Risk struct {
 	Evidence    []Evidence `json:"evidence,omitempty"`
 	Action      string     `json:"action,omitempty"`
 	Advice      *Advice    `json:"advice,omitempty"`
-	Exposed     []string   `json:"exposed,omitempty"`
+	// Impact says who a failure hits, only from calls, Services and Routes.
+	Impact       []string `json:"impact,omitempty"`
+	ImpactProven bool     `json:"impactProven"`
+	// Exposed are the pods a node under memory pressure evicts first.
+	Exposed []string `json:"exposed,omitempty"`
 	// Rules are the rules that name this workload, the one that speaks first.
 	Rules []string `json:"rules,omitempty"`
 	// Objects are the pods and containers behind the workload.
@@ -102,7 +106,9 @@ type Ongoing struct {
 	Action   string   `json:"action"`
 	Advice   *Advice  `json:"advice,omitempty"`
 	Evidence []string `json:"evidence,omitempty"`
-	Impact   []string `json:"impact,omitempty"`
+	// Impact says who the failure hits, only from calls, Services and Routes.
+	Impact       []string `json:"impact,omitempty"`
+	ImpactProven bool     `json:"impactProven"`
 	// Forgotten marks a failure that has lasted more than a day.
 	Forgotten bool `json:"forgotten,omitempty"`
 	// Cards are every card that names this workload, the main one first.

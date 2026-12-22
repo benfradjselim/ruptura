@@ -22,7 +22,7 @@ func fakeEngine(t *testing.T) *httptest.Server {
 		"/api/v2/audit/report": map[string]any{"id": "initial-20261216-1200", "type": "initial", "generatedAt": "2026-12-16T12:00:00Z",
 			"coverage": map[string]any{"calibration": "calibrating: 50 % of targets have enough history"},
 			"ongoing":  []map[string]any{{"card": "crash-loop", "level": "workload", "target": "shop/api", "action": "read logs"}},
-			"risks": []map[string]any{{"id": "N1", "level": "node", "target": "n1:/var", "card": "node-filesystem-filling", "deadline": "2026-12-18T09:00:00Z", "calibration": "ready", "action": "clean", "advice": map[string]any{"cause": "logs", "command": "oc describe node n1", "effect": "levels off"}},
+			"risks": []map[string]any{{"id": "N1", "level": "node", "target": "n1:/var", "card": "node-filesystem-filling", "deadline": "2026-12-18T09:00:00Z", "calibration": "ready", "action": "clean", "impact": []string{"shop/api calls it"}, "impactProven": true, "advice": map[string]any{"cause": "logs", "command": "oc describe node n1", "effect": "levels off"}},
 				{"id": "NS1", "level": "namespace", "target": "shop/q/pods", "card": "resource-quota-exhausted", "calibration": "calibrating", "readyAt": "2026-12-16T18:00:00Z", "action": "raise"}},
 			"findings": []map[string]any{{"id": "C1", "level": "cluster", "target": "shop/db", "card": "pdb-blocks-drain", "action": "allow one"}}},
 	}
@@ -169,6 +169,9 @@ func TestAuditTools(t *testing.T) {
 	}
 	if a := all.Findings[1].Advice; a == nil || a.Command != "oc describe node n1" {
 		t.Fatalf("advice = %+v", a)
+	}
+	if f := all.Findings[1]; !f.ImpactProven || len(f.Impact) != 1 {
+		t.Fatalf("impact = %v, proven %v", f.Impact, f.ImpactProven)
 	}
 	var calibrating FindingsOutput
 	call(t, session, "list_findings", map[string]any{"section": "deadline", "level": "namespace"}, &calibrating)
