@@ -238,3 +238,18 @@ func TestReport_ScopeInJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestNoReport(t *testing.T) {
+	for scope, want := range map[string]string{
+		"":              "",
+		ReportCluster:   "",
+		ReportNode:      "",
+		ReportNamespace: "",
+		"workload":      "No audit report at workload scope. Set scope to namespace, node or cluster.",
+		"pod":           "No audit report at pod scope. Set scope to namespace, node or cluster.",
+	} {
+		if got := NoReport(scope); got != want {
+			t.Errorf("NoReport(%q) = %q, want %q", scope, got, want)
+		}
+	}
+}

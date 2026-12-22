@@ -22,6 +22,21 @@ var auditReportID = regexp.MustCompile(`^[a-z]+-[0-9]{8}-[0-9]{4}$`)
 // SetAudit wires the reliability audit into the API.
 func (h *Handlers) SetAudit(source AuditSource) { h.audit = source }
 
+// noAudit answers why the scope of the instance has no report. That is a
+// choice, not an error.
+type noAudit struct {
+	Scope   string `json:"scope"`
+	Message string `json:"message"`
+}
+
+// noReport is the reason there is no report, empty when there is one.
+func (h *Handlers) noReport() string {
+	if h.audit == nil {
+		return ""
+	}
+	return audit.NoReport(h.levelScope)
+}
+
 func (h *Handlers) latestAudit(w http.ResponseWriter) (audit.Report, bool) {
 	if h.audit == nil {
 		writeError(w, http.StatusServiceUnavailable, "reliability audit not running: it needs the in-cluster API")
@@ -55,6 +70,10 @@ func (h *Handlers) handleAuditReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if message := h.noReport(); message != "" {
+		writeJSON(w, http.StatusOK, noAudit{Scope: h.levelScope, Message: message})
+		return
+	}
 	report, ok := h.latestAudit(w)
 	if !ok {
 		return
@@ -66,6 +85,11 @@ func (h *Handlers) handleAuditReport(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) handleAuditMarkdown(w http.ResponseWriter, r *http.Request) {
 	lang, ok := auditLang(w, r)
 	if !ok {
+		return
+	}
+	if message := h.noReport(); message != "" {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		_, _ = w.Write([]byte(message + "\n"))
 		return
 	}
 	report, ok := h.latestAudit(w)

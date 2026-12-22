@@ -15,6 +15,14 @@ const (
 	ReportCluster   = "cluster"
 )
 
+// NoReport says why a level scope has no audit report, empty when it has one.
+func NoReport(scope string) string {
+	if scope != "pod" && scope != "workload" {
+		return ""
+	}
+	return "No audit report at " + scope + " scope. Set scope to namespace, node or cluster."
+}
+
 // ReportScope is what the report covers. The selectors apply to the namespace
 // level only.
 type ReportScope struct {

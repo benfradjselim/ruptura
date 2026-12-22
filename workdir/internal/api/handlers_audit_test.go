@@ -26,6 +26,38 @@ func (f fakeAudit) AuditReport(id string) ([]byte, bool, error) {
 	return []byte(data), ok, nil
 }
 
+// At pod or workload scope there is no report: every reader gets the reason,
+// and the reports written before stay readable.
+func TestAuditEndpoints_NoReportAtWorkloadScope(t *testing.T) {
+	const message = "No audit report at workload scope. Set scope to namespace, node or cluster."
+	stored := map[string]string{"daily-20261217-1200": `{"id":"daily-20261217-1200","generatedAt":"2026-12-17T12:00:00Z"}`}
+	cases := []struct {
+		name, scope, path, contentType, body string
+		status                               int
+	}{
+		{"report", "workload", "/api/v2/audit/report", "application/json", `{"scope":"workload","message":"` + message + `"}`, http.StatusOK},
+		{"report in French", "workload", "/api/v2/audit/report?lang=fr", "application/json", message, http.StatusOK},
+		{"markdown", "workload", "/api/v2/audit/report.md", "text/markdown", message, http.StatusOK},
+		{"pod scope", "pod", "/api/v2/audit/report", "application/json", "No audit report at pod scope.", http.StatusOK},
+		{"report written before", "workload", "/api/v2/audit/reports/daily-20261217-1200", "application/json", `"generatedAt":"2026-12-17T12:00:00Z"`, http.StatusOK},
+		{"namespace scope has reports", "namespace", "/api/v2/audit/report", "application/json", "first pass", http.StatusServiceUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := &Handlers{apiKey: "k"}
+			h.SetLevelScope(c.scope)
+			h.SetAudit(fakeAudit{stored: stored})
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, c.path, nil)
+			req.Header.Set("Authorization", "Bearer k")
+			h.NewRouter().ServeHTTP(rec, req)
+			if rec.Code != c.status || !strings.Contains(rec.Body.String(), c.body) || !strings.HasPrefix(rec.Header().Get("Content-Type"), c.contentType) {
+				t.Fatalf("status %d type %s body %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestAuditEndpoints(t *testing.T) {
 	report := &audit.Report{ID: "initial-20261216-1200", Type: audit.TypeInitial,
 		Risks: []audit.Risk{{ID: "N1", Level: audit.LevelNode, Target: "n1:/var", Calibration: audit.Calibrating}}}

@@ -8,6 +8,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/api"
 	"github.com/benfradjselim/ruptura/internal/audit"
 	"github.com/benfradjselim/ruptura/internal/callgraph"
+	"github.com/benfradjselim/ruptura/internal/storage"
 )
 
 func TestEngineToAudit(t *testing.T) {
@@ -75,6 +76,52 @@ func TestReportLang(t *testing.T) {
 
 		if got := reportLang(); got != want {
 			t.Errorf("%s=%q gives %q, want %q", reportLangEnv, set, got, want)
+		}
+	}
+}
+
+func TestReportScope(t *testing.T) {
+	t.Setenv("RUPTURA_NAMESPACE_SELECTOR", "team=a")
+	t.Setenv("RUPTURA_LEVEL_SELECTOR", "tier=gold")
+	for set, want := range map[string]string{"": audit.ReportCluster, "cluster": audit.ReportCluster, "node": audit.ReportNode, "namespace": audit.ReportNamespace, "galaxy": audit.ReportCluster} {
+		t.Setenv(levelScopeEnv, set)
+
+		got := reportScope()
+
+		if got.Level != want || got.Namespaces["team"] != "a" || got.Workloads["tier"] != "gold" {
+			t.Errorf("%s=%q gives %+v, want level %q and both selectors", levelScopeEnv, set, got, want)
+		}
+	}
+}
+
+// Without a report nothing is read for one: no pass runs, no RupturaReport is
+// written, and the reports written before stay readable.
+func TestStartAudit_NothingRunsAtWorkloadScope(t *testing.T) {
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.PutAuditReport(time.Now(), "daily-20261217-1200", []byte(`{"id":"daily-20261217-1200"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []string{"pod", "workload"} {
+		t.Setenv(levelScopeEnv, scope)
+		read := func() []*api.FailureResult {
+			t.Errorf("%s: the failures were read for an audit", scope)
+			return nil
+		}
+
+		got := startAudit(context.Background(), store, read, nil, nil)
+
+		if got == nil || got.runner != nil {
+			t.Fatalf("%s: audit = %+v, want stored reports without a runner", scope, got)
+		}
+		if _, ok := got.Latest(); ok {
+			t.Errorf("%s: there is a latest report", scope)
+		}
+		if _, ok, err := got.AuditReport("daily-20261217-1200"); !ok || err != nil {
+			t.Errorf("%s: the report written before is lost: %v", scope, err)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
@@ -20,12 +21,15 @@ import (
 )
 
 const (
-	auditEnv         = "RUPTURA_AUDIT"
-	reportLangEnv    = "RUPTURA_REPORT_LANGUAGE"
-	instanceNameEnv  = "RUPTURA_INSTANCE_NAME"
-	instanceUIDEnv   = "RUPTURA_INSTANCE_UID"
-	namespaceFile    = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
-	promProbeTimeout = 5 * time.Second
+	auditEnv             = "RUPTURA_AUDIT"
+	reportLangEnv        = "RUPTURA_REPORT_LANGUAGE"
+	levelScopeEnv        = "RUPTURA_LEVEL_SCOPE"
+	levelSelectorEnv     = "RUPTURA_LEVEL_SELECTOR"
+	namespaceSelectorEnv = "RUPTURA_NAMESPACE_SELECTOR"
+	instanceNameEnv      = "RUPTURA_INSTANCE_NAME"
+	instanceUIDEnv       = "RUPTURA_INSTANCE_UID"
+	namespaceFile        = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+	promProbeTimeout     = 5 * time.Second
 	// impactWait is how long the first pass waits for the call graph.
 	impactWait     = time.Minute
 	impactPoll     = time.Second
@@ -33,13 +37,19 @@ const (
 	gapImpactReads = "impact: "
 )
 
-// auditAPI serves the latest pass from the runner and stored reports.
+// auditAPI serves the latest pass from the runner and stored reports. It has no
+// runner at a scope without a report.
 type auditAPI struct {
 	runner *audit.Runner
 	store  *storage.Store
 }
 
-func (a auditAPI) Latest() (audit.Report, bool) { return a.runner.Latest() }
+func (a auditAPI) Latest() (audit.Report, bool) {
+	if a.runner == nil {
+		return audit.Report{}, false
+	}
+	return a.runner.Latest()
+}
 
 func (a auditAPI) AuditReport(id string) ([]byte, bool, error) { return a.store.AuditReport(id) }
 
@@ -50,6 +60,10 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 		logger.Default.Info("reliability audit disabled", "env", auditEnv)
 		return nil
 	}
+	if message := audit.NoReport(os.Getenv(levelScopeEnv)); message != "" {
+		logger.Default.Info("reliability audit off", "reason", message)
+		return &auditAPI{store: store}
+	}
 	base, token, client, err := discovery.InClusterCreds()
 	if err != nil {
 		logger.Default.Info("reliability audit skipped (not in-cluster)", "reason", err.Error())
@@ -57,7 +71,7 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 	}
 	kube := audit.NewKube(base, token, client)
 	promURL, prom := auditPrometheus(ctx, kube)
-	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Impact: impactSource(graph, impactWait), UnverifiedStarts: unverified,
+	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Scope: reportScope(), Impact: impactSource(graph, impactWait), UnverifiedStarts: unverified,
 		Engine: func(context.Context) ([]audit.Ongoing, []audit.Risk, error) {
 			ongoing, risks := engineToAudit(failures(), time.Now())
 			return ongoing, risks, nil
@@ -86,6 +100,17 @@ func reportLang() string {
 		return audit.LangEnglish
 	}
 	return lang
+}
+
+// reportScope is what the report covers: the level scope of the instance, the
+// whole cluster when none is set or when it is unknown.
+func reportScope() audit.ReportScope {
+	level := cmp.Or(os.Getenv(levelScopeEnv), audit.ReportCluster)
+	if !slices.Contains([]string{audit.ReportNamespace, audit.ReportNode, audit.ReportCluster}, level) {
+		logger.Default.Warn("audit: unknown scope, the report covers the cluster", "env", levelScopeEnv, "value", level)
+		level = audit.ReportCluster
+	}
+	return audit.ReportScope{Level: level, Namespaces: api.ParseSelector(os.Getenv(namespaceSelectorEnv)), Workloads: api.ParseSelector(os.Getenv(levelSelectorEnv))}
 }
 
 // auditPrometheus uses the declared endpoint, else looks for a Prometheus

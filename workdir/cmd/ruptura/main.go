@@ -299,9 +299,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	if inputs := startInputs(ctx, os.Getenv("RUPTURA_THANOS_URL"), tracker, inf, limits); inputs != nil {
 		handlers.SetInputs(inputs)
 	}
-	handlers.SetLevelScope(os.Getenv("RUPTURA_LEVEL_SCOPE"))
-	handlers.SetLevelSelector(api.ParseSelector(os.Getenv("RUPTURA_LEVEL_SELECTOR")))
-	if selector := api.ParseSelector(os.Getenv("RUPTURA_NAMESPACE_SELECTOR")); len(selector) > 0 {
+	handlers.SetLevelScope(os.Getenv(levelScopeEnv))
+	handlers.SetLevelSelector(api.ParseSelector(os.Getenv(levelSelectorEnv)))
+	if selector := api.ParseSelector(os.Getenv(namespaceSelectorEnv)); len(selector) > 0 {
 		var source api.NamespaceLabels
 		if labels, err := namespaces.New(); err != nil {
 			logger.Default.Warn("namespace selector set but namespace labels unavailable, no failure is reported", "err", err)
