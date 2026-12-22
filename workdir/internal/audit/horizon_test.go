@@ -128,3 +128,36 @@ func TestReadSeries_OneDiskOneKey(t *testing.T) {
 		t.Fatalf("volumes = %v", c.Series.VolumeUsed)
 	}
 }
+
+func TestNS1_LongHorizon(t *testing.T) {
+	tests := []struct {
+		name    string
+		samples []failuremodes.Sample
+		dated   bool
+		text    string
+	}{
+		{"steady rise", line(41, 3*time.Hour, 0.5, 0.0105), true, "now at 92 % of the limit"},
+		{"too far to date", line(41, 3*time.Hour, 0.2, 0.0018), false, "too far to date"},
+		{"rises only lately", values(3*time.Hour, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95), false, "only the second half"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := Cluster{Now: now, Series: Series{QuotaUsed: map[string][]failuremodes.Sample{"shop/team/requests.cpu": tt.samples}}}
+
+			got := quotaExhausted(c)
+
+			if len(got) != 1 || (got[0].Deadline != nil) != tt.dated || !strings.Contains(evidenceText(got[0]), tt.text) {
+				t.Fatalf("got %+v, want dated=%v with %q", got, tt.dated, tt.text)
+			}
+			if tt.dated {
+				checkRange(t, got[0])
+			}
+		})
+	}
+}
+
+func TestQueryQuotaUsed_IgnoresZeroLimits(t *testing.T) {
+	if !strings.Contains(QueryQuotaUsed, `(kube_resourcequota{type="hard"} > 0)`) {
+		t.Fatalf("a limit of 0 forbids the object, it does not fill: %s", QueryQuotaUsed)
+	}
+}

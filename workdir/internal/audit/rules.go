@@ -385,7 +385,7 @@ func quotaExhausted(c Cluster) []Risk {
 			Evidence: []Evidence{{Query: QueryQuotaUsed}},
 			Action:   "Clean unused objects in the namespace or raise the quota before the deadline",
 		}
-		if risk, ok := trendRisk(base, c.Series.QuotaUsed[key], FloorQuotaTrend, c.Now); ok {
+		if risk, ok := horizonTrend(base, c.Series.QuotaUsed[key], FloorQuotaTrend, c.Now); ok {
 			out = append(out, risk)
 		}
 	}

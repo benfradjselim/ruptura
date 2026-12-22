@@ -124,5 +124,5 @@ const (
 	QueryRequests     = `sum by (node, resource) (kube_pod_container_resource_requests{resource=~"cpu|memory",node!=""} * on (namespace, pod) group_left() (max by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Running"}) == 1))`
 	QueryDiskUsed     = `1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs|ramfs"}`
 	QueryVolumeUsed   = `max by (namespace, persistentvolumeclaim) (1 - kubelet_volume_stats_available_bytes / kubelet_volume_stats_capacity_bytes)`
-	QueryQuotaUsed    = `kube_resourcequota{type="used"} / on (namespace, resourcequota, resource) kube_resourcequota{type="hard"}`
+	QueryQuotaUsed    = `kube_resourcequota{type="used"} / on (namespace, resourcequota, resource) (kube_resourcequota{type="hard"} > 0)`
 )
