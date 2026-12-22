@@ -13,6 +13,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/audit"
 	"github.com/benfradjselim/ruptura/internal/callgraph"
 	"github.com/benfradjselim/ruptura/internal/discovery"
+	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/internal/sources"
 	"github.com/benfradjselim/ruptura/internal/storage"
 	"github.com/benfradjselim/ruptura/pkg/logger"
@@ -44,7 +45,7 @@ func (a auditAPI) AuditReport(id string) ([]byte, bool, error) { return a.store.
 
 // startAudit runs the reliability audit when the engine runs in a cluster, over
 // every failure the engine names. It writes RupturaReport objects only when the operator names the instance.
-func startAudit(ctx context.Context, store *storage.Store, failures func() []*api.FailureResult, graph func() callgraph.Graph) *auditAPI {
+func startAudit(ctx context.Context, store *storage.Store, failures func() []*api.FailureResult, graph func() callgraph.Graph, unverified func() []string) *auditAPI {
 	if os.Getenv(auditEnv) == "false" {
 		logger.Default.Info("reliability audit disabled", "env", auditEnv)
 		return nil
@@ -56,7 +57,7 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 	}
 	kube := audit.NewKube(base, token, client)
 	promURL, prom := auditPrometheus(ctx, kube)
-	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Impact: impactSource(graph, impactWait),
+	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Impact: impactSource(graph, impactWait), UnverifiedStarts: unverified,
 		Engine: func(context.Context) ([]audit.Ongoing, []audit.Risk, error) {
 			ongoing, risks := engineToAudit(failures(), time.Now())
 			return ongoing, risks, nil
@@ -157,6 +158,15 @@ func impactsByWorkload(byID map[string][]string) audit.Impacts {
 		}
 	}
 	return out
+}
+
+// unverifiedStarts names the pods whose failed start cannot be verified, nil
+// when failure modes are off.
+func unverifiedStarts(tracker *failuremodes.Tracker) func() []string {
+	if tracker == nil {
+		return nil
+	}
+	return func() []string { return tracker.UnverifiedStarts(time.Now()) }
 }
 
 // engineToAudit maps the engine's failures: detected ones are ongoing, live

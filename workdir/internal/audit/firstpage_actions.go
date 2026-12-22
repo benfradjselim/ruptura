@@ -173,7 +173,7 @@ func translateUnknownImpact(lang string) string {
 }
 
 // essential are the readings without which nobody can say all is well.
-var essential = []string{"pods", gapEngine, "metrics"}
+var essential = []string{"pods", gapEngine, gapStarts, "metrics"}
 
 // pageState sums the cluster up in one word and one sentence.
 func pageState(lang string, r Report, actions []candidate, incidents []Incident, upcoming []Risk) (string, string) {

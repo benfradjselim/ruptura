@@ -1,6 +1,7 @@
 package failuremodes
 
 import (
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -67,12 +68,16 @@ type Tracker struct {
 	versions        map[string]string
 	releases        map[string]*releaseState
 	young           youngState
+	// podStarts reads the state of a pod, nil when there is no source.
+	podStarts func(pod string) PodStart
+	// unowned is the last start failure of each pod of unknown workload.
+	unowned map[string]time.Time
 }
 
 // NewTracker returns an empty tracker.
 func NewTracker() *Tracker {
 	return &Tracker{pods: make(map[string]*podState), replicas: make(map[string]replicaState), rollouts: make(map[string]time.Time), failures: make(map[string][]time.Time), forecasts: make(map[string]time.Time),
-		versions: make(map[string]string), releases: make(map[string]*releaseState), young: newYoungState()}
+		versions: make(map[string]string), releases: make(map[string]*releaseState), young: newYoungState(), unowned: make(map[string]time.Time)}
 }
 
 func (s *podState) recordRestarts(at time.Time, restarts int) bool {
@@ -278,7 +283,7 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 				oom, oomFound = est, true
 			}
 		}
-		if !state.eventSeen.IsZero() && now.Sub(state.eventSeen) <= startupEventMaxAge {
+		if t.startBlockedLocked(pod, state, now) {
 			consider(t.startupEstimate(workload, pod, state.eventReason, now))
 		}
 	}
@@ -402,6 +407,7 @@ func (t *Tracker) Prune(cutoff time.Time) {
 			delete(t.versions, pod)
 		}
 	}
+	maps.DeleteFunc(t.unowned, func(_ string, seen time.Time) bool { return seen.Before(cutoff) })
 	t.young.prune(cutoff)
 	for workload, release := range t.releases {
 		release.prune(cutoff)

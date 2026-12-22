@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,7 +15,9 @@ const (
 	dailyEvery   = 24 * time.Hour
 	weeklyEvery  = 7 * 24 * time.Hour
 	passTimeout  = 10 * time.Minute
+	maxNamedPods = 3
 	gapEngine    = "engine failures"
+	gapStarts    = "failed starts"
 )
 
 // ReportStore keeps reports, the ledger and the engine's own samples.
@@ -48,16 +51,18 @@ type Logger interface {
 // Runner runs the audit passes and writes the initial, daily and weekly
 // reports.
 type Runner struct {
-	Kube     *Kube
-	Prom     Prom
-	PromURL  string
-	Store    ReportStore
-	Engine   EngineFailures
-	Impact   ImpactSource
-	Writer   Writer
-	Log      Logger
-	Now      func() time.Time
-	Discover func(ctx context.Context) Discovery
+	Kube    *Kube
+	Prom    Prom
+	PromURL string
+	Store   ReportStore
+	Engine  EngineFailures
+	Impact  ImpactSource
+	// UnverifiedStarts names the pods whose failed start cannot be verified.
+	UnverifiedStarts func() []string
+	Writer           Writer
+	Log              Logger
+	Now              func() time.Time
+	Discover         func(ctx context.Context) Discovery
 	// Namespace is the one the engine runs in.
 	Namespace string
 	// Lang is the language of the first page, English when empty.
@@ -150,6 +155,9 @@ func (r *Runner) Pass(ctx context.Context) {
 		if live, forecasts, err = r.Engine(ctx); err != nil {
 			gaps = append(gaps, Gap{What: gapEngine, Reason: err.Error()})
 		}
+	}
+	if r.UnverifiedStarts != nil {
+		gaps = append(gaps, startGaps(r.UnverifiedStarts())...)
 	}
 	var impacts Impacts
 	if r.Impact != nil {
@@ -276,6 +284,15 @@ func historyGap(hasProm bool, depth time.Duration) []Gap {
 		return nil
 	}
 	return []Gap{{What: "history", Reason: fmt.Sprintf("Prometheus holds %s; Ruptura keeps its own samples and gives deadlines once each target has enough", Human(depth))}}
+}
+
+// startGaps says which failed starts nobody can confirm.
+func startGaps(pods []string) []Gap {
+	if len(pods) == 0 {
+		return nil
+	}
+	named := strings.Join(pods[:min(len(pods), maxNamedPods)], ", ")
+	return []Gap{{What: gapStarts, Reason: fmt.Sprintf("the state of %d pod%s with a failed-start event could not be read, such as %s", len(pods), plural(len(pods)), named)}}
 }
 
 func newest(reports ...*Report) *Report {

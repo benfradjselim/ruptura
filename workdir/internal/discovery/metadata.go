@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/benfradjselim/ruptura/internal/failuremodes"
 )
 
 // k8sWorkload is the rich parsed shape of a Deployment/StatefulSet/DaemonSet.
@@ -69,16 +71,25 @@ type k8sPod struct {
 		NodeName string `json:"nodeName"`
 	} `json:"spec"`
 	Status struct {
-		Phase             string `json:"phase"`
-		ContainerStatuses []struct {
-			RestartCount int `json:"restartCount"`
-			State        struct {
-				Running struct {
-					StartedAt string `json:"startedAt"`
-				} `json:"running"`
-			} `json:"state"`
-		} `json:"containerStatuses"`
+		Phase                 string               `json:"phase"`
+		InitContainerStatuses []k8sContainerStatus `json:"initContainerStatuses"`
+		ContainerStatuses     []k8sContainerStatus `json:"containerStatuses"`
 	} `json:"status"`
+}
+
+type k8sContainerStatus struct {
+	RestartCount int `json:"restartCount"`
+	State        struct {
+		Running    k8sContainerRun `json:"running"`
+		Terminated k8sContainerRun `json:"terminated"`
+	} `json:"state"`
+	LastState struct {
+		Terminated k8sContainerRun `json:"terminated"`
+	} `json:"lastState"`
+}
+
+type k8sContainerRun struct {
+	StartedAt string `json:"startedAt"`
 }
 
 // workloadListResp is the JSON shape of a LIST response for workloads.
@@ -151,6 +162,7 @@ func toCachedPod(p k8sPod) (cachedPod, bool) {
 		namespace:   p.Metadata.Namespace,
 		terminating: p.Metadata.DeletionTimestamp != "",
 		started:     started,
+		start:       podStart(p),
 		ownerKind:   owner.Kind,
 		ownerName:   owner.Name,
 		info: PodInfo{
@@ -160,6 +172,31 @@ func toCachedPod(p k8sPod) (cachedPod, bool) {
 			Restarts: restarts,
 		},
 	}, true
+}
+
+// podStart reads how far a pod got in its start. A pod whose node is lost, or
+// with no phase, has no readable state.
+func podStart(p k8sPod) failuremodes.PodStart {
+	if p.Status.Phase == "" || p.Status.Phase == "Unknown" {
+		return failuremodes.PodStart{State: failuremodes.PodUnreadable}
+	}
+	return failuremodes.PodStart{State: failuremodes.PodPresent, Scheduled: p.Spec.NodeName != "",
+		Init: containerStarts(p.Status.InitContainerStatuses), Containers: containerStarts(p.Status.ContainerStatuses)}
+}
+
+func containerStarts(statuses []k8sContainerStatus) []failuremodes.ContainerStart {
+	var out []failuremodes.ContainerStart
+	for _, s := range statuses {
+		start := failuremodes.ContainerStart{Running: s.State.Running.StartedAt != ""}
+		for _, run := range []k8sContainerRun{s.State.Running, s.State.Terminated, s.LastState.Terminated} {
+			// An absent time is the zero time: that run never was.
+			if at, err := time.Parse(time.RFC3339, run.StartedAt); err == nil && at.After(start.At) {
+				start.At = at
+			}
+		}
+		out = append(out, start)
+	}
+	return out
 }
 
 // progressingReplicaSet returns the ReplicaSet a Deployment's Progressing
@@ -316,6 +353,18 @@ func (inf *Informer) watchWorkloads(ctx context.Context, path, kind, rv string) 
 
 // listPods performs a full LIST of pods and populates the pod cache.
 func (inf *Informer) listPods(ctx context.Context) (string, error) {
+	listed := map[string]bool{}
+	rv, err := inf.readPods(ctx, listed)
+	if err != nil {
+		inf.cache.podsUnread()
+		return "", err
+	}
+	inf.cache.podsRead(listed)
+	return rv, nil
+}
+
+// readPods caches every pod of a LIST and names them in listed.
+func (inf *Informer) readPods(ctx context.Context, listed map[string]bool) (string, error) {
 	url := fmt.Sprintf("%s/api/v1/pods?limit=500", inf.apiBase)
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -333,6 +382,9 @@ func (inf *Informer) listPods(ctx context.Context) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("read list pods: %w", err)
 		}
+		if resp.StatusCode != http.StatusOK {
+			return "", fmt.Errorf("list pods: status %d", resp.StatusCode)
+		}
 
 		var lr podListResp
 		if err := json.Unmarshal(body, &lr); err != nil {
@@ -341,6 +393,7 @@ func (inf *Informer) listPods(ctx context.Context) (string, error) {
 		for _, p := range lr.Items {
 			if cp, ok := toCachedPod(p); ok {
 				inf.cache.upsertPod(cp)
+				listed[cp.namespace+"/"+cp.info.Name] = true
 			}
 		}
 		if lr.Metadata.Continue == "" {

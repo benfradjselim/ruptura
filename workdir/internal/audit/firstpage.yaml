@@ -208,6 +208,7 @@ texts:
   "own samples": "mesures gardées par Ruptura"
   "incident history": "historique des incidents"
   "engine failures": "pannes vues par le moteur"
+  "failed starts": "démarrages ratés"
   "impact": "impact"
   "impact: routes": "impact des adresses extérieures (routes)"
   "impact: ingresses": "impact des adresses extérieures (ingresses)"
@@ -276,6 +277,7 @@ patterns:
   - ['(Route|Ingress) (\S+) \((.*)\) sends outside traffic to it', "$1 $2 ($3) lui envoie du trafic extérieur"]
   - ['(Route|Ingress) (\S+) sends outside traffic to it', "$1 $2 lui envoie du trafic extérieur"]
   - ['Service (\S+) points to it', "le Service $1 pointe vers elle"]
+  - ['the state of (\d+) pods? with a failed-start event could not be read, such as (.+)', "l'état de $1 pod(s) avec un démarrage raté n'a pas pu être lu, par exemple $2"]
   - ['API error: (.*)', "erreur de l'API : $1"]
   - ['range query failed: (.*)', "requête en échec : $1"]
   - ['(\d+) series could not be read or saved in engine storage', "$1 séries n'ont pas pu être lues ou enregistrées"]

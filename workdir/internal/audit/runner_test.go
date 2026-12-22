@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -227,5 +228,27 @@ func TestCoverage_GapOnce(t *testing.T) {
 
 	if len(got.NotSeen) != 2 || got.NotSeen[0].Reason != "not readable: missing get/list in the reader ClusterRole" || got.NotSeen[1].What != "resourcequotas" {
 		t.Fatalf("notSeen = %+v, want the PDB gap once, as discovery wrote it, and the other gap", got.NotSeen)
+	}
+}
+
+func TestPass_UnverifiedStartIsNotAFailure(t *testing.T) {
+	srv := httptest.NewServer(newFakeAPI())
+	defer srv.Close()
+	r := &Runner{Kube: NewKube(srv.URL, "", srv.Client()), Store: newMemStore(), Log: nopLog{}, Now: func() time.Time { return now },
+		UnverifiedStarts: func() []string { return []string{"shop/web-1", "shop/web-2"} }}
+	r.restore()
+	r.Pass(context.Background())
+	latest, _ := r.Latest()
+	want := Gap{What: gapStarts, Reason: "the state of 2 pods with a failed-start event could not be read, such as shop/web-1, shop/web-2"}
+	if !slices.Contains(latest.Coverage.NotSeen, want) {
+		t.Errorf("not seen = %+v, want %+v", latest.Coverage.NotSeen, want)
+	}
+	for _, o := range latest.Ongoing {
+		if strings.Contains(o.Workload, "shop/web") {
+			t.Errorf("an unverified start is reported as a failure: %+v", o)
+		}
+	}
+	if french := translate(LangFrench, want.Reason); french == want.Reason {
+		t.Error("no French for the unverified starts")
 	}
 }
