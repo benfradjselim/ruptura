@@ -25,7 +25,7 @@ The report opens with one page in plain words:
 
 Each workload has one number of stops in the whole report: the stops of its containers over the period covered. The time and the reason of the last one come from Kubernetes.
 
-An impact is shown only when it is proven by observed calls, a Service or a Route. Otherwise the page says it is not established.
+An impact is stated only with an observed or configured caller, a Route or an Ingress. A Service alone does not prove that anyone uses the workload: the page says `not established (exposed by Service X)`.
 
 ## Read it
 

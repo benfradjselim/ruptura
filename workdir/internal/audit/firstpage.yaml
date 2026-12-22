@@ -210,6 +210,7 @@ texts:
   "engine failures": "pannes vues par le moteur"
   "failed starts": "démarrages ratés"
   "impact": "impact"
+  "not established": "non établi"
   "impact: routes": "impact des adresses extérieures (routes)"
   "impact: ingresses": "impact des adresses extérieures (ingresses)"
   "dates of some risks": "date de certains risques"
@@ -276,7 +277,7 @@ patterns:
   - ['(\S+) is configured to call it \((.+)\)', "$1 est configurée pour l'appeler ($2)"]
   - ['(Route|Ingress) (\S+) \((.*)\) sends outside traffic to it', "$1 $2 ($3) lui envoie du trafic extérieur"]
   - ['(Route|Ingress) (\S+) sends outside traffic to it', "$1 $2 lui envoie du trafic extérieur"]
-  - ['Service (\S+) points to it', "le Service $1 pointe vers elle"]
+  - ['not established \(exposed by Service (.+)\)', "non établi (exposé par le Service $1)"]
   - ['the state of (\d+) pods? with a failed-start event could not be read, such as (.+)', "l'état de $1 pod(s) avec un démarrage raté n'a pas pu être lu, par exemple $2"]
   - ['API error: (.*)', "erreur de l'API : $1"]
   - ['range query failed: (.*)', "requête en échec : $1"]

@@ -24,7 +24,7 @@ type AuditFinding struct {
 	Action      string `json:"action"`
 	// Advice is what stands behind the action.
 	Advice       *AuditAdvice `json:"advice,omitempty"`
-	Impact       []string     `json:"impact,omitempty" jsonschema:"who the failure hits, from observed calls, Services and Routes"`
+	Impact       []string     `json:"impact,omitempty" jsonschema:"who the failure hits, from observed or configured calls, Routes and Ingresses; a Service alone only exposes the workload"`
 	ImpactProven bool         `json:"impactProven" jsonschema:"false means the impact is not established, not that there is none"`
 	// Scope is who can act on it.
 	Scope            string `json:"scope,omitempty" jsonschema:"platform (cluster administrators) or tenant"`

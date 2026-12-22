@@ -11,8 +11,9 @@ import (
 var impactOrder = []string{SourceRoute, SourceIngress, SourceTraces, SourceEnv}
 
 // Impacts says, for each workload something uses, who a failure of it hits.
-// Only direct uses are named. A Service is named when nothing else is known. A
-// workload that is not in the map has no proven impact.
+// Only direct uses are named. A Service is named when nothing else is known: it
+// exposes the workload, but proves no use. A workload that is not in the map has
+// neither.
 func (g Graph) Impacts() map[string][]string {
 	out := map[string][]string{}
 	said := map[string]bool{}

@@ -162,21 +162,15 @@ func (c candidate) evidenceText(lang string) string {
 }
 
 func (c candidate) impactText(lang string) string {
-	if !c.impactProven || len(c.impact) == 0 {
-		return translateUnknownImpact(lang)
+	impact := callers(c.impact)
+	if len(impact) == 0 {
+		return translate(lang, unprovenText(c.impact))
 	}
-	text := translate(lang, c.impact[0])
-	if more := len(c.impact) - 1; more > 0 {
+	text := translate(lang, impact[0])
+	if more := len(impact) - 1; more > 0 {
 		text += fmt.Sprintf(pageWords[lang].andMore, more)
 	}
 	return text
-}
-
-func translateUnknownImpact(lang string) string {
-	if lang == LangFrench {
-		return "non établi"
-	}
-	return impactUnknown
 }
 
 // essential are the readings without which nobody can say all is well.
