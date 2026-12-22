@@ -139,11 +139,11 @@ func TestReconcile_DefaultImage(t *testing.T) {
 
 // Defect 3: one version constant, used in the startup log line.
 func TestOperatorVersion(t *testing.T) {
-	if operatorVersion != "1.6.0" {
-		t.Fatalf("operatorVersion = %s, want 1.6.0", operatorVersion)
+	if operatorVersion != "1.6.1" {
+		t.Fatalf("operatorVersion = %s, want 1.6.1", operatorVersion)
 	}
 	line := startupMessage("30s")
-	if !strings.Contains(line, `version="1.6.0"`) || strings.Contains(line, "0.6.9") {
+	if !strings.Contains(line, `version="1.6.1"`) || strings.Contains(line, "0.6.9") {
 		t.Fatalf("startup line has wrong version: %s", line)
 	}
 }

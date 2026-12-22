@@ -1,7 +1,7 @@
 apiVersion: operators.coreos.com/v1alpha1
 kind: ClusterServiceVersion
 metadata:
-  name: ruptura-operator.v1.6.0
+  name: ruptura-operator.v1.6.1
   namespace: placeholder
   annotations:
     alm-examples: |-
@@ -21,8 +21,8 @@ metadata:
       ]
     capabilities: Basic Install
     categories: Monitoring
-    containerImage: ghcr.io/benfradjselim/ruptura-operator:v1.6.0
-    createdAt: "2026-12-17T00:00:00Z"
+    containerImage: ghcr.io/benfradjselim/ruptura-operator:v1.6.1
+    createdAt: "2026-12-22T00:00:00Z"
     description: Names Kubernetes workload failures before and as they happen, with evidence and a recommended action.
     operatorframework.io/suggested-namespace: ruptura-system
     repository: https://github.com/benfradjselim/ruptura
@@ -90,11 +90,11 @@ spec:
     Kubernetes 1.25 or later, or OpenShift 4.12 or later. On plain Kubernetes the
     engine needs a reachable Prometheus.
   maturity: alpha
-  version: 1.6.0
+  version: 1.6.1
   minKubeVersion: "1.25.0"
   relatedImages:
     - name: ruptura-operator
-      image: ghcr.io/benfradjselim/ruptura-operator:v1.6.0
+      image: ghcr.io/benfradjselim/ruptura-operator:v1.6.1
     - name: ruptura
       image: docker.io/selimbf/ruptura:v8.10.0
     - name: ruptura-ui
@@ -126,7 +126,7 @@ spec:
         version: v1alpha1
         kind: RupturaReport
         displayName: Ruptura Report
-        description: Predictive audit report written by a Ruptura engine (initial, daily, weekly), in the namespace of its RupturaInstance and owned by it. Created and pruned by the engine.
+        description: Reliability audit report written by a Ruptura engine (initial, daily, weekly), in the namespace of its RupturaInstance and owned by it. Created and pruned by the engine.
       - name: rupturainstances.ruptura.io
         version: v1alpha1
         kind: RupturaInstance
@@ -280,7 +280,7 @@ spec:
                 labels:
                   app.kubernetes.io/name: ruptura
                   app.kubernetes.io/component: operator
-                  app.kubernetes.io/version: "1.6.0"
+                  app.kubernetes.io/version: "1.6.1"
                 annotations:
                   prometheus.io/scrape: "true"
                   prometheus.io/port: "9090"
@@ -293,7 +293,7 @@ spec:
                     type: RuntimeDefault
                 containers:
                   - name: ruptura-operator
-                    image: ghcr.io/benfradjselim/ruptura-operator:v1.6.0
+                    image: ghcr.io/benfradjselim/ruptura-operator:v1.6.1
                     imagePullPolicy: IfNotPresent
                     args: ["--interval=30s", "--metrics-addr=:9090"]
                     env:
