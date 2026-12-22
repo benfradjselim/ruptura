@@ -169,6 +169,34 @@ func TestFirstPage_FrenchTemplate(t *testing.T) {
 	}
 }
 
+// An outage goes first, even against a degraded workload somebody calls.
+func TestFirstPage_OutageBeforeDegraded(t *testing.T) {
+	failing := func(card, name string, proven bool) Ongoing {
+		return Ongoing{Card: card, Kind: "detected", Level: LevelWorkload, Target: name, Workload: name, ImpactProven: proven, Impact: []string{"shop/front calls it"}}
+	}
+	for _, tc := range []struct {
+		name    string
+		ongoing []Ongoing
+		risks   []Risk
+		want    string
+	}{
+		{"cpu throttling", []Ongoing{failing("cpu_throttling", "demo-shop/cpu-batch", false), failing("crash_loop", "demo-shop/crash-pay", false)}, nil, "demo-shop/crash-pay,demo-shop/cpu-batch"},
+		{"proven impact", []Ongoing{failing("error_budget_burn", "trace-demo/payments", true), failing("crash_loop", "demo-shop/crash-pay", false)}, nil, "demo-shop/crash-pay,trace-demo/payments"},
+		{"dated risk", []Ongoing{failing("crash_loop", "demo-shop/crash-pay", false)}, []Risk{{ID: "LIVE", Card: "saturation", Level: LevelWorkload, Target: "a/leak", Workload: "a/leak",
+			Severity: SeverityCritical, Calibration: Ready, Deadline: at(time.Hour), ImpactProven: true, Impact: []string{"shop/front calls it"}}}, "demo-shop/crash-pay,a/leak"},
+		{"same workload", []Ongoing{failing("cpu_throttling", "a/both", true), failing("crash_loop", "a/both", false)}, nil, "a/both"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Page(Report{GeneratedAt: now, Ongoing: tc.ongoing, Risks: tc.risks}, LangEnglish)
+
+			got := mapped(p.Actions, func(a PageAction) string { return a.Target })
+			if strings.Join(got, ",") != tc.want {
+				t.Fatalf("order = %v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFirstPage_ScoresForecastsOverPasses(t *testing.T) {
 	forecast := Risk{ID: "LIVE", Card: "saturation", Level: LevelWorkload, Target: "a/leak", Workload: "a/leak", Calibration: Ready, Deadline: at(time.Hour)}
 	_, ledger := Build(Input{Now: now, Risks: []Risk{forecast}}, NewLedger())

@@ -24,12 +24,28 @@ type candidate struct {
 	when time.Time
 	// failing marks something that does not work now.
 	failing bool
+	// outage is a failure that stops the service, not one that slows it down
+	// or announces a stop.
+	outage bool
 }
 
 var severityRank = map[string]int{SeverityCritical: 0, SeverityWarning: 1, SeverityInfo: 2}
 
 // blockedChanges are detected states where the service still works.
 var blockedChanges = map[string]bool{"pdb_blocks_drain": true, "hpa_maxed_out": true}
+
+// degradations are detected states where the workload or the node still works,
+// slower, with errors or close to a limit. Any other failure is an outage.
+var degradations = map[string]bool{
+	"cpu_throttling": true, "memory_beyond_usual": true, "saturation": true, "memory_leak_to_oom": true,
+	"replica_divergence": true, "release_regression": true, "rollout_stuck": true, "recurrent_failure": true,
+	"error_budget_burn": true, "dependency_call_failures": true, "log_exception_burst": true, "monitoring_target_down": true,
+	"clock_not_synchronised": true, "tcp_retransmits": true, "conntrack_table_full": true, "too_many_pods": true,
+	"node_filesystem_filling": true, "node_memory_exhaustion": true, "node_capacity_exhausted": true, "inode_exhaustion": true,
+	"pid_exhaustion": true, "persistent_volume_filling": true, "ephemeral_storage_eviction": true, "quota_exhaustion": true,
+	"etcd_slow_disk": true, "etcd_database_quota": true, "apiserver_errors_latency": true, "certificate_expiry": true,
+	"cluster_operator_degraded": true, "machine_config_pool_degraded": true,
+}
 
 // pageCandidates lists what asks for an action, most urgent first, once per
 // workload or target. The posture of the platform, the notices and the risks
@@ -62,6 +78,7 @@ func fromOngoing(o Ongoing, now time.Time) candidate {
 	if o.Kind != "predicted" {
 		c.when = now
 		c.failing = !blockedChanges[problemKey(o.Card)]
+		c.outage = c.failing && !degradations[problemKey(o.Card)]
 	}
 	if c.failing {
 		c.severity = severityRank[SeverityCritical]
@@ -95,12 +112,13 @@ func commandOf(a *Advice) string {
 	return a.Command
 }
 
-// compareCandidates puts what the owner already knows last, then orders by
-// proven impact, nearest deadline and severity. The Service in front of a
+// compareCandidates puts what the owner already knows last and an outage before
+// anything that still works, then orders by proven impact, nearest deadline and severity. The Service in front of a
 // configuration finding is an exposure, not an impact: it only breaks a tie.
 func compareCandidates(a, b candidate) int {
 	return cmp.Or(
 		compareBool(!a.acknowledged, !b.acknowledged),
+		compareBool(a.outage, b.outage),
 		compareBool(a.impactProven && !a.when.IsZero(), b.impactProven && !b.when.IsZero()),
 		compareBool(!a.when.IsZero(), !b.when.IsZero()),
 		a.when.Compare(b.when),
