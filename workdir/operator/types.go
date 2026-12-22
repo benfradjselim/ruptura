@@ -45,6 +45,8 @@ type RupturaInstanceSpec struct {
 	Alerting AlertingConfig `json:"alerting,omitempty"`
 	// Logging sets the engine log level.
 	Logging LoggingConfig `json:"logging,omitempty"`
+	// Report sets how the reliability audit is written.
+	Report ReportConfig `json:"report,omitempty"`
 	// Output selects where results are shown.
 	Output OutputConfig `json:"output,omitempty"`
 }
@@ -174,6 +176,12 @@ type AlertingConfig struct {
 // LoggingConfig sets the engine log level.
 type LoggingConfig struct {
 	Level string `json:"level,omitempty"`
+}
+
+// ReportConfig sets how the reliability audit is written.
+type ReportConfig struct {
+	// Language of the first page: "en" (default) or "fr".
+	Language string `json:"language,omitempty"`
 }
 
 // RupturaInstanceStatus is the observed state written back by the operator.

@@ -9,6 +9,7 @@ The operator sets these from a `RupturaInstance`. Set them yourself only when yo
 | `RUPTURA_LEVEL_SCOPE` | `pod`, `workload` or `namespace`: how results are reported. |
 | `RUPTURA_LEVEL_SELECTOR` | `key=value,key=value`: only matching workloads are reported and alerted. |
 | `RUPTURA_INPUT_PROFILE` | `minimal` or `standard`: how much telemetry is collected. |
+| `RUPTURA_REPORT_LANGUAGE` | Language of the first page of the reliability audit: `en` (default) or `fr`. |
 | `RUPTURA_SENSITIVITY` | `conservative`, `balanced` or `aggressive`. |
 | `RUPTURA_HORIZON` | Forecast horizon, for example `30m`. |
 | `RUPTURA_SLO_TARGET` | Availability objective in percent that error budget burn is read against, default `99.9`. |

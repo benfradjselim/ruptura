@@ -24,6 +24,7 @@ func TestValidateSpec(t *testing.T) {
 			Analysis:   AnalysisConfig{Sensitivity: "balanced", Horizon: "30m"},
 			Alerting:   AlertingConfig{Channels: []AlertChannel{channel("ops")}},
 			Logging:    LoggingConfig{Level: "info"},
+			Report:     ReportConfig{Language: "fr"},
 		}, ""},
 		{"unknown scope", RupturaInstanceSpec{Level: LevelConfig{Scope: "galaxy"}}, "level.scope"},
 		{"scope of a later version", RupturaInstanceSpec{Level: LevelConfig{Scope: "node"}}, "not available"},
@@ -37,6 +38,7 @@ func TestValidateSpec(t *testing.T) {
 		{"slo target of 100", RupturaInstanceSpec{Analysis: AnalysisConfig{SLOTarget: "100"}}, "analysis.sloTarget"},
 		{"bad default memory limit", RupturaInstanceSpec{Analysis: AnalysisConfig{DefaultMemoryLimits: map[string]string{"shop": "lots"}}}, "analysis.defaultMemoryLimits.shop"},
 		{"unknown log level", RupturaInstanceSpec{Logging: LoggingConfig{Level: "trace"}}, "logging.level"},
+		{"unknown report language", RupturaInstanceSpec{Report: ReportConfig{Language: "de"}}, "report.language"},
 		{"channel without name", RupturaInstanceSpec{Alerting: AlertingConfig{Channels: []AlertChannel{{Alertmanager: &AlertmanagerChannel{URL: "u"}}}}}, "alerting.channels"},
 		{"duplicate channel", RupturaInstanceSpec{Alerting: AlertingConfig{Channels: []AlertChannel{channel("a"), channel("a")}}}, "duplicate"},
 		{"channel without target", RupturaInstanceSpec{Alerting: AlertingConfig{Channels: []AlertChannel{{Name: "a"}}}}, "alertmanager"},
@@ -93,6 +95,7 @@ func TestReconcile_ConfigReachesTheEngine(t *testing.T) {
 			Input:    InputConfig{Profile: "minimal"},
 			Analysis: AnalysisConfig{Sensitivity: "conservative", Horizon: "45m", SLOTarget: "99.5", DefaultMemoryLimits: map[string]string{"shop": "512Mi", "batch": "2Gi"}, InferMemoryCeilings: new(bool)},
 			Logging:  LoggingConfig{Level: "debug"},
+			Report:   ReportConfig{Language: "fr"},
 			Alerting: AlertingConfig{Channels: []AlertChannel{{Name: "ops", Alertmanager: &AlertmanagerChannel{URL: "http://am:9093"}}}},
 		},
 	}
@@ -109,6 +112,7 @@ func TestReconcile_ConfigReachesTheEngine(t *testing.T) {
 		"RUPTURA_DEFAULT_MEMORY_LIMITS": "batch=2Gi,shop=512Mi",
 		"RUPTURA_INFERRED_CEILINGS":     "false",
 		"LOG_LEVEL":                     "debug",
+		"RUPTURA_REPORT_LANGUAGE":       "fr",
 		"RUPTURA_ALERTMANAGER_URLS":     "http://am:9093",
 	}
 	for name, value := range want {

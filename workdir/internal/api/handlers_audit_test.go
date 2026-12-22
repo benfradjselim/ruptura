@@ -29,6 +29,7 @@ func (f fakeAudit) AuditReport(id string) ([]byte, bool, error) {
 func TestAuditEndpoints(t *testing.T) {
 	report := &audit.Report{ID: "initial-20261216-1200", Type: audit.TypeInitial,
 		Risks: []audit.Risk{{ID: "N1", Level: audit.LevelNode, Target: "n1:/var", Calibration: audit.Calibrating}}}
+	french := &audit.Report{ID: "initial-20261216-1200", Type: audit.TypeInitial, FirstPage: audit.FirstPage{Lang: audit.LangFrench}}
 	cases := []struct {
 		name   string
 		source AuditSource
@@ -42,6 +43,11 @@ func TestAuditEndpoints(t *testing.T) {
 		{"markdown", fakeAudit{report: report}, "/api/v2/audit/report.md", http.StatusOK, "## Risks with a deadline"},
 		{"French page", fakeAudit{report: report}, "/api/v2/audit/report?lang=fr", http.StatusOK, `"lang":"fr"`},
 		{"French markdown", fakeAudit{report: report}, "/api/v2/audit/report.md?lang=fr", http.StatusOK, "AUDIT DE FIABILITÉ"},
+		{"English when nothing is set", fakeAudit{report: report}, "/api/v2/audit/report", http.StatusOK, `"lang":"en"`},
+		{"English markdown when nothing is set", fakeAudit{report: report}, "/api/v2/audit/report.md", http.StatusOK, "# RELIABILITY AUDIT"},
+		{"language of the instance", fakeAudit{report: french}, "/api/v2/audit/report", http.StatusOK, `"lang":"fr"`},
+		{"markdown in the language of the instance", fakeAudit{report: french}, "/api/v2/audit/report.md", http.StatusOK, "AUDIT DE FIABILITÉ"},
+		{"the request wins over the instance", fakeAudit{report: french}, "/api/v2/audit/report?lang=en", http.StatusOK, `"lang":"en"`},
 		{"unknown language", fakeAudit{report: report}, "/api/v2/audit/report.md?lang=xx", http.StatusBadRequest, "use en or fr"},
 		{"by id", fakeAudit{stored: map[string]string{"daily-20261217-1200": `{"id":"daily-20261217-1200"}`}}, "/api/v2/audit/reports/daily-20261217-1200", http.StatusOK, `"id":"daily-20261217-1200"`},
 		{"unknown id", fakeAudit{}, "/api/v2/audit/reports/daily-20261217-1200", http.StatusNotFound, "no report"},

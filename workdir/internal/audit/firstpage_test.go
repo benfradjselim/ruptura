@@ -359,3 +359,32 @@ func TestFirstPage_IncidentOrder(t *testing.T) {
 		}
 	}
 }
+
+// frenchText matches accents and the French words a report could show.
+var frenchText = regexp.MustCompile(`(?i)[àâçéèêëîïôùûœ]|\b(arrêt|panne|depuis|dernier|preuve|aucun|charge|plateforme|établi)\b`)
+
+func TestBuild_Language(t *testing.T) {
+	for _, tc := range []struct{ name, lang, title string }{
+		{"English when nothing is set", "", "# RELIABILITY AUDIT:"},
+		{"French when the instance asks for it", LangFrench, "# AUDIT DE FIABILITÉ :"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := brokenInput()
+			in.Lang = tc.lang
+
+			r, _ := Build(in, NewLedger())
+			md := MarkdownIn(r, r.FirstPage.Lang)
+
+			if !strings.HasPrefix(md, tc.title) {
+				t.Fatalf("title: %.80s", md)
+			}
+			data, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.lang == "" && (frenchText.MatchString(md) || frenchText.Match(data)) {
+				t.Fatalf("French in the default report: %q %q", frenchText.FindString(md), frenchText.Find(data))
+			}
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"time"
@@ -28,6 +29,8 @@ type Input struct {
 	OOMKills map[string]time.Time
 	// SelfNamespace is the namespace the engine runs in.
 	SelfNamespace string
+	// Lang is the language of the first page, English when empty.
+	Lang string
 	// Incomplete marks a pass that could not read every failure.
 	Incomplete bool
 }
@@ -60,7 +63,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	report = acknowledge(withScope(report), in.Cluster.Acknowledged)
 	report = splitBlocks(report, in.SelfNamespace)
 	report.FirstPage.Forecasts = ledger.forecasts(in.Now)
-	report.FirstPage = Page(report, LangEnglish)
+	report.FirstPage = Page(report, cmp.Or(in.Lang, LangEnglish))
 	return report, ledger
 }
 

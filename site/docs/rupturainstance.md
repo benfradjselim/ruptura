@@ -41,6 +41,7 @@ spec:
 | `analysis.horizon` | duration | `30m` | How far ahead forecasts look. |
 | `alerting.channels` | list | none | Where results are sent, see [Alerting](alerting.md). |
 | `logging.level` | `debug`, `info`, `warn`, `error` | `info` | Engine log level. |
+| `report.language` | `en`, `fr` | `en` | Language of the first page of the [reliability audit](reliability-audit.md). The technical detail and the labels of the consoles stay in English. |
 | `image` | image reference | engine version of the operator | Engine image. |
 | `storageSize` | quantity | `10Gi` | Size of the engine volume. |
 | `storage.type` | `persistent`, `ephemeral` | `persistent` | `persistent` keeps history in a volume claim. `ephemeral` uses an emptyDir, for clusters without working storage; history is lost when the pod restarts. |

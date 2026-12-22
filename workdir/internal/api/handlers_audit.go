@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -34,17 +35,19 @@ func (h *Handlers) latestAudit(w http.ResponseWriter) (audit.Report, bool) {
 	return report, true
 }
 
-// auditLang reads the language of the first page, English by default.
+// auditLang reads the language asked for, empty when the request asks for none.
 func auditLang(w http.ResponseWriter, r *http.Request) (string, bool) {
 	lang := r.URL.Query().Get("lang")
-	if lang == "" {
-		return audit.LangEnglish, true
-	}
-	if !audit.ValidLang(lang) {
+	if lang != "" && !audit.ValidLang(lang) {
 		writeError(w, http.StatusBadRequest, "invalid lang: use en or fr")
 		return "", false
 	}
 	return lang, true
+}
+
+// pageLang is the language asked for, else the one of the report, else English.
+func pageLang(asked string, report audit.Report) string {
+	return cmp.Or(asked, report.FirstPage.Lang, audit.LangEnglish)
 }
 
 func (h *Handlers) handleAuditReport(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +59,7 @@ func (h *Handlers) handleAuditReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report.FirstPage = audit.Page(report, lang)
+	report.FirstPage = audit.Page(report, pageLang(lang, report))
 	writeJSON(w, http.StatusOK, report)
 }
 
@@ -71,7 +74,7 @@ func (h *Handlers) handleAuditMarkdown(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="ruptura-audit.md"`)
-	_, _ = w.Write([]byte(audit.MarkdownIn(report, lang)))
+	_, _ = w.Write([]byte(audit.MarkdownIn(report, pageLang(lang, report))))
 }
 
 func (h *Handlers) handleAuditReportByID(w http.ResponseWriter, r *http.Request) {

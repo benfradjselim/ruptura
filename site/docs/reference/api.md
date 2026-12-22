@@ -10,7 +10,7 @@ The engine serves HTTP on port 8080. Requests need the API key: `Authorization: 
 | `GET /api/v2/coverage` | What the instance can and cannot see |
 | `GET /api/v2/track-record` | How early past failures were announced |
 | `GET /api/v2/event-history` | Recent changes and failures, for the timeline |
-| `GET /api/v2/audit/report` | Latest [reliability audit](../reliability-audit.md). `?lang=en` or `fr` sets the language of the first page |
+| `GET /api/v2/audit/report` | Latest [reliability audit](../reliability-audit.md). `?lang=en` or `fr` sets the language of the first page; without it, `spec.report.language` of the instance, English by default |
 | `GET /api/v2/audit/report.md` | The same audit in Markdown |
 | `GET /api/v2/audit/reports/{id}` | A stored report |
 | `GET /api/v2/health`, `GET /api/v2/ready` | Probes, no API key |

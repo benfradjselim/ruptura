@@ -20,6 +20,7 @@ import (
 
 const (
 	auditEnv         = "RUPTURA_AUDIT"
+	reportLangEnv    = "RUPTURA_REPORT_LANGUAGE"
 	instanceNameEnv  = "RUPTURA_INSTANCE_NAME"
 	instanceUIDEnv   = "RUPTURA_INSTANCE_UID"
 	namespaceFile    = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
@@ -55,7 +56,7 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 	}
 	kube := audit.NewKube(base, token, client)
 	promURL, prom := auditPrometheus(ctx, kube)
-	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Impact: impactSource(graph, impactWait),
+	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Impact: impactSource(graph, impactWait),
 		Engine: func(context.Context) ([]audit.Ongoing, []audit.Risk, error) {
 			ongoing, risks := engineToAudit(failures(), time.Now())
 			return ongoing, risks, nil
@@ -70,6 +71,20 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 	}
 	go runner.Run(ctx)
 	return &auditAPI{runner: runner, store: store}
+}
+
+// reportLang is the language set for the report, English when none is or when
+// it is unknown.
+func reportLang() string {
+	lang := os.Getenv(reportLangEnv)
+	if lang == "" {
+		return audit.LangEnglish
+	}
+	if !audit.ValidLang(lang) {
+		logger.Default.Warn("audit: unknown report language, English is used", "env", reportLangEnv, "value", lang)
+		return audit.LangEnglish
+	}
+	return lang
 }
 
 // auditPrometheus uses the declared endpoint, else looks for a Prometheus

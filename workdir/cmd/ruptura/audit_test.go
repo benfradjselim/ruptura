@@ -68,3 +68,13 @@ func TestImpactSource(t *testing.T) {
 		})
 	}
 }
+
+func TestReportLang(t *testing.T) {
+	for set, want := range map[string]string{"": audit.LangEnglish, "en": audit.LangEnglish, "fr": audit.LangFrench, "de": audit.LangEnglish} {
+		t.Setenv(reportLangEnv, set)
+
+		if got := reportLang(); got != want {
+			t.Errorf("%s=%q gives %q, want %q", reportLangEnv, set, got, want)
+		}
+	}
+}

@@ -17,11 +17,13 @@ The report opens with one page in plain words:
 | Block | Content |
 |---|---|
 | State | `critical`: something is failing now, or is expected to fail within 24 hours. `watch`: an incident in the last 24 hours, something to correct, or essential data that cannot be read. `healthy` otherwise. |
-| Do first | Up to five actions, with the evidence, the impact and what to do. Failures and dated risks with a proven impact come first, then the nearest deadline. |
-| Incidents of the period | Past failures, repeated ones grouped with their count, and the cause when it is proven. |
+| Do first | Up to five actions, with the evidence, the impact and what to do. Outages always come before degraded workloads. Then come entries with a proven impact, then the nearest deadline. |
+| Incidents of the period | Up to five past failures, grouped by workload and cause, the most serious first, then the most frequent, with the cause when it is proven. One line counts the others, applications and platform apart. |
 | Upcoming risks | The failure expected, its date and the confidence. |
-| Forecast reliability | Failures predicted, missed, and forecasts that did not happen. |
+| Forecast reliability | Failures predicted, missed, and forecasts that did not happen. Until a first forecast reaches its date: "no score yet", with the date the measure started. |
 | Not checked | What Ruptura could not read, and why. |
+
+Each workload has one number of stops in the whole report: the stops of its containers over the period covered. The time and the reason of the last one come from Kubernetes.
 
 An impact is shown only when it is proven by observed calls, a Service or a Route. Otherwise the page says it is not established.
 
@@ -31,9 +33,19 @@ An impact is shown only when it is proven by observed calls, a Service or a Rout
 |---|---|
 | OpenShift console | **Observe > Reliability audit**, with the [console plugin](console-plugin.md) |
 | Ruptura web console | The **Audit** page |
-| API | `GET /api/v2/audit/report` (JSON) and `GET /api/v2/audit/report.md` (Markdown). `?lang=fr` gives the first page in French. |
+| API | `GET /api/v2/audit/report` (JSON) and `GET /api/v2/audit/report.md` (Markdown). `?lang=fr` or `?lang=en` sets the language of the first page for one request. |
 | Cluster | `oc get rupturareports -n <instance namespace>`: an initial report, then daily and weekly ones. The newest 30 are kept. |
 | AI assistant | `get_latest_report` and `list_findings` of the [MCP server](mcp.md) |
+
+## Language
+
+The report is in English. To get the first page in French, set it in the instance:
+
+```bash
+oc -n <instance namespace> patch rupturainstance <name> --type merge -p '{"spec":{"report":{"language":"fr"}}}'
+```
+
+The engine restarts and the next report is in French. The technical detail and the labels of the consoles stay in English.
 
 ## Acknowledge an entry
 

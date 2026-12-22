@@ -593,6 +593,7 @@ func configEnv(spec RupturaInstanceSpec) []EnvVar {
 		{Name: "RUPTURA_DEFAULT_MEMORY_LIMITS", Value: selectorString(spec.Analysis.DefaultMemoryLimits)},
 		{Name: "RUPTURA_INFERRED_CEILINGS", Value: inferCeilingsValue(spec.Analysis.InferMemoryCeilings)},
 		{Name: "LOG_LEVEL", Value: spec.Logging.Level},
+		{Name: "RUPTURA_REPORT_LANGUAGE", Value: spec.Report.Language},
 		{Name: "RUPTURA_ALERTMANAGER_URLS", Value: alertmanagerURLs(spec.Alerting.Channels, false)},
 		{Name: "RUPTURA_ALERTMANAGER_TOKEN_URLS", Value: alertmanagerURLs(spec.Alerting.Channels, true)},
 	}

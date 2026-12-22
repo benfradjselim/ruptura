@@ -354,6 +354,15 @@ spec:
                       type: string
                       enum: [debug, info, warn, error]
                       default: info
+                report:
+                  type: object
+                  description: "How the reliability audit is written."
+                  properties:
+                    language:
+                      type: string
+                      enum: [en, fr]
+                      default: en
+                      description: Language of the first page of the report. The technical detail stays in English.
                 output:
                   type: object
                   description: "Where results are shown."

@@ -81,6 +81,7 @@ spec:
       as an OOM kill.
     - `alerting.channels`: Alertmanager endpoints that receive active failures.
     - `logging.level`: engine log level.
+    - `report.language`: language of the reliability audit, `en` (default) or `fr`.
 
     An invalid spec is refused with phase `Failed` and the reasons in `status.message`;
     nothing is deployed until it is fixed.
@@ -180,6 +181,10 @@ spec:
           - path: logging.level
             displayName: Log Level
             x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:select:debug", "urn:alm:descriptor:com.tectonic.ui:select:info", "urn:alm:descriptor:com.tectonic.ui:select:warn", "urn:alm:descriptor:com.tectonic.ui:select:error"]
+          - path: report.language
+            displayName: Report Language
+            description: Language of the first page of the reliability audit.
+            x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:select:en", "urn:alm:descriptor:com.tectonic.ui:select:fr"]
           - path: resources
             displayName: Resources
             x-descriptors: ["urn:alm:descriptor:com.tectonic.ui:resourceRequirements"]
