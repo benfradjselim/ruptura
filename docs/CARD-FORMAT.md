@@ -90,7 +90,7 @@ A field is added only for a card whose adversary cannot follow this rule.
 
 ### Audit
 
-An optional `audit` block makes a card a risk of the predictive audit report. It names the configuration or state that makes the failure a risk and how its deadline is computed; the computation itself is Go code in the engine, one tested function per `deadline` value, so no formula lives in YAML.
+An optional `audit` block makes a card a risk of the reliability audit report. It names the configuration or state that makes the failure a risk and how its deadline is computed; the computation itself is Go code in the engine, one tested function per `deadline` value, so no formula lives in YAML.
 
 ```yaml
   audit:

@@ -10,7 +10,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/audit"
 )
 
-// AuditSource gives the latest predictive audit pass and stored reports.
+// AuditSource gives the latest reliability audit pass and stored reports.
 type AuditSource interface {
 	Latest() (audit.Report, bool)
 	AuditReport(id string) ([]byte, bool, error)
@@ -18,17 +18,17 @@ type AuditSource interface {
 
 var auditReportID = regexp.MustCompile(`^[a-z]+-[0-9]{8}-[0-9]{4}$`)
 
-// SetAudit wires the predictive audit into the API.
+// SetAudit wires the reliability audit into the API.
 func (h *Handlers) SetAudit(source AuditSource) { h.audit = source }
 
 func (h *Handlers) latestAudit(w http.ResponseWriter) (audit.Report, bool) {
 	if h.audit == nil {
-		writeError(w, http.StatusServiceUnavailable, "predictive audit not running: it needs the in-cluster API")
+		writeError(w, http.StatusServiceUnavailable, "reliability audit not running: it needs the in-cluster API")
 		return audit.Report{}, false
 	}
 	report, ok := h.audit.Latest()
 	if !ok {
-		writeError(w, http.StatusServiceUnavailable, "predictive audit: first pass not finished yet")
+		writeError(w, http.StatusServiceUnavailable, "reliability audit: first pass not finished yet")
 		return audit.Report{}, false
 	}
 	return report, true
@@ -81,7 +81,7 @@ func (h *Handlers) handleAuditReportByID(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if h.audit == nil {
-		writeError(w, http.StatusServiceUnavailable, "predictive audit not running")
+		writeError(w, http.StatusServiceUnavailable, "reliability audit not running")
 		return
 	}
 	data, ok, err := h.audit.AuditReport(id)

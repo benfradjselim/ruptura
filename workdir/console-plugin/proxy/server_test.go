@@ -167,7 +167,7 @@ func TestHandler_Audit(t *testing.T) {
 		}
 		if pending {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_, _ = io.WriteString(w, `{"error":"predictive audit: first pass not finished yet"}`)
+			_, _ = io.WriteString(w, `{"error":"reliability audit: first pass not finished yet"}`)
 			return
 		}
 		_, _ = io.WriteString(w, auditReport)
@@ -196,7 +196,7 @@ func TestHandler_Audit(t *testing.T) {
 		t.Fatalf("pending status %d, want 503", rec.Code)
 	}
 	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] != "predictive audit: first pass not finished yet" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] != "reliability audit: first pass not finished yet" {
 		t.Fatalf("pending body %q, want the engine message as JSON", rec.Body.String())
 	}
 }

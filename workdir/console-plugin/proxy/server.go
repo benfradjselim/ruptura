@@ -24,7 +24,7 @@ const (
 	bySeries                // one workload, named in the query
 	byGraph                 // nodes and edges
 	byHealth                // engine uptime and version only
-	byAudit                 // predictive audit report
+	byAudit                 // reliability audit report
 )
 
 var routes = map[string]route{

@@ -1,4 +1,4 @@
-// Package audit builds the predictive audit report: ongoing failures, risks
+// Package audit builds the reliability audit report: ongoing failures, risks
 // with a deadline computed on real data, and configuration findings, with what
 // Ruptura sees of the cluster and how much history backs each deadline.
 package audit

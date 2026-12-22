@@ -7,6 +7,8 @@ nobody has to open another site:
   with the time left and the window, then detected, each with the workload,
   the failure mode, the evidence, the recommended action and the callers it
   can take down.
+- **Observe > Reliability audit** shows the latest
+  [reliability audit](reliability-audit.md): its first page, then the detail.
 - A **Ruptura** tab on the details page of a Deployment, StatefulSet or
   DaemonSet shows that workload's failures and, for a predicted memory
   failure, its memory chart with the forecast.
@@ -60,8 +62,8 @@ The browser never holds the API key.
   (`/api/proxy/plugin/ruptura/engine/...`), which reaches the plugin pod with
   the token of the signed-in user.
 - In the plugin pod, nginx serves the assets and hands only `GET` on
-  `/api/v2/failures`, `/api/v2/failures/series`, `/api/v2/failures/closest`
-  and `/api/v2/callgraph` to a proxy container on localhost; any other path
+  `/api/v2/failures`, `/api/v2/failures/series`, `/api/v2/failures/closest`,
+  `/api/v2/callgraph`, `/api/v2/health` and `/api/v2/audit/report` to a proxy container on localhost; any other path
   or method is refused with 403.
 - The proxy container is the only one that mounts the API key. For each
   answer it asks the API server, with the user's own token, a
@@ -69,6 +71,10 @@ The browser never holds the API key.
   keeps only the failures, pods, callers and call graph nodes of namespaces
   where the answer is yes. A token the API server refuses gets 401. Decisions
   are kept 30 seconds, keyed by a hash of the token; tokens are never stored.
+
+The first page of the audit covers the whole cluster, so only users who may
+list pods in every namespace get it. Others get the audit entries of their
+namespaces.
 
 So a user sees, on the pages and through the proxy alike, only the namespaces
 whose pods they may list, which is what the console itself shows them.

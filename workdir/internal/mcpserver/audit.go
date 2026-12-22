@@ -8,7 +8,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// AuditFinding is one entry of the predictive audit report, flattened.
+// AuditFinding is one entry of the reliability audit report, flattened.
 type AuditFinding struct {
 	Section     string `json:"section" jsonschema:"ongoing (failure already there), deadline (risk with an estimated date) or configuration (no date)"`
 	ID          string `json:"id,omitempty"`
@@ -105,7 +105,7 @@ type auditRisk struct {
 	AcknowledgedNote string       `json:"acknowledgedNote"`
 }
 
-// AuditReport returns the latest predictive audit report.
+// AuditReport returns the latest reliability audit report.
 func (e *Engine) AuditReport(ctx context.Context) (auditReport, error) {
 	var out auditReport
 	err := e.get(ctx, "/api/v2/audit/report", &out)
@@ -162,8 +162,8 @@ type FindingsOutput struct {
 }
 
 func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotations) {
-	mcp.AddTool(server, &mcp.Tool{Name: "get_latest_report", Title: "Latest predictive audit report", Annotations: readOnly,
-		Description: "Summary of the latest predictive audit: how many failures are already there, the incidents of the period, risks with an estimated date, configuration findings, what Ruptura sees of the cluster, changes since the previous report and the predicted, missed and not happened balance."},
+	mcp.AddTool(server, &mcp.Tool{Name: "get_latest_report", Title: "Latest reliability audit report", Annotations: readOnly,
+		Description: "Summary of the latest reliability audit: how many failures are already there, the incidents of the period, risks with an estimated date, configuration findings, what Ruptura sees of the cluster, changes since the previous report and the predicted, missed and not happened balance."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ Empty) (*mcp.CallToolResult, ReportOutput, error) {
 			r, err := engine.AuditReport(ctx)
 			if err != nil {
@@ -186,7 +186,7 @@ func addAuditTools(server *mcp.Server, engine *Engine, readOnly *mcp.ToolAnnotat
 		})
 
 	mcp.AddTool(server, &mcp.Tool{Name: "list_findings", Title: "List audit findings", Annotations: readOnly,
-		Description: "Entries of the latest predictive audit, in report order: failures already there, then risks with an estimated date (earliest first), then configuration findings. A calibrating risk has no date yet and says when it will."},
+		Description: "Entries of the latest reliability audit, in report order: failures already there, then risks with an estimated date (earliest first), then configuration findings. A calibrating risk has no date yet and says when it will."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in FindingsInput) (*mcp.CallToolResult, FindingsOutput, error) {
 			r, err := engine.AuditReport(ctx)
 			if err != nil {
