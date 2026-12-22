@@ -40,7 +40,7 @@ type SampleStore interface {
 // Collect reads the objects and series of one pass. Errors on one source are
 // logged in the returned gaps and do not stop the pass.
 func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Discovery, now time.Time) (Cluster, []Gap) {
-	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Acknowledged: map[string]string{}, Has: d.Has, PromURL: d.PromURL,
+	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Labels: map[string][]map[string]string{}, Acknowledged: map[string]string{}, Has: d.Has, PromURL: d.PromURL,
 		Series: Series{ContainerMem: map[string][]failuremodes.Sample{}, NodeMemBytes: map[string][]failuremodes.Sample{},
 			DiskUsed: map[string][]failuremodes.Sample{}, QuotaUsed: map[string][]failuremodes.Sample{}}}
 	gaps := readObjects(ctx, kube, &c)
@@ -80,8 +80,12 @@ func readObjects(ctx context.Context, kube *Kube, c *Cluster) []Gap {
 
 // objectReaders adds one object of each kind to the cluster.
 func objectReaders(c *Cluster) map[string]func(json.RawMessage) error {
-	// Workloads are read only for their acknowledgement.
-	workload := func(json.RawMessage) error { return nil }
+	// Workloads are read only for their labels and acknowledgement.
+	workload := func(raw json.RawMessage) error {
+		m, err := parseMeta(raw)
+		c.addLabels(ackWorkload, m.Namespace+"/"+m.Name, m.Labels)
+		return err
+	}
 	return map[string]func(json.RawMessage) error{
 		"nodes":                func(raw json.RawMessage) error { return parseInto(&c.Nodes, raw, parseNode) },
 		"pods":                 func(raw json.RawMessage) error { return parseInto(&c.Pods, raw, parsePod) },
@@ -93,6 +97,7 @@ func objectReaders(c *Cluster) map[string]func(json.RawMessage) error {
 		"namespaces": func(raw json.RawMessage) error {
 			m, err := parseMeta(raw)
 			c.Namespaces = append(c.Namespaces, m.Name)
+			c.addLabels(ackNamespace, m.Name, m.Labels)
 			return err
 		},
 		"limitranges": func(raw json.RawMessage) error {
@@ -101,6 +106,11 @@ func objectReaders(c *Cluster) map[string]func(json.RawMessage) error {
 			return err
 		},
 	}
+}
+
+func (c *Cluster) addLabels(kind, ref string, labels map[string]string) {
+	key := ackKey(kind, ref)
+	c.Labels[key] = append(c.Labels[key], labels)
 }
 
 func parseInto[T any](list *[]T, raw json.RawMessage, parse func(json.RawMessage) (T, error)) error {

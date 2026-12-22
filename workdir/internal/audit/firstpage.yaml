@@ -227,6 +227,12 @@ texts:
   "series absent: quota risks not evaluated": "mesure absente : risques de quota non évalués"
   "series absent: incident history not evaluated": "mesure absente : historique des incidents non évalué"
   "1 minute": "1 minute"
+  # Outside the scope
+  "control plane": "plan de contrôle"
+  "platform namespaces (default, kube-*, openshift-*)": "espaces de noms de la plateforme (default, kube-*, openshift-*)"
+  "workloads that work": "applications qui fonctionnent"
+  "namespaces not selected": "espaces de noms non sélectionnés"
+  "workloads not selected": "applications non sélectionnées"
 
 # patterns gives the French of the sentences that carry values. Each captured
 # group is translated in turn.

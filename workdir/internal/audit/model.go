@@ -164,6 +164,11 @@ type Coverage struct {
 	NotSeen           []Gap    `json:"notSeen"`
 	CalibratedPercent int      `json:"calibratedPercent"`
 	Calibration       string   `json:"calibration"`
+	// Scope is what the report covers, ScopeCount how many namespaces or nodes,
+	// and OutsideScope what it leaves out.
+	Scope        string   `json:"scope,omitempty"`
+	ScopeCount   int      `json:"scopeCount,omitempty"`
+	OutsideScope []string `json:"outsideScope,omitempty"`
 }
 
 // Changes compares a report with the previous one.

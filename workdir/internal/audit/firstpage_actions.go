@@ -189,7 +189,7 @@ func pageState(lang string, r Report, actions []candidate, warnings int, inciden
 	}
 	var unread []string
 	for _, g := range r.Coverage.NotSeen {
-		if slices.Contains(essential, g.What) {
+		if slices.Contains(essential, g.What) || slices.Contains(scopeEssential[r.Coverage.Scope], g.What) {
 			unread = append(unread, translate(lang, g.What))
 		}
 	}

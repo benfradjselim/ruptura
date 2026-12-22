@@ -100,6 +100,9 @@ type Cluster struct {
 	// Acknowledged holds the note of each object acknowledged by its owner,
 	// keyed by ackKey.
 	Acknowledged map[string]string
+	// Labels are those of the namespaces and workloads, keyed by ackKey. Two
+	// workloads of different kinds can share a name.
+	Labels map[string][]map[string]string
 	// Stops is how often each workload stopped over the period.
 	Stops stopCounts
 }

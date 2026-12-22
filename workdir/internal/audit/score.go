@@ -61,6 +61,8 @@ type Ledger struct {
 	// ledgerKeep at most.
 	Since   time.Time `json:"since"`
 	Results []Result  `json:"results,omitempty"`
+	// Scope is the key of the report scope it scores, empty for the cluster.
+	Scope string `json:"scope,omitempty"`
 }
 
 // Result is one scored forecast or failure, kept across passes. The
@@ -147,7 +149,7 @@ type failure struct {
 // score compares the failures of a pass with the predictions of the passes
 // before, then records the new predictions. It returns a new ledger.
 func score(in Input, risks []Risk, ongoing []Ongoing, before Ledger) (Outcomes, Ledger) {
-	ledger := Ledger{Predictions: make(map[string]Prediction, len(before.Predictions)), Open: map[string]time.Time{}, Since: before.Since, Results: before.Results}
+	ledger := Ledger{Predictions: make(map[string]Prediction, len(before.Predictions)), Open: map[string]time.Time{}, Since: before.Since, Results: before.Results, Scope: before.Scope}
 	for k, v := range before.Predictions {
 		ledger.Predictions[k] = v
 	}

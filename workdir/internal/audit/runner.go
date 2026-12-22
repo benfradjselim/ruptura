@@ -69,6 +69,8 @@ type Runner struct {
 	Namespace string
 	// Lang is the language of the first page, English when empty.
 	Lang string
+	// Scope is what the report covers, the whole cluster when empty.
+	Scope ReportScope
 
 	mu        sync.RWMutex
 	latest    *Report
@@ -133,6 +135,12 @@ func (r *Runner) restore() {
 			r.Log.Info("audit: ledger of an older version dropped, outcomes restart")
 		}
 	}
+	if key := r.Scope.key(); r.ledger.Scope != key {
+		r.Log.Info("audit: the report scope changed, outcomes and reports restart", "scope", key)
+		r.ledger = NewLedger()
+		r.ledger.Scope = key
+		return
+	}
 	for _, typ := range []string{TypeInitial, TypeDaily, TypeWeekly} {
 		if data, ok, err := r.Store.LatestAuditReport(typ); err == nil && ok {
 			var rep Report
@@ -152,6 +160,7 @@ func (r *Runner) Pass(ctx context.Context) {
 		r.discovery.Depth = depth(ctx, r.Prom, now)
 	}
 	cluster, gaps := Collect(ctx, r.Kube, r.Prom, r.Store, r.discovery, now)
+	scope := r.Scope.on(cluster)
 	var live []Ongoing
 	var forecasts []Risk
 	if r.Engine != nil {
@@ -161,7 +170,7 @@ func (r *Runner) Pass(ctx context.Context) {
 		}
 	}
 	if r.UnverifiedStarts != nil {
-		gaps = append(gaps, startGaps(r.UnverifiedStarts())...)
+		gaps = append(gaps, startGaps(scope.pods(r.UnverifiedStarts()))...)
 	}
 	var impacts Impacts
 	if r.Impact != nil {
@@ -186,7 +195,7 @@ func (r *Runner) Pass(ctx context.Context) {
 	lastPass := r.latest
 	r.mu.Unlock()
 	in := Input{SelfNamespace: r.Namespace, Lang: r.Lang, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, len(cluster.Nodes)), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, ongoing), Previous: previous}
-	report, ledger := Build(in, r.ledger)
+	report, ledger := Build(scope.apply(in), r.ledger)
 	latest := report
 	r.mu.Lock()
 	r.ledger = pruneLedger(ledger, now)
@@ -371,7 +380,7 @@ func dedupe(in []Ongoing) []Ongoing {
 const ledgerKeep = 30 * 24 * time.Hour
 
 func pruneLedger(l Ledger, now time.Time) Ledger {
-	out := Ledger{Predictions: map[string]Prediction{}, Open: l.Open, Since: l.Since, Results: l.recentResults(now)}
+	out := Ledger{Predictions: map[string]Prediction{}, Open: l.Open, Since: l.Since, Results: l.recentResults(now), Scope: l.Scope}
 	for k, p := range l.Predictions {
 		if !p.Scored || now.Sub(p.FirstSeen) < ledgerKeep {
 			out.Predictions[k] = p

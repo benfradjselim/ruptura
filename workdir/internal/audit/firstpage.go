@@ -30,9 +30,12 @@ const (
 // FirstPage answers, in plain words: what to do first, what happened, what is
 // coming, how good the forecasts are and what was not checked.
 type FirstPage struct {
-	Lang        string    `json:"lang"`
-	Cluster     string    `json:"cluster"`
-	GeneratedAt time.Time `json:"generatedAt"`
+	Lang    string `json:"lang"`
+	Cluster string `json:"cluster"`
+	// Scope is what the page covers, OutsideScope what it leaves out.
+	Scope        string    `json:"scope"`
+	OutsideScope []string  `json:"outsideScope,omitempty"`
+	GeneratedAt  time.Time `json:"generatedAt"`
 	// Covered is the period the report looks at, zero when unknown.
 	Covered     Duration     `json:"covered"`
 	State       string       `json:"state"`
@@ -111,7 +114,7 @@ func Page(r Report, lang string) FirstPage {
 	upcoming := datedRisks(r)
 	gaps := pageGaps(r)
 	page := FirstPage{
-		Lang: lang, Cluster: clusterName(r.Coverage), GeneratedAt: r.GeneratedAt, Covered: coveredPeriod(r), Forecasts: r.FirstPage.Forecasts,
+		Lang: lang, Cluster: clusterName(r.Coverage), Scope: r.Coverage.scopeText(), GeneratedAt: r.GeneratedAt, Covered: coveredPeriod(r), Forecasts: r.FirstPage.Forecasts,
 		MoreActions: beyondPage(len(candidates)), Warnings: warnings, Configuration: len(r.Findings) + len(r.Ruptura.Findings), MoreIncidents: beyondPage(len(incidents)),
 		MoreUpcoming: beyondPage(len(upcoming)), MoreNotChecked: beyondPage(len(gaps)),
 	}
@@ -129,6 +132,7 @@ func Page(r Report, lang string) FirstPage {
 	page.NotChecked = mapped(firstOf(gaps), func(g pageGap) Gap {
 		return Gap{What: strings.Join(mapped(g.what, func(w string) string { return translate(lang, w) }), ", "), Reason: shorten(translate(lang, g.reason))}
 	})
+	page.OutsideScope = mapped(r.Coverage.OutsideScope, func(what string) string { return translate(lang, what) })
 	return page
 }
 

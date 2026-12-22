@@ -257,7 +257,7 @@ func (h *Handlers) Failures() []*FailureResult {
 }
 
 // AllFailures returns every known failure, whatever the configured scope and
-// selectors: the audit report always covers the four levels.
+// selectors: the audit applies its own report scope.
 func (h *Handlers) AllFailures() []*FailureResult {
 	now := time.Now()
 	all := h.withContext(h.workloadFailures(), now)

@@ -8,23 +8,23 @@ import (
 
 // wordSet holds the fixed words of the first page in one language.
 type wordSet struct {
-	title, state, first, evidence, impact, action, known string
-	incidents, times, last, proven, unknownCause         string
-	upcoming, around, forecasts, results, notChecked     string
-	none, nothingToDo, more, moreIncidents               string
-	warnings, configuration                              string
-	colon, semicolon                                     string
-	unknown, noEvidence, over, andMore, detail           string
-	expected, unread, recent, healthy, unchecked         string
-	noForecasts, recurrences                             string
-	failing                                              func(n int, name string) string
-	toWatch                                              func(n int) string
-	states, confidence                                   map[string]string
+	title, scope, outside, state, first, evidence, impact, action, known string
+	incidents, times, last, proven, unknownCause                         string
+	upcoming, around, forecasts, results, notChecked                     string
+	none, nothingToDo, more, moreIncidents                               string
+	warnings, configuration                                              string
+	colon, semicolon                                                     string
+	unknown, noEvidence, over, andMore, detail                           string
+	expected, unread, recent, healthy, unchecked                         string
+	noForecasts, recurrences                                             string
+	failing                                                              func(n int, name string) string
+	toWatch                                                              func(n int) string
+	states, confidence                                                   map[string]string
 }
 
 var pageWords = map[string]wordSet{
 	LangEnglish: {
-		title: "RELIABILITY AUDIT: %s, %s, period covered %s", state: "State", first: "DO FIRST", evidence: "Evidence", impact: "Impact", action: "Action", known: " (already known)",
+		title: "RELIABILITY AUDIT: %s, %s, period covered %s", scope: "Scope", outside: "Outside this scope", state: "State", first: "DO FIRST", evidence: "Evidence", impact: "Impact", action: "Action", known: " (already known)",
 		incidents: "INCIDENTS OF THE PERIOD", times: "%d time%s", last: "last", proven: "proven cause", unknownCause: "unknown cause",
 		upcoming: "UPCOMING RISKS", around: "around", forecasts: "FORECAST RELIABILITY", results: "%d predicted / %d late / %d missed / %d false alerts over %s", recurrences: "out of the score, %d recurrence%s nobody announced", notChecked: "NOT CHECKED",
 		none: "None.", nothingToDo: "Nothing.", more: "and %d more in the detail", moreIncidents: "and %d more in the detail: %d platform, %d applications", colon: ": ", semicolon: "; ",
@@ -42,7 +42,7 @@ var pageWords = map[string]wordSet{
 		confidence: map[string]string{ConfidenceLow: "low confidence", ConfidenceMedium: "medium confidence", ConfidenceHigh: "high confidence", "": "unknown confidence"},
 	},
 	LangFrench: {
-		title: "AUDIT DE FIABILITÉ : %s, %s, période couverte %s", state: "État", first: "À FAIRE EN PREMIER", evidence: "Preuve", impact: "Impact", action: "Action", known: " (déjà connu)",
+		title: "AUDIT DE FIABILITÉ : %s, %s, période couverte %s", scope: "Périmètre", outside: "Hors de ce périmètre", state: "État", first: "À FAIRE EN PREMIER", evidence: "Preuve", impact: "Impact", action: "Action", known: " (déjà connu)",
 		incidents: "INCIDENTS DE LA PÉRIODE", times: "%d fois%.0s", last: "dernier", proven: "cause prouvée", unknownCause: "cause inconnue",
 		upcoming: "RISQUES À VENIR", around: "vers", forecasts: "FIABILITÉ DES PRÉVISIONS", results: "%d prévues / %d en retard / %d ratées / %d fausses alertes sur %s", recurrences: "hors score, %d récidive%[2]s non annoncée%[2]s", notChecked: "NON VÉRIFIÉ",
 		none: "Aucun.", nothingToDo: "Rien.", more: "et %d de plus dans le détail", moreIncidents: "et %d de plus dans le détail : %d plateforme, %d applications", colon: " : ", semicolon: " ; ",
@@ -68,6 +68,7 @@ func renderFirstPage(p FirstPage) string {
 	w := pageWords[p.Lang]
 	var b strings.Builder
 	fmt.Fprintf(&b, "# "+w.title+"\n\n", p.Cluster, p.GeneratedAt.UTC().Format(pageTime), periodText(p.Lang, p.Covered))
+	fmt.Fprintf(&b, "%s%s%s\n\n", w.scope, w.colon, p.Scope)
 	fmt.Fprintf(&b, "**%s%s%s**, %s\n\n", w.state, w.colon, w.states[p.State], p.Reason)
 	renderActions(&b, w, p)
 	section(&b, w, w.incidents, mapped(p.Incidents, func(i PageIncident) string {
@@ -82,6 +83,9 @@ func renderFirstPage(p FirstPage) string {
 	}), moreText(w, p.MoreUpcoming))
 	fmt.Fprintf(&b, "## %s\n\n%s\n\n", w.forecasts, forecastText(p))
 	section(&b, w, w.notChecked, mapped(p.NotChecked, func(g Gap) string { return g.What + w.colon + g.Reason }), moreText(w, p.MoreNotChecked))
+	if len(p.OutsideScope) > 0 {
+		fmt.Fprintf(&b, "%s%s%s\n\n", w.outside, w.colon, strings.Join(p.OutsideScope, ", "))
+	}
 	return b.String()
 }
 

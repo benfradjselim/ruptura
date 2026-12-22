@@ -56,7 +56,7 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 		Ongoing:      ongoing, Risks: risks, Findings: findings, Incidents: in.Incidents,
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
-	report.Outcomes, ledger = score(in, risks, in.Ongoing, ledger)
+	report.Outcomes, ledger = score(in, risks, in.scored(), ledger)
 	advice := newAdviser(in, risks, ongoing)
 	report.Risks, report.Findings, report.Ongoing = advice.risks(risks), advice.risks(findings), advice.ongoing(ongoing)
 	report.Risks, report.Findings, report.Ongoing = in.Impacts.risks(report.Risks), in.Impacts.risks(report.Findings), in.Impacts.ongoing(report.Ongoing)
