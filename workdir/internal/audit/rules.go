@@ -126,6 +126,11 @@ func limitBelowPeak(c Cluster) []Risk {
 			if ct.MemLimit <= 0 {
 				continue
 			}
+			// Already killed again and again: that is an ongoing failure, and
+			// the hour of a past peak does not date the next kill.
+			if card, _ := recurrent(ct, c.Now); card == CardOOMLoop {
+				continue
+			}
 			key := p.Ref() + "/" + ct.Name
 			series := c.Series.ContainerMem[key]
 			if len(series) < 2 {

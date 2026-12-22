@@ -25,13 +25,16 @@ var RequiredSeries = []struct {
 	Name  string
 	Risks string
 }{
-	{"container_memory_working_set_bytes", "W1, W2, W3, N2 eviction order"},
-	{"kube_pod_container_resource_limits", "evidence of limits"},
-	{"node_filesystem_avail_bytes", "N1"},
-	{"node_filesystem_size_bytes", "N1"},
-	{"kube_resourcequota", "NS1"},
+	{"container_memory_working_set_bytes", "memory risks"},
+	{"kube_pod_container_resource_limits", "memory limits"},
+	{"node_filesystem_avail_bytes", "disk risks"},
+	{"node_filesystem_size_bytes", "disk risks"},
+	{"kube_resourcequota", "quota risks"},
 	{seriesRestarts, "incident history"},
 }
+
+// missingSeries says what could not be checked because a series is absent.
+func missingSeries(risks string) string { return "series absent: " + risks + " not evaluated" }
 
 // Prom is the Prometheus API the audit reads.
 type Prom interface {
@@ -121,7 +124,7 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 			d.Seen = append(d.Seen, s.Name)
 			continue
 		}
-		d.Gaps = append(d.Gaps, Gap{What: s.Name, Reason: "series absent: " + s.Risks + " not evaluated"})
+		d.Gaps = append(d.Gaps, Gap{What: s.Name, Reason: missingSeries(s.Risks)})
 	}
 	sort.Strings(d.Seen)
 	return d

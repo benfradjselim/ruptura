@@ -217,6 +217,14 @@ texts:
   "the call graph is disabled": "le graphe d'appels est désactivé"
   "workloads and services could not be listed": "les charges et les services n'ont pas pu être listés"
   "the age of the restart history could not be read: only the last termination of each container is known": "l'âge de l'historique des redémarrages n'a pas pu être lu : seul le dernier arrêt de chaque conteneur est connu"
+  "Read the logs of the previous container and fix the startup failure": "Lire les journaux du conteneur précédent et corriger ce qui l'empêche de démarrer"
+  "Find what uses the memory before changing the limit: the real need is unknown": "Trouver ce qui consomme la mémoire avant de changer la limite : le vrai besoin est inconnu"
+  "series absent: memory risks not evaluated": "mesure absente : risques de mémoire non évalués"
+  "series absent: memory limits not evaluated": "mesure absente : limites de mémoire non évaluées"
+  "series absent: disk risks not evaluated": "mesure absente : risques de disque non évalués"
+  "series absent: quota risks not evaluated": "mesure absente : risques de quota non évalués"
+  "series absent: incident history not evaluated": "mesure absente : historique des incidents non évalué"
+  "1 minute": "1 minute"
 
 # patterns gives the French of the sentences that carry values. Each captured
 # group is translated in turn.
@@ -266,7 +274,6 @@ patterns:
   - ['(Route|Ingress) (\S+) sends outside traffic to it', "$1 $2 lui envoie du trafic extérieur"]
   - ['Service (\S+) points to it', "le Service $1 pointe vers elle"]
   - ['API error: (.*)', "erreur de l'API : $1"]
-  - ['series absent: (.*) not evaluated', "mesure absente : non évalué ($1)"]
   - ['range query failed: (.*)', "requête en échec : $1"]
   - ['(\d+) series could not be read or saved in engine storage', "$1 séries n'ont pas pu être lues ou enregistrées"]
   - ['no restart history \((\S+)\): only the last termination of each container is known', "pas d'historique des redémarrages ($1) : seul le dernier arrêt de chaque conteneur est connu"]
