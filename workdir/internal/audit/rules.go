@@ -55,7 +55,8 @@ func Evaluate(c Cluster) (risks, findings []Risk, ongoing []Ongoing) {
 	add(quotaExhausted(c))
 	add(noLimitRange(c))
 	add(pdbBlocksDrain(c))
-	add(nMinusOne(c))
+	add(nodeLoss(c))
+	add(roomForPods(c))
 	return risks, findings, recurrentFailures(c)
 }
 
@@ -426,54 +427,6 @@ func pdbBlocksDrain(c Cluster) []Risk {
 		})
 	}
 	return out
-}
-
-// C2: if the busiest node goes down, its pods no longer fit on the others.
-func nMinusOne(c Cluster) []Risk {
-	var nodes []Node
-	for _, n := range c.Nodes {
-		if !n.Unschedulable {
-			nodes = append(nodes, n)
-		}
-	}
-	if len(nodes) < 2 {
-		return nil
-	}
-	requested := map[string]float64{}
-	movable := map[string]float64{}
-	for _, p := range c.Pods {
-		if p.Phase != "Running" {
-			continue
-		}
-		for _, ct := range p.Containers {
-			requested[p.Node] += ct.MemRequest
-			if p.OwnerKind != "DaemonSet" {
-				movable[p.Node] += ct.MemRequest
-			}
-		}
-	}
-	busiest := nodes[0]
-	for _, n := range nodes[1:] {
-		if requested[n.Name] > requested[busiest.Name] {
-			busiest = n
-		}
-	}
-	var room float64
-	for _, n := range nodes {
-		if n.Name != busiest.Name {
-			room += n.AllocMem - requested[n.Name]
-		}
-	}
-	need := movable[busiest.Name]
-	if need <= room {
-		return nil
-	}
-	return []Risk{{
-		ID: "C2", Level: LevelCluster, Target: "busiest node " + busiest.Name, Card: CardNMinusOne, Severity: SeverityWarning,
-		Summary:  fmt.Sprintf("if %s goes down, %s of memory requests must move but only %s is free on the other nodes", busiest.Name, sizeText(need), sizeText(room)),
-		Evidence: []Evidence{{Query: "pod requests and node allocatable", Value: fmt.Sprintf("%d schedulable nodes", len(nodes))}},
-		Action:   "Add a node or lower requests that exceed real use before the next node failure or upgrade",
-	}}
 }
 
 func sizeText(v float64) string {

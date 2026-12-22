@@ -93,6 +93,9 @@ func parseNode(raw json.RawMessage) (Node, error) {
 		Metadata meta `json:"metadata"`
 		Spec     struct {
 			Unschedulable bool `json:"unschedulable"`
+			Taints        []struct {
+				Effect string `json:"effect"`
+			} `json:"taints"`
 		} `json:"spec"`
 		Status struct {
 			Allocatable map[string]string `json:"allocatable"`
@@ -105,6 +108,9 @@ func parseNode(raw json.RawMessage) (Node, error) {
 		return Node{}, fmt.Errorf("audit: node: %w", err)
 	}
 	n := Node{Name: r.Metadata.Name, AllocMem: quantity(r.Status.Allocatable["memory"]), AllocCPU: quantity(r.Status.Allocatable["cpu"]), Unschedulable: r.Spec.Unschedulable}
+	for _, t := range r.Spec.Taints {
+		n.Tainted = n.Tainted || t.Effect == "NoSchedule" || t.Effect == "NoExecute"
+	}
 	for _, a := range r.Status.Addresses {
 		n.Addresses = append(n.Addresses, a.Address)
 	}

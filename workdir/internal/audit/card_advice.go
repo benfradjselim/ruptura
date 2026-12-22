@@ -63,8 +63,10 @@ func objectAdvice(rule string, s involved) Advice {
 		return Advice{Cause: "Nothing gives new pods a default memory limit", Command: "oc describe limitrange -n " + first, Effect: "New pods get a memory limit; running pods keep theirs until they restart"}
 	case "C1":
 		return Advice{Cause: "The budget asks for every replica to stay up", Command: "oc describe pdb " + name + " -n " + first, Effect: "A node drain or a cluster upgrade can move the pods"}
+	case "C3":
+		return Advice{Cause: "The pods ask for more and more of what the nodes have", Command: "oc describe nodes", Effect: "New pods keep being placed"}
 	case "C2":
-		return Advice{Cause: "The other nodes have too little free memory for these requests", Command: "oc describe node " + strings.TrimPrefix(s.target, "busiest node "), Effect: "The cluster keeps running every pod when one node is lost"}
+		return Advice{Cause: "The other nodes have too little room for these requests", Command: lossCommand(s.target), Effect: "The cluster keeps running every pod when one node is lost"}
 	}
 	return Advice{Cause: causeNotProven, Command: objectCommand(s), Effect: effectGeneric}
 }
@@ -79,4 +81,12 @@ func objectCommand(s involved) string {
 		return "oc get events -A --sort-by=.lastTimestamp"
 	}
 	return s.events()
+}
+
+// lossCommand shows the busiest node, or all of them when none is named.
+func lossCommand(target string) string {
+	if node, ok := strings.CutPrefix(target, "busiest node "); ok {
+		return "oc describe node " + node
+	}
+	return "oc describe nodes"
 }

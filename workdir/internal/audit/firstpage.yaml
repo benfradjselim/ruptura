@@ -11,6 +11,8 @@ problems:
   eviction_node_memory_pressure: {en: "more memory is promised than this server has: programs can be stopped", fr: "plus de mémoire est promise que ce serveur n'en a : des programmes peuvent être arrêtés"}
   resource_quota_exhausted: {en: "its allowance is running out: new deployments will be refused", fr: "son quota se remplit : les nouveaux déploiements seront refusés"}
   namespace_without_limitrange: {en: "new programs start without any memory limit", fr: "les nouveaux programmes démarrent sans limite de mémoire"}
+  node_capacity_cpu: {en: "there is soon no processor left for new programs", fr: "il n'y aura bientôt plus de processeur pour de nouveaux programmes"}
+  node_capacity_memory: {en: "there is soon no memory left for new programs", fr: "il n'y aura bientôt plus de mémoire pour de nouveaux programmes"}
   cluster_n_minus_1_capacity: {en: "if this server fails, the others cannot take over all its work", fr: "si ce serveur tombe, les autres ne peuvent pas reprendre tout son travail"}
   # Engine
   saturation: {en: "its memory keeps rising: it will be stopped when it reaches its limit", fr: "sa mémoire monte sans redescendre : elle sera arrêtée en atteignant sa limite"}
@@ -193,6 +195,10 @@ texts:
   "the image could not be pulled (reason ImagePullBackOff)": "l'image n'a pas pu être téléchargée (ImagePullBackOff)"
   "the image name is not valid (reason InvalidImageName)": "le nom de l'image n'est pas valide (InvalidImageName)"
   "a ConfigMap, a Secret or a key the container needs is missing or not valid (reason CreateContainerConfigError)": "un ConfigMap, un Secret ou une clé manque ou n'est pas valide (CreateContainerConfigError)"
+  "room for new pods (CPU)": "place pour de nouveaux programmes (processeur)"
+  "room for new pods (memory)": "place pour de nouveaux programmes (mémoire)"
+  "Add a node or lower CPU requests that exceed real use, before new pods cannot be placed": "Ajouter un nœud ou baisser les requests CPU supérieures à l'usage réel, avant que de nouveaux pods ne puissent plus être placés"
+  "Add a node or lower memory requests that exceed real use, before new pods cannot be placed": "Ajouter un nœud ou baisser les requests mémoire supérieures à l'usage réel, avant que de nouveaux pods ne puissent plus être placés"
   # Why a slow trend has no date
   "only the second half of the history rises": "seule la seconde moitié de l'historique est en hausse"
   "the second half of the history does not rise": "la seconde moitié de l'historique n'est pas en hausse"
@@ -230,6 +236,7 @@ texts:
   "Find what uses the memory before changing the limit: the real need is unknown": "Trouver ce qui consomme la mémoire avant de changer la limite : le vrai besoin est inconnu"
   "series absent: memory risks not evaluated": "mesure absente : risques de mémoire non évalués"
   "series absent: memory limits not evaluated": "mesure absente : limites de mémoire non évaluées"
+  "series absent: capacity risks not evaluated": "mesure absente : risques de capacité non évalués"
   "series absent: disk risks not evaluated": "mesure absente : risques de disque non évalués"
   "series absent: volume risks not evaluated": "mesure absente : risques de volume non évalués"
   "series absent: quota risks not evaluated": "mesure absente : risques de quota non évalués"
@@ -267,6 +274,9 @@ patterns:
   - ['minAvailable (.+), maxUnavailable (.+), (\d+) of (\d+) healthy, disruptionsAllowed 0', "minAvailable $1, maxUnavailable $2, $3 sur $4 en bonne santé, aucune interruption autorisée"]
   - ['none', 'aucun']
   - ['if (\S+) goes down, (.+) of memory requests must move but only (.+) is free on the other nodes', "$2 de mémoire à déplacer, $3 libres sur les autres nœuds"]
+  - ['if (\S+) goes down, (.+) of CPU requests must move but only (.+) is free on the other nodes', "$2 de processeur à déplacer, $3 libres sur les autres nœuds"]
+  - ['(\S+) cores', '$1 cœurs']
+  - ['pod requests, (.+) on (\d+) nodes?', "requests des pods, $1 sur $2 serveurs"]
   - ['Memory at (\d+)% of its limit', "mémoire à $1 % de sa limite"]
   - ['(\d+) OOM kills, about every (\d+) min', "$1 arrêts par manque de mémoire, environ toutes les $2 min"]
   - ['(\d+) failures, about every (\d+) min', "$1 pannes, environ toutes les $2 min"]

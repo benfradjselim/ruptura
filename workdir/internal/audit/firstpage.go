@@ -161,7 +161,7 @@ func plainTarget(lang, level, target, workload string) string {
 		}
 		return namespace + target
 	}
-	return subject(workload, target)
+	return translate(lang, subject(workload, target))
 }
 
 // datedRisks are the risks with a deadline of every block, the nearest first.

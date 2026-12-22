@@ -27,6 +27,7 @@ var RequiredSeries = []struct {
 }{
 	{"container_memory_working_set_bytes", "memory risks"},
 	{"kube_pod_container_resource_limits", "memory limits"},
+	{"kube_pod_container_resource_requests", "capacity risks"},
 	{"node_filesystem_avail_bytes", "disk risks"},
 	{"node_filesystem_size_bytes", "disk risks"},
 	{"kubelet_volume_stats_capacity_bytes", "volume risks"},

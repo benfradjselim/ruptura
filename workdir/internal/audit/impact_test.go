@@ -37,7 +37,7 @@ func TestMissingLimitDoesNotListTheNeighbours(t *testing.T) {
 
 	_, findings, _ := Evaluate(c)
 
-	if len(findings) != 1 || len(findings[0].Exposed) != 0 {
+	if ids(findings) != "W1:shop/api-rs,C2:loss of a node" || len(findings[0].Exposed) != 0 {
 		t.Fatalf("findings = %+v", findings)
 	}
 }

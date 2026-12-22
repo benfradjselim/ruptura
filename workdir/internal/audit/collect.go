@@ -26,6 +26,7 @@ const (
 const (
 	classContainerMem = "cm"
 	classNodeMem      = "nm"
+	classRequests     = "rq"
 	classDisk         = "du"
 	classVolume       = "pv"
 	classQuota        = "qu"
@@ -43,6 +44,7 @@ type SampleStore interface {
 func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Discovery, now time.Time) (Cluster, []Gap) {
 	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Acknowledged: map[string]string{}, Has: d.Has, PromURL: d.PromURL,
 		Series: Series{ContainerMem: map[string][]failuremodes.Sample{}, NodeMemBytes: map[string][]failuremodes.Sample{},
+			Requests: map[string][]failuremodes.Sample{},
 			DiskUsed: map[string][]failuremodes.Sample{}, VolumeUsed: map[string][]failuremodes.Sample{}, QuotaUsed: map[string][]failuremodes.Sample{}}}
 	gaps := readObjects(ctx, kube, &c)
 	if prom != nil {
@@ -144,6 +146,8 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 			func(l map[string]string) string { return joinLabels(l, "namespace", "pod", "container") }},
 		{"container_memory_working_set_bytes", QueryNodeMem, c.Series.NodeMemBytes,
 			func(l map[string]string) string { return l["node"] }},
+		{"kube_pod_container_resource_requests", QueryRequests, c.Series.Requests,
+			func(l map[string]string) string { return joinLabels(l, "node", "resource") }},
 		{"node_filesystem_avail_bytes", QueryDiskUsed, c.Series.DiskUsed,
 			func(l map[string]string) string {
 				if l["mountpoint"] == "" {
@@ -279,6 +283,7 @@ func mergeOwn(store SampleStore, c *Cluster, now time.Time) []Gap {
 	}{
 		{classContainerMem, c.Series.ContainerMem},
 		{classNodeMem, c.Series.NodeMemBytes},
+		{classRequests, c.Series.Requests},
 		{classDisk, c.Series.DiskUsed},
 		{classVolume, c.Series.VolumeUsed},
 		{classQuota, c.Series.QuotaUsed},

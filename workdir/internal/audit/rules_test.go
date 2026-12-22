@@ -45,8 +45,8 @@ func TestW1NoLimitFindingAndNodeDeadline(t *testing.T) {
 
 	risks, findings, _ := Evaluate(c)
 
-	if len(findings) != 1 || findings[0].ID != "NS2" {
-		t.Fatalf("findings = %s, want NS2 only", ids(findings))
+	if ids(findings) != "NS2:shop,C2:loss of a node" {
+		t.Fatalf("findings = %s, want NS2 and the single node", ids(findings))
 	}
 	if len(risks) != 1 || risks[0].ID != "W1" || risks[0].Calibration != Ready {
 		t.Fatalf("risks = %s, want a ready W1", ids(risks))
@@ -63,7 +63,7 @@ func TestW1WithoutSeriesIsAFinding(t *testing.T) {
 
 	_, findings, _ := Evaluate(c)
 
-	if ids(findings) != "W1:shop/api-rs" {
+	if ids(findings) != "W1:shop/api-rs,C2:loss of a node" {
 		t.Fatalf("findings = %s", ids(findings))
 	}
 }
@@ -297,8 +297,8 @@ func TestC2NMinusOne(t *testing.T) {
 		t.Fatalf("findings = %s", ids(findings))
 	}
 	c.Nodes = c.Nodes[:1]
-	if _, findings, _ = Evaluate(c); len(findings) != 0 {
-		t.Fatalf("single node: want no C2, got %s", ids(findings))
+	if _, findings, _ = Evaluate(c); len(findings) != 1 || findings[0].Severity != SeverityInfo {
+		t.Fatalf("single node: want C2 as information, got %s", ids(findings))
 	}
 }
 
