@@ -11,23 +11,24 @@ import (
 
 // Catalog cards behind each risk.
 const (
-	CardNoMemoryLimit  = "pod-without-memory-limit"
-	CardLimitBelowPeak = "memory-limit-below-peak"
-	CardMemoryToLimit  = "memory-leak-to-oom"
-	CardOOMLoop        = "oom-crash-loop"
-	CardCrashLoop      = "crash-loop"
-	CardDiskFilling    = "node-filesystem-filling"
-	CardOvercommit     = "eviction-node-memory-pressure"
-	CardVolumeFilling  = "persistent-volume-filling"
-	CardQuotaExhausted = "resource-quota-exhausted"
-	CardNoLimitRange   = "namespace-without-limitrange"
-	CardPDBBlocksDrain = "pdb-blocks-drain"
-	CardNMinusOne      = "cluster-n-minus-1-capacity"
-	maxExposed         = 5
-	peakRatio          = 0.9
-	peakQuantile       = 0.99
-	recurrentRestarts  = 3
-	recurrentWithin    = 24 * time.Hour
+	CardNoMemoryLimit     = "pod-without-memory-limit"
+	CardLimitBelowPeak    = "memory-limit-below-peak"
+	CardMemoryToLimit     = "memory-leak-to-oom"
+	CardOOMLoop           = "oom-crash-loop"
+	CardCrashLoop         = "crash-loop"
+	CardDiskFilling       = "node-filesystem-filling"
+	CardOvercommit        = "eviction-node-memory-pressure"
+	CardVolumeFilling     = "persistent-volume-filling"
+	CardQuotaExhausted    = "resource-quota-exhausted"
+	CardNoLimitRange      = "namespace-without-limitrange"
+	CardPDBBlocksDrain    = "pdb-blocks-drain"
+	CardNMinusOne         = "cluster-n-minus-1-capacity"
+	CardCertificateExpiry = "cluster-certificate-expiry"
+	maxExposed            = 5
+	peakRatio             = 0.9
+	peakQuantile          = 0.99
+	recurrentRestarts     = 3
+	recurrentWithin       = 24 * time.Hour
 	// forgottenRestarts marks a failure left alone long enough to pile up
 	// restarts.
 	forgottenRestarts = 10
@@ -57,6 +58,7 @@ func Evaluate(c Cluster) (risks, findings []Risk, ongoing []Ongoing) {
 	add(pdbBlocksDrain(c))
 	add(nodeLoss(c))
 	add(roomForPods(c))
+	add(certificatesExpiring(c))
 	return risks, findings, recurrentFailures(c)
 }
 

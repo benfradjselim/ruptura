@@ -3,8 +3,10 @@ package audit
 import "strings"
 
 const (
-	causeNotProven = "Not proven: the audit sees the failure, not its cause"
-	effectGeneric  = "The failure leaves the next report once its cause is fixed"
+	causeNotProven  = "Not proven: the audit sees the failure, not its cause"
+	effectGeneric   = "The failure leaves the next report once its cause is fixed"
+	causeNotRenewed = "It was not renewed at the usual time; why is not proven"
+	effectRenewed   = "The expiry date moves later and the deadline goes away"
 )
 
 // cardAdvice is the advice on a workload failure other than memory. The action
@@ -65,6 +67,10 @@ func objectAdvice(rule string, s involved) Advice {
 		return Advice{Cause: "The budget asks for every replica to stay up", Command: "oc describe pdb " + name + " -n " + first, Effect: "A node drain or a cluster upgrade can move the pods"}
 	case "C3":
 		return Advice{Cause: "The pods ask for more and more of what the nodes have", Command: "oc describe nodes", Effect: "New pods keep being placed"}
+	case "C4":
+		return Advice{Cause: causeNotRenewed, Command: certificateCommand(s.target), Effect: effectRenewed}
+	case "NS4":
+		return Advice{Cause: causeNotRenewed, Command: "oc describe certificate " + name + " -n " + first, Effect: effectRenewed}
 	case "C2":
 		return Advice{Cause: "The other nodes have too little room for these requests", Command: lossCommand(s.target), Effect: "The cluster keeps running every pod when one node is lost"}
 	}
@@ -89,4 +95,13 @@ func lossCommand(target string) string {
 		return "oc describe node " + node
 	}
 	return "oc describe nodes"
+}
+
+// certificateCommand shows the operators that renew the certificates of
+// OpenShift, or the events of the control plane elsewhere.
+func certificateCommand(target string) string {
+	if target == kubernetesAPICert {
+		return "oc get events -n kube-system --sort-by=.lastTimestamp"
+	}
+	return "oc get clusteroperators kube-apiserver ingress etcd service-ca"
 }

@@ -90,7 +90,7 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 		d.Version = version.GitVersion
 	}
 	if err := kube.Get(ctx, "/apis/route.openshift.io", &json.RawMessage{}); err == nil {
-		d.Platform = "openshift"
+		d.Platform = platformOpenShift
 		d.Cluster = clusterOf(ctx, kube)
 	}
 	for _, kind := range sortedKeys(objectPaths) {

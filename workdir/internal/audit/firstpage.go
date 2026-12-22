@@ -134,7 +134,7 @@ func clusterName(c Coverage) string {
 		return c.Cluster
 	}
 	platform := "Kubernetes"
-	if c.Platform == "openshift" {
+	if c.Platform == platformOpenShift {
 		platform = "OpenShift"
 	}
 	return strings.TrimSpace(platform + " " + c.Version)

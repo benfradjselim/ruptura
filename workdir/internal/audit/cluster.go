@@ -90,6 +90,7 @@ type Cluster struct {
 	Quotas       []Quota
 	PDBs         []PDB
 	Series       Series
+	Certificates []Certificate
 	Has          map[string]bool
 	PromURL      string
 	SeriesDepth  time.Duration

@@ -66,6 +66,7 @@ problems:
   pod_stuck_terminating: {en: "it does not manage to stop", fr: "elle n'arrive pas à s'arrêter"}
   cronjob_not_running: {en: "a scheduled task did not run", fr: "une tâche planifiée n'a pas été lancée"}
   certificate_expiry: {en: "a certificate is about to expire", fr: "un certificat arrive à expiration"}
+  cluster_certificate_expiry: {en: "the certificate was not renewed: it expires soon or has expired", fr: "le certificat n'a pas été renouvelé : il expire bientôt ou a expiré"}
   machine_config_pool_degraded: {en: "the update of the servers is blocked", fr: "la mise à jour des serveurs est bloquée"}
   dependency_call_failures: {en: "its calls to another service fail", fr: "ses appels à un autre service échouent"}
   log_exception_burst: {en: "it reports many more errors than usual", fr: "elle signale beaucoup plus d'erreurs que d'habitude"}
@@ -207,6 +208,20 @@ texts:
   "Clean what the application writes or grow the volume before the deadline": "Nettoyer ce que l'application écrit ou agrandir le volume avant l'échéance"
   "The application keeps writing on this volume without removing old data": "L'application écrit sur ce volume sans supprimer les anciennes données"
   "Volume use levels off and the deadline goes away": "L'usage du volume se stabilise et l'échéance disparaît"
+  # Certificates
+  "certificate of the Kubernetes API": "certificat de l'API Kubernetes"
+  "certificate of the API, inside address": "certificat de l'API, adresse interne"
+  "certificate of the API, outside address": "certificat de l'API, adresse extérieure"
+  "certificate of the application addresses": "certificat des adresses des applications"
+  "internal certificate authority of the services": "autorité de certification interne des services"
+  "certificate authorities of etcd": "autorités de certification d'etcd"
+  "client certificates of the nodes": "certificats utilisés par les serveurs"
+  "server certificates of the nodes": "certificats présentés par les serveurs"
+  "certificates of applications": "certificats des applications"
+  "kept in Secrets, which Ruptura does not read": "conservés dans des Secrets, que Ruptura ne lit pas"
+  "only those of cert-manager are read; the others are kept in Secrets, which Ruptura does not read": "seuls ceux de cert-manager sont lus ; les autres sont dans des Secrets, que Ruptura ne lit pas"
+  "no expiry date in the metrics": "aucune date d'expiration dans les mesures"
+  "Renew the certificate and check its automation": "Renouveler le certificat et vérifier son renouvellement automatique"
   # What could not be checked
   "kubelet_volume_stats_capacity_bytes": "volumes persistants"
   "nodes": "serveurs (nodes)"
@@ -246,6 +261,10 @@ texts:
 # patterns gives the French of the sentences that carry values. Each captured
 # group is translated in turn.
 patterns:
+  - ['expires on (.+)', 'expire le $1']
+  - ['expired on (.+)', 'a expiré le $1']
+  - ['the address did not answer: (.*)', "l'adresse n'a pas répondu : $1"]
+  - ['certificate authority of etcd \((.+)\)', "autorité de certification d'etcd ($1)"]
   - ['(\d+) days', '$1 jours']
   - ['(\d+) hours', '$1 heures']
   - ['(\d+) minutes', '$1 minutes']

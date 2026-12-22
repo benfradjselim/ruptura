@@ -50,6 +50,8 @@ func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Di
 	if prom != nil {
 		gaps = append(gaps, readSeries(ctx, prom, d, &c)...)
 	}
+	certs, unread := readCertificates(ctx, kube, prom, d, c.Nodes, now)
+	c.Certificates, gaps = certs, append(gaps, unread...)
 	quotaFromAPI(&c)
 	if store != nil {
 		gaps = append(gaps, mergeOwn(store, &c, now)...)
