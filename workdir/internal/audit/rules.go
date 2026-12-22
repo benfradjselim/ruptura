@@ -70,18 +70,16 @@ func noMemoryLimit(c Cluster) []Risk {
 	for _, workload := range sortedKeys(byWorkload) {
 		pods := byWorkload[workload]
 		base := Risk{
-			ID: "W1", Level: LevelWorkload, Target: workload, Card: CardNoMemoryLimit,
+			ID: "W1", Level: LevelWorkload, Target: workload, Workload: workload, Card: CardNoMemoryLimit,
 			Severity: SeverityWarning,
 			Summary:  fmt.Sprintf("%d running pod(s) without a memory limit can use all the memory of their node", len(pods)),
 			Evidence: []Evidence{{Query: "pod spec", Value: "no resources.limits.memory on " + pods[0].Ref()}},
 			Action:   "Set a memory limit near the observed peak, or a LimitRange default in the namespace",
 		}
 		if risk, ok := nodeTrend(c, base, pods[0].Node); ok {
-			risk.Exposed = neighbours(c, pods[0])
 			out = append(out, risk)
 			continue
 		}
-		base.Exposed = neighbours(c, pods[0])
 		out = append(out, base)
 	}
 	return out
@@ -120,27 +118,17 @@ func nodeAlloc(c Cluster, name string) float64 {
 	return 0
 }
 
-// neighbours lists the pods sharing a node with p, first evicted first.
-func neighbours(c Cluster, p Pod) []string {
-	var pods []Pod
-	for _, other := range c.Pods {
-		if other.Node == p.Node && other.Ref() != p.Ref() && other.Phase == "Running" {
-			pods = append(pods, other)
-		}
-	}
-	ranked := evictionOrder(c, pods)
-	if len(ranked) > maxExposed {
-		ranked = ranked[:maxExposed]
-	}
-	return ranked
-}
-
 // W2: a memory limit below the peaks seen over the lookback.
 func limitBelowPeak(c Cluster) []Risk {
 	var out []Risk
 	for _, p := range c.Pods {
 		for _, ct := range p.Containers {
 			if ct.MemLimit <= 0 {
+				continue
+			}
+			// Already killed again and again: that is an ongoing failure, and
+			// the hour of a past peak does not date the next kill.
+			if card, _ := recurrent(ct, c.Now); card == CardOOMLoop {
 				continue
 			}
 			key := p.Ref() + "/" + ct.Name
@@ -153,19 +141,19 @@ func limitBelowPeak(c Cluster) []Risk {
 			if ratio < peakRatio || ratio >= 1 {
 				continue
 			}
-			out = append(out, peakRisk(c, key, ct, series, ratio, at))
+			out = append(out, peakRisk(c, p, ct, series, ratio, at))
 		}
 	}
 	return out
 }
 
-func peakRisk(c Cluster, key string, ct Container, series []failuremodes.Sample, ratio float64, peakAt time.Time) Risk {
+func peakRisk(c Cluster, p Pod, ct Container, series []failuremodes.Sample, ratio float64, peakAt time.Time) Risk {
 	history := span(series)
 	risk := Risk{
-		ID: "W2", Level: LevelWorkload, Target: key, Card: CardLimitBelowPeak,
+		ID: "W2", Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Card: CardLimitBelowPeak,
 		Summary:  fmt.Sprintf("peak memory reaches %s of the %s limit: the next peak may be killed", percent(ratio), sizeText(ct.MemLimit)),
 		Evidence: []Evidence{{Query: QueryContainerMem, Value: fmt.Sprintf("p99 %s over %s", percent(ratio), Human(history))}},
-		Action:   fmt.Sprintf("Raise the memory limit above %s, or find what makes the peak", sizeText(ct.MemLimit*ratio*1.2)),
+		Action:   "Find what makes the peak, or size the limit above it",
 		History:  Duration(history),
 	}
 	if history < FloorPeak {
@@ -217,10 +205,10 @@ func memoryToLimit(c Cluster) []Risk {
 				ratios[i] = failuremodes.Sample{At: s.At, Ratio: s.Ratio / ct.MemLimit}
 			}
 			base := Risk{
-				ID: "W3", Level: LevelWorkload, Target: key, Card: CardMemoryToLimit,
+				ID: "W3", Level: LevelWorkload, Target: key, Workload: p.Workload(), Card: CardMemoryToLimit,
 				Summary:  "memory keeps rising towards the " + sizeText(ct.MemLimit) + " limit",
 				Evidence: []Evidence{{Query: QueryContainerMem}},
-				Action:   "Find the leak (heap profile, recent release) or raise the limit before the deadline",
+				Action:   leakAction,
 			}
 			// Under its floor a working set cannot tell a leak from a sawtooth,
 			// so W3 is not listed while it calibrates on history alone.
@@ -243,7 +231,7 @@ func recurrentFailures(c Cluster) []Ongoing {
 				continue
 			}
 			out = append(out, Ongoing{
-				Card: card, Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Kind: "detected",
+				Card: card, Level: LevelWorkload, Target: p.Ref() + "/" + ct.Name, Workload: p.Workload(), Kind: "detected",
 				Evidence:  []string{why},
 				Action:    "Read the last logs and the termination reason, then fix the cause or the limit",
 				Forgotten: ct.Restarts >= forgottenRestarts,

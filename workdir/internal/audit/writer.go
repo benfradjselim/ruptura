@@ -117,6 +117,17 @@ func truncate(r Report, limit int) (Report, bool) {
 	if len(r.Outcomes.Items) > limit {
 		r.Outcomes.Items, truncated = r.Outcomes.Items[:limit], true
 	}
+	if len(r.Incidents.Items) > limit {
+		r.Incidents.Items, truncated = r.Incidents.Items[:limit], true
+	}
+	if len(r.Ruptura.Incidents) > limit {
+		r.Ruptura.Incidents, truncated = r.Ruptura.Incidents[:limit], true
+	}
+	r.Platform.Items = cutRisks(r.Platform.Items)
+	r.Ruptura.Risks, r.Ruptura.Findings = cutRisks(r.Ruptura.Risks), cutRisks(r.Ruptura.Findings)
+	if len(r.Ruptura.Ongoing) > limit {
+		r.Ruptura.Ongoing, truncated = r.Ruptura.Ongoing[:limit], true
+	}
 	r.Changes.New, r.Changes.Resolved = cutKeys(r.Changes.New), cutKeys(r.Changes.Resolved)
 	r.Changes.StillOpen, r.Changes.Calibrated = cutKeys(r.Changes.StillOpen), cutKeys(r.Changes.Calibrated)
 	return r, truncated

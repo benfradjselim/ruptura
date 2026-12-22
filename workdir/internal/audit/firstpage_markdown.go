@@ -1,0 +1,135 @@
+package audit
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// wordSet holds the fixed words of the first page in one language.
+type wordSet struct {
+	title, state, first, evidence, impact, action, known string
+	incidents, times, last, proven, unknownCause         string
+	upcoming, around, forecasts, results, notChecked     string
+	none, nothingToDo, more, colon, semicolon            string
+	unknown, noEvidence, over, andMore, detail           string
+	expected, unread, recent, healthy, unchecked         string
+	noForecasts                                          string
+	failing                                              func(n int, name string) string
+	toHandle                                             func(n int) string
+	states, confidence                                   map[string]string
+}
+
+var pageWords = map[string]wordSet{
+	LangEnglish: {
+		title: "RELIABILITY AUDIT: %s, %s, period covered %s", state: "State", first: "DO FIRST", evidence: "Evidence", impact: "Impact", action: "Action", known: " (already known)",
+		incidents: "INCIDENTS OF THE PERIOD", times: "%d time%s", last: "last", proven: "proven cause", unknownCause: "unknown cause",
+		upcoming: "UPCOMING RISKS", around: "around", forecasts: "FORECAST RELIABILITY", results: "%d predicted / %d missed / %d false alerts over %s", notChecked: "NOT CHECKED",
+		none: "None.", nothingToDo: "Nothing.", more: "and %d more in the detail", colon: ": ", semicolon: "; ",
+		unknown: "unknown", noEvidence: "none given", over: ", over %s", andMore: ", and %d more",
+		detail:   "# Technical detail",
+		expected: "%s is expected to fail around %s", unread: "nothing is seen failing, but this could not be read: %s", recent: "nothing is failing now, but %s failed in the last 24 hours",
+		healthy: "no failure, no dated risk and nothing to correct first", unchecked: "; some checks could not be done, see the end of the page",
+		noForecasts: "first pass: nothing to score yet",
+		failing:     func(n int, name string) string { return fmt.Sprintf("%d failing now, starting with %s", n, name) },
+		toHandle: func(n int) string {
+			return fmt.Sprintf("nothing is failing, %d point%s to correct", n, plural(n))
+		},
+		states:     map[string]string{StateCritical: "critical", StateWatch: "to watch", StateHealthy: "healthy"},
+		confidence: map[string]string{ConfidenceLow: "low confidence", ConfidenceMedium: "medium confidence", ConfidenceHigh: "high confidence", "": "unknown confidence"},
+	},
+	LangFrench: {
+		title: "AUDIT DE FIABILITÉ : %s, %s, période couverte %s", state: "État", first: "À FAIRE EN PREMIER", evidence: "Preuve", impact: "Impact", action: "Action", known: " (déjà connu)",
+		incidents: "INCIDENTS DE LA PÉRIODE", times: "%d fois%.0s", last: "dernier", proven: "cause prouvée", unknownCause: "cause inconnue",
+		upcoming: "RISQUES À VENIR", around: "vers", forecasts: "FIABILITÉ DES PRÉVISIONS", results: "%d prévues / %d ratées / %d fausses alertes sur %s", notChecked: "NON VÉRIFIÉ",
+		none: "Aucun.", nothingToDo: "Rien.", more: "et %d de plus dans le détail", colon: " : ", semicolon: " ; ",
+		unknown: "inconnue", noEvidence: "non fournie", over: ", sur %s", andMore: ", et %d de plus",
+		detail:   "# Détail technique, en anglais",
+		expected: "panne de %s attendue vers %s", unread: "aucune panne visible, mais lecture impossible : %s", recent: "rien n'est en panne en ce moment, mais %s l'a été dans les dernières 24 heures",
+		healthy: "aucune panne, aucun risque daté et rien à corriger en priorité", unchecked: " ; certains contrôles n'ont pas pu être faits, voir en fin de page",
+		noForecasts: "premier passage : rien à compter pour l'instant",
+		failing: func(n int, name string) string {
+			return fmt.Sprintf("%d élément%s en panne en ce moment, à commencer par %s", n, plural(n), name)
+		},
+		toHandle: func(n int) string {
+			return fmt.Sprintf("rien n'est en panne, %d point%s à corriger", n, plural(n))
+		},
+		states:     map[string]string{StateCritical: "critique", StateWatch: "à surveiller", StateHealthy: "sain"},
+		confidence: map[string]string{ConfidenceLow: "confiance faible", ConfidenceMedium: "confiance moyenne", ConfidenceHigh: "confiance élevée", "": "confiance inconnue"},
+	},
+}
+
+// renderFirstPage writes the page in its own language.
+func renderFirstPage(p FirstPage) string {
+	w := pageWords[p.Lang]
+	var b strings.Builder
+	fmt.Fprintf(&b, "# "+w.title+"\n\n", p.Cluster, p.GeneratedAt.UTC().Format(pageTime), periodText(p.Lang, p.Covered))
+	fmt.Fprintf(&b, "**%s%s%s**, %s\n\n", w.state, w.colon, w.states[p.State], p.Reason)
+	renderActions(&b, w, p)
+	section(&b, w, w.incidents, mapped(p.Incidents, func(i PageIncident) string {
+		cause := w.unknownCause
+		if i.CauseProven {
+			cause = w.proven + w.colon + i.Cause
+		}
+		return fmt.Sprintf("%s%s%s, %s, %s %s, %s", i.Target, w.colon, i.Type, fmt.Sprintf(w.times, i.Count, plural(i.Count)), w.last, i.Last.UTC().Format(pageTime), cause)
+	}), p.MoreIncidents)
+	section(&b, w, w.upcoming, mapped(p.Upcoming, func(k PageRisk) string {
+		return fmt.Sprintf("%s%s%s, %s %s, %s", k.Target, w.colon, k.Failure, w.around, k.Date.UTC().Format(pageTime), w.confidence[k.Confidence])
+	}), p.MoreUpcoming)
+	fmt.Fprintf(&b, "## %s\n\n%s\n\n", w.forecasts, forecastText(p))
+	section(&b, w, w.notChecked, mapped(p.NotChecked, func(g Gap) string { return g.What + w.colon + g.Reason }), p.MoreNotChecked)
+	return b.String()
+}
+
+func renderActions(b *strings.Builder, w wordSet, p FirstPage) {
+	fmt.Fprintf(b, "## %s\n\n", w.first)
+	if len(p.Actions) == 0 {
+		b.WriteString(w.nothingToDo + "\n\n")
+		return
+	}
+	for n, a := range p.Actions {
+		known := ""
+		if a.Acknowledged {
+			known = w.known
+		}
+		fmt.Fprintf(b, "%d. **%s**%s%s%s  \n", n+1, a.Target, known, w.colon, a.Problem)
+		fmt.Fprintf(b, "   %s%s%s   %s%s%s  \n", w.evidence, w.colon, a.Evidence, w.impact, w.colon, a.Impact)
+		fmt.Fprintf(b, "   %s%s%s\n", w.action, w.colon, a.Action)
+	}
+	writeMore(b, w, p.MoreActions)
+	b.WriteString("\n")
+}
+
+func section(b *strings.Builder, w wordSet, title string, lines []string, more int) {
+	fmt.Fprintf(b, "## %s\n\n", title)
+	if len(lines) == 0 {
+		b.WriteString(w.none + "\n\n")
+		return
+	}
+	for _, line := range lines {
+		fmt.Fprintf(b, "- %s\n", line)
+	}
+	writeMore(b, w, more)
+	b.WriteString("\n")
+}
+
+func writeMore(b *strings.Builder, w wordSet, more int) {
+	if more > 0 {
+		fmt.Fprintf(b, "\n"+w.more+"\n", more)
+	}
+}
+
+func forecastText(p FirstPage) string {
+	w, f := pageWords[p.Lang], p.Forecasts
+	if f.Period <= 0 {
+		return w.noForecasts
+	}
+	return fmt.Sprintf(w.results, f.Predicted, f.Missed, f.FalseAlerts, periodText(p.Lang, f.Period))
+}
+
+func periodText(lang string, d Duration) string {
+	if d <= 0 {
+		return pageWords[lang].unknown
+	}
+	return translate(lang, Human(time.Duration(d)))
+}

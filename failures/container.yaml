@@ -13,7 +13,7 @@
   predictability: predictable
   predictability_reason: Memory grows toward the container limit; lead time measured against predict_linear in the November 2026 benchmark.
   propagates_to: [callers of the workload]
-  action: Raise the memory limit or fix the leak
+  action: Find the leak first (heap profile, recent release); a higher limit only buys time
   sources: [kubernetes-mixin KubePodCrashLooping, Kubernetes termination reason OOMKilled]
   ruptura: {status: tested, mode: saturation}
   audit:
@@ -38,7 +38,7 @@
   predictability: predictable
   predictability_reason: The growth rate rises toward the limit; lead time measured against predict_linear in the November 2026 benchmark.
   propagates_to: [callers of the workload]
-  action: Raise the memory limit or find what accumulates
+  action: Find what accumulates in memory; a higher limit only buys time
   sources: [Kubernetes termination reason OOMKilled]
   ruptura: {status: tested, mode: saturation}
 
@@ -57,7 +57,7 @@
   predictability: detect_only
   predictability_reason: The jump itself gives no warning; a rhythm of past kills is covered by recurrent-failure.
   propagates_to: [callers of the workload]
-  action: Raise the memory limit or find the request that spikes memory
+  action: Find the request that spikes memory before changing the limit
   sources: [Kubernetes termination reason OOMKilled]
   ruptura: {status: implemented, mode: oom_killed}
 
@@ -76,7 +76,7 @@
   predictability: predictable
   predictability_reason: Kills repeat at a regular interval, so the next one can be forecast.
   propagates_to: [callers of the workload]
-  action: Raise the memory limit or find the memory spike before the next kill
+  action: Find what uses the memory before changing the limit; the real need is unknown
   sources: [kubernetes-mixin KubePodCrashLooping]
   ruptura: {status: implemented, mode: recurrent_failure}
 
@@ -247,7 +247,7 @@
   predictability: detect_only
   predictability_reason: Peaks recur but their height is not a trend; the next peak time is an estimate until proven.
   propagates_to: [callers of the workload]
-  action: Raise the memory limit above the peak, or find what makes the peak
+  action: Find what makes the peak, or size the limit above it
   sources: [kubernetes-mixin KubeContainerWaiting]
   ruptura: {status: planned}
   audit:

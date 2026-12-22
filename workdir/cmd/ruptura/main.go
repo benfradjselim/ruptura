@@ -260,7 +260,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			snapSources.Prometheus = source
 		}
 	}
+	var callGraph func() callgraph.Graph
 	if graph, err := callgraph.New(); err == nil {
+		callGraph = graph.Graph
 		snapSources.Services = serviceNames(graph.Graph)
 		if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 			if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {
@@ -318,7 +320,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			handlers.SetHorizon(parsed)
 		}
 	}
-	if auditor := startAudit(ctx, store, cfg.Port, cfg.APIKey); auditor != nil {
+	if auditor := startAudit(ctx, store, handlers.AllFailures, callGraph); auditor != nil {
 		handlers.SetAudit(auditor)
 	}
 	handlers.SetEdition(cfg.Edition)

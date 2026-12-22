@@ -62,3 +62,101 @@ export interface EngineHealth {
   version?: string;
   uptime_seconds?: number;
 }
+
+/** One query and the value it returned, as evidence of an audit entry. */
+export interface AuditEvidence {
+  query?: string;
+  value: string;
+}
+
+export type AuditLevel = 'workload' | 'node' | 'namespace' | 'cluster';
+
+/** A risk with a deadline, or a configuration finding (never a deadline). */
+export interface AuditRisk {
+  id: string;
+  level: AuditLevel;
+  target: string;
+  card: string;
+  severity: 'critical' | 'warning' | 'info';
+  summary: string;
+  deadline?: string;
+  deadlineEarly?: string;
+  deadlineLate?: string;
+  confidence?: 'low' | 'medium' | 'high';
+  calibration?: 'calibrating' | 'ready';
+  readyAt?: string;
+  history?: string;
+  evidence?: AuditEvidence[];
+  action: string;
+  exposed?: string[];
+}
+
+/** A failure the engine detects now. */
+export interface AuditOngoing {
+  card: string;
+  level: AuditLevel;
+  target: string;
+  kind: string;
+  state?: string;
+  action: string;
+  evidence?: string[];
+  impact?: string[];
+  forgotten?: boolean;
+}
+
+export interface AuditCoverage {
+  platform?: string;
+  version?: string;
+  nodes?: number;
+  prometheus?: string;
+  retention?: string;
+  seen?: string[];
+  notSeen?: { what: string; reason: string }[];
+  calibratedPercent?: number;
+  calibration?: string;
+}
+
+/** The first page of the report, in plain words. */
+export interface AuditFirstPage {
+  cluster: string;
+  generatedAt: string;
+  covered: string;
+  state: 'critical' | 'watch' | 'healthy';
+  reason: string;
+  actions: {
+    target: string;
+    problem: string;
+    evidence: string;
+    impact: string;
+    impactProven: boolean;
+    action: string;
+    command?: string;
+    acknowledged?: boolean;
+  }[];
+  moreActions: number;
+  incidents: { target: string; type: string; count: number; last: string; cause?: string; causeProven: boolean }[];
+  moreIncidents: number;
+  upcoming: { target: string; failure: string; date: string; confidence: string }[];
+  moreUpcoming: number;
+  forecasts: { period: string; predicted: number; missed: number; falseAlerts: number };
+  notChecked: { what: string; reason: string }[];
+  moreNotChecked: number;
+}
+
+/** GET /api/v2/audit/report through the plugin proxy. */
+export interface AuditReport {
+  id: string;
+  type: 'initial' | 'daily' | 'weekly' | 'audit-pass';
+  generatedAt: string;
+  /** Left out by the proxy for a user limited to some namespaces. */
+  firstPage?: AuditFirstPage;
+  coverage: AuditCoverage;
+  historyDepth?: string;
+  ongoing: AuditOngoing[];
+  risks: AuditRisk[];
+  findings: AuditRisk[];
+  changes: { previous?: string; new: string[]; resolved: string[]; stillOpen: string[]; calibrated: string[] };
+  outcomes: { predicted: number; missed: number; notHappened: number };
+  /** Added by the proxy: cluster for a reader of every namespace, else namespaces. */
+  scope?: 'cluster' | 'namespaces';
+}

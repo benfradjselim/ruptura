@@ -194,3 +194,38 @@ func TestPassWithdrawsARecedingDeadline(t *testing.T) {
 		t.Fatalf("second pass: want no deadline, got %s %v", got.Calibration, got.Deadline)
 	}
 }
+
+func TestPass_LatestHasAuditPassType(t *testing.T) {
+	api := newFakeAPI()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	kube := NewKube(srv.URL, "", srv.Client())
+	clock := now
+	store := newMemStore()
+	r := &Runner{Kube: kube, Store: store, Log: nopLog{},
+		Writer: &CRWriter{Kube: kube, Namespace: "ruptura", InstanceName: "main"},
+		Now:    func() time.Time { return clock }}
+	r.restore()
+	r.Pass(context.Background())
+	clock = clock.Add(time.Hour)
+
+	r.Pass(context.Background())
+
+	latest, _ := r.Latest()
+	if latest.Type != TypeAuditPass || !strings.HasPrefix(latest.ID, "pass-") {
+		t.Fatalf("latest pass = %q %q, want type %q", latest.Type, latest.ID, TypeAuditPass)
+	}
+	if len(api.reports) != 1 || len(store.reports) != 1 {
+		t.Fatalf("an audit pass was written: %d objects, %d stored", len(api.reports), len(store.reports))
+	}
+}
+
+func TestCoverage_GapOnce(t *testing.T) {
+	r := &Runner{discovery: Discovery{Gaps: []Gap{{What: "poddisruptionbudgets", Reason: "not readable: missing get/list in the reader ClusterRole"}}}}
+
+	got := r.coverage([]Gap{{What: "poddisruptionbudgets", Reason: "GET /apis/policy/v1/poddisruptionbudgets?limit=500: forbidden by RBAC"}, {What: "resourcequotas", Reason: "timeout"}}, 0)
+
+	if len(got.NotSeen) != 2 || got.NotSeen[0].Reason != "not readable: missing get/list in the reader ClusterRole" || got.NotSeen[1].What != "resourcequotas" {
+		t.Fatalf("notSeen = %+v, want the PDB gap once, as discovery wrote it, and the other gap", got.NotSeen)
+	}
+}

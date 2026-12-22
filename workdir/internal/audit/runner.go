@@ -14,6 +14,7 @@ const (
 	dailyEvery   = 24 * time.Hour
 	weeklyEvery  = 7 * 24 * time.Hour
 	passTimeout  = 10 * time.Minute
+	gapEngine    = "engine failures"
 )
 
 // ReportStore keeps reports, the ledger and the engine's own samples.
@@ -28,6 +29,10 @@ type ReportStore interface {
 // EngineFailures returns what the engine names now: detected failures as
 // ongoing, live forecasts as risks.
 type EngineFailures func(ctx context.Context) ([]Ongoing, []Risk, error)
+
+// ImpactSource returns who a failure of each workload hits, and what could not
+// be read to know it.
+type ImpactSource func(ctx context.Context) (Impacts, []Gap)
 
 // Writer publishes a report, such as a RupturaReport object.
 type Writer interface {
@@ -48,14 +53,18 @@ type Runner struct {
 	PromURL  string
 	Store    ReportStore
 	Engine   EngineFailures
+	Impact   ImpactSource
 	Writer   Writer
 	Log      Logger
 	Now      func() time.Time
 	Discover func(ctx context.Context) Discovery
+	// Namespace is the one the engine runs in.
+	Namespace string
 
 	mu        sync.RWMutex
 	latest    *Report
 	discovery Discovery
+	incidents incidentLog
 	ledger    Ledger
 	written   map[string]*Report
 	pending   map[string][]Outcome
@@ -107,9 +116,10 @@ func (r *Runner) Run(ctx context.Context) {
 func (r *Runner) restore() {
 	r.ledger, r.written, r.pending = NewLedger(), map[string]*Report{}, map[string][]Outcome{}
 	if data, ok, err := r.Store.AuditLedger(); err == nil && ok {
-		var l Ledger
-		if json.Unmarshal(data, &l) == nil && l.Predictions != nil && l.Scored != nil {
+		if l, valid := decodeLedger(data); valid {
 			r.ledger = l
+		} else {
+			r.Log.Info("audit: ledger of an older version dropped, outcomes restart")
 		}
 	}
 	for _, typ := range []string{TypeInitial, TypeDaily, TypeWeekly} {
@@ -135,18 +145,25 @@ func (r *Runner) Pass(ctx context.Context) {
 	if r.Engine != nil {
 		live, forecasts, err := r.Engine(ctx)
 		if err != nil {
-			gaps = append(gaps, Gap{What: "engine failures", Reason: err.Error()})
+			gaps = append(gaps, Gap{What: gapEngine, Reason: err.Error()})
 		}
 		ongoing = dedupe(append(live, ongoing...))
 		risks = append(risks, forecasts...)
 	}
+	var impacts Impacts
+	if r.Impact != nil {
+		known, unread := r.Impact(ctx)
+		impacts, gaps = known, append(gaps, unread...)
+	}
+	past, unread := r.incidents.read(ctx, r.Prom, r.discovery.Has[seriesRestarts], cluster)
+	gaps = append(gaps, unread...)
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
 	typ, previous := r.due(now)
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{PreviousPass: lastPass, ID: reportID(typ, now), Type: typ, Now: now, Coverage: r.coverage(gaps), Ongoing: ongoing, Risks: risks, Findings: findings, Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, len(cluster.Nodes)), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, cluster, ongoing), Previous: previous}
 	report, ledger := Build(in, r.ledger)
 	latest := report
 	r.mu.Lock()
@@ -222,13 +239,28 @@ func (r *Runner) saveLedger() {
 	}
 }
 
-func (r *Runner) coverage(passGaps []Gap) Coverage {
-	d := r.discovery
+func (r *Runner) coverage(passGaps []Gap, nodes int) Coverage {
+	d := r.discovery.after(passGaps, nodes)
 	return Coverage{
-		Platform: d.Platform, Version: d.Version, Nodes: d.Nodes,
+		Platform: d.Platform, Version: d.Version, Cluster: d.Cluster, Nodes: d.Nodes,
 		Prometheus: redactURL(d.PromURL), Retention: d.Retention,
-		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), passGaps...),
+		Seen: append([]string{}, d.Seen...), NotSeen: append(append(append([]Gap{}, d.Gaps...), historyGap(r.Prom != nil, d.Depth)...), newGaps(d.Gaps, passGaps)...),
 	}
+}
+
+// newGaps returns the gaps of a pass that discovery has not already reported.
+func newGaps(known, pass []Gap) []Gap {
+	reported := make(map[string]bool, len(known))
+	for _, g := range known {
+		reported[g.What] = true
+	}
+	out := []Gap{}
+	for _, g := range pass {
+		if !reported[g.What] {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // historyGap says how much history Prometheus holds while it is under a day.
@@ -247,6 +279,25 @@ func newest(reports ...*Report) *Report {
 		}
 	}
 	return out
+}
+
+// passType is the type a report carries: the written type, or TypeAuditPass
+// for a pass that is not written.
+func passType(typ string) string {
+	if typ == "" {
+		return TypeAuditPass
+	}
+	return typ
+}
+
+// missesFailures reports whether a pass could not read what is failing.
+func missesFailures(gaps []Gap) bool {
+	for _, g := range gaps {
+		if g.What == gapEngine || g.What == "pods" {
+			return true
+		}
+	}
+	return false
 }
 
 func reportID(typ string, now time.Time) string {
@@ -268,34 +319,14 @@ func dedupe(in []Ongoing) []Ongoing {
 	return out
 }
 
-func summarize(items []Outcome) Outcomes {
-	out := Outcomes{Items: items}
-	for _, item := range items {
-		switch item.Result {
-		case OutcomePredicted:
-			out.Predicted++
-		case OutcomeMissed:
-			out.Missed++
-		case OutcomeNotHappened:
-			out.NotHappened++
-		}
-	}
-	return out
-}
-
-// ledgerKeep is how long scored predictions and failures stay in the ledger.
+// ledgerKeep is how long scored predictions stay in the ledger.
 const ledgerKeep = 30 * 24 * time.Hour
 
 func pruneLedger(l Ledger, now time.Time) Ledger {
-	out := NewLedger()
+	out := Ledger{Predictions: map[string]Prediction{}, Open: l.Open, Since: l.Since, Results: l.recentResults(now)}
 	for k, p := range l.Predictions {
 		if !p.Scored || now.Sub(p.FirstSeen) < ledgerKeep {
 			out.Predictions[k] = p
-		}
-	}
-	for k, at := range l.Scored {
-		if now.Sub(at) < ledgerKeep {
-			out.Scored[k] = at
 		}
 	}
 	return out

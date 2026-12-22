@@ -92,6 +92,9 @@ type Cluster struct {
 	PromURL      string
 	SeriesDepth  time.Duration
 	ObjectsKnown map[string]bool
+	// Acknowledged holds the note of each object acknowledged by its owner,
+	// keyed by ackKey.
+	Acknowledged map[string]string
 }
 
 // Series holds the time series of one pass, keyed by target. Values are ratios

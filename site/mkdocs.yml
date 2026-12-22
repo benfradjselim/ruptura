@@ -36,6 +36,7 @@ nav:
   - Disconnected install: install-disconnected.md
   - RupturaInstance: rupturainstance.md
   - Failure modes: failures.md
+  - Reliability audit: reliability-audit.md
   - How Ruptura decides: design.md
   - Open source and Autopilot: open-source-and-autopilot.md
   - Alerting: alerting.md

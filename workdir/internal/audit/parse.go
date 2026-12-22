@@ -8,8 +8,9 @@ import (
 )
 
 type meta struct {
-	Name            string `json:"name"`
-	Namespace       string `json:"namespace"`
+	Name            string            `json:"name"`
+	Namespace       string            `json:"namespace"`
+	Annotations     map[string]string `json:"annotations"`
 	OwnerReferences []struct {
 		Kind string `json:"kind"`
 		Name string `json:"name"`
@@ -59,7 +60,7 @@ func parsePod(raw json.RawMessage) (Pod, error) {
 	p := Pod{Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, Node: r.Spec.NodeName, Phase: r.Status.Phase, QoS: r.Status.QOSClass}
 	if len(r.Metadata.OwnerReferences) > 0 {
 		owner := r.Metadata.OwnerReferences[0]
-		p.Owner, p.OwnerKind = workloadName(owner.Kind, owner.Name), owner.Kind
+		p.Owner, p.OwnerKind = ownerOf(owner.Kind, owner.Name)
 	}
 	statuses := map[string]int{}
 	for i, s := range r.Status.ContainerStatuses {

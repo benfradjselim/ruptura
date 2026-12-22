@@ -27,7 +27,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: A predictive audit report written by a Ruptura engine. Created and pruned by the engine; the 30 newest are kept per instance.
+          description: A reliability audit report written by a Ruptura engine. Created and pruned by the engine; the 30 newest are kept per instance.
           properties:
             apiVersion: {type: string}
             kind: {type: string}
@@ -46,6 +46,9 @@ spec:
               type: object
               description: The report. Lists hold at most 50 entries; fullReport is the engine API path of the full report.
               properties:
+                schemaVersion:
+                  type: string
+                  description: Version of the report format. The minor number grows when a field is added, the major one when a field changes or goes.
                 generatedAt: {type: string, format: date-time}
                 historyDepth: {type: string}
                 truncated: {type: boolean}
@@ -84,3 +87,25 @@ spec:
                 outcomes:
                   type: object
                   x-kubernetes-preserve-unknown-fields: true
+                platform:
+                  type: object
+                  description: Configuration findings on the platform, counted per rule. They are not priorities.
+                  x-kubernetes-preserve-unknown-fields: true
+                ruptura:
+                  type: object
+                  description: What the audit finds on Ruptura itself.
+                  x-kubernetes-preserve-unknown-fields: true
+                incidents:
+                  type: object
+                  description: Failures of the period really covered, one entry per workload and type.
+                  x-kubernetes-preserve-unknown-fields: true
+                firstPage:
+                  type: object
+                  description: One page in plain words, what to do first, incidents, upcoming risks, forecast results and what was not checked.
+                  x-kubernetes-preserve-unknown-fields: true
+                countsByScope:
+                  type: object
+                  description: Risks and findings, counted by scope (platform or tenant) then rule.
+                  additionalProperties:
+                    type: object
+                    additionalProperties: {type: integer}

@@ -21,6 +21,7 @@ var now = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 type fakeAPI struct {
 	mu        sync.Mutex
 	lists     map[string]string
+	objects   map[string]string
 	forbidden map[string]bool
 	reports   map[string]map[string]any
 	created   int
@@ -36,9 +37,12 @@ func newFakeAPI() *fakeAPI {
 		                  {"metadata":{"name":"db-0","namespace":"shop","ownerReferences":[{"kind":"StatefulSet","name":"db"}]},
 		                   "spec":{"nodeName":"n2","containers":[{"name":"db","resources":{"limits":{"memory":"1Gi"},"requests":{"memory":"1Gi"}}}]},
 		                   "status":{"phase":"Running","qosClass":"Guaranteed","containerStatuses":[{"name":"db","restartCount":5,"state":{"waiting":{"reason":"CrashLoopBackOff"}},"lastState":{"terminated":{"reason":"OOMKilled","finishedAt":"2026-12-16T11:00:00Z"}}}]}}]`,
-		"/api/v1/namespaces":     `[{"metadata":{"name":"shop"}},{"metadata":{"name":"default"}}]`,
-		"/api/v1/resourcequotas": `[{"metadata":{"name":"compute","namespace":"shop"},"status":{"hard":{"pods":"10"},"used":{"pods":"7"}}}]`,
-		"/api/v1/limitranges":    `[]`,
+		"/api/v1/namespaces":         `[{"metadata":{"name":"shop"}},{"metadata":{"name":"default"}}]`,
+		"/api/v1/resourcequotas":     `[{"metadata":{"name":"compute","namespace":"shop"},"status":{"hard":{"pods":"10"},"used":{"pods":"7"}}}]`,
+		"/api/v1/limitranges":        `[]`,
+		"/apis/apps/v1/deployments":  `[]`,
+		"/apis/apps/v1/statefulsets": `[]`,
+		"/apis/apps/v1/daemonsets":   `[]`,
 		"/apis/policy/v1/poddisruptionbudgets": `[{"metadata":{"name":"db","namespace":"shop"},"spec":{"maxUnavailable":0},
 		                   "status":{"expectedPods":1,"currentHealthy":1,"disruptionsAllowed":0}}]`,
 		"/api/v1/services": `[{"metadata":{"name":"prometheus-operated","namespace":"monitoring"},"spec":{"ports":[{"name":"web","port":9090}]}},
@@ -58,6 +62,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"gitVersion":"v1.31.0"}`)
 	case strings.HasPrefix(r.URL.Path, "/apis/ruptura.io/"):
 		f.reportsAPI(w, r)
+	case f.objects[r.URL.Path] != "":
+		fmt.Fprint(w, f.objects[r.URL.Path])
 	case f.lists[r.URL.Path] != "":
 		fmt.Fprintf(w, `{"metadata":{},"items":%s}`, f.lists[r.URL.Path])
 	default:
@@ -174,9 +180,6 @@ func TestQuantityAndWorkloadName(t *testing.T) {
 			t.Errorf("quantity(%q) = %v, want %v", in, got, want)
 		}
 	}
-	if workloadName("ReplicaSet", "api-7d9f") != "api" || workloadName("StatefulSet", "db") != "db" {
-		t.Fatal("workloadName")
-	}
 }
 
 // stepProm holds up samples from first on: its coarse answer is rounded to the
@@ -223,4 +226,12 @@ func TestDepthBeforeTheFirstWholeHour(t *testing.T) {
 	if got != 30*time.Minute {
 		t.Fatalf("depth = %s, want 30m0s", got)
 	}
+}
+
+// discoverWith runs a discovery without Prometheus against the API.
+func discoverWith(t *testing.T, api *fakeAPI) Discovery {
+	t.Helper()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	return Discover(context.Background(), NewKube(srv.URL, "", srv.Client()), nil, "", now)
 }

@@ -130,10 +130,13 @@ func TestTracker_ObserveUnlimited(t *testing.T) {
 			ceiling = 420 * benchMiB // the hourly refresh moved the ceiling
 		}
 		tr.ObserveUnlimited(workload, pod, at, (100+4*float64(i)/2)*benchMiB, ceiling, "7-day P99 + 20%", 0)
-		last, found = tr.Worst(workload, at)
+		last, found = tr.Unusual(workload, at)
+		if est, ok := tr.Worst(workload, at); ok {
+			t.Fatalf("Worst = %+v, want no failure: nothing kills the pod", est)
+		}
 	}
 	if !found || last.Mode != ModeMemoryBeyondUsual {
-		t.Fatalf("Worst = %+v %v, want memory_beyond_usual", last, found)
+		t.Fatalf("Unusual = %+v %v, want memory_beyond_usual", last, found)
 	}
 	if last.Ceiling != 420*benchMiB || last.CeilingSource != "7-day P99 + 20%" {
 		t.Fatalf("ceiling %v from %q", last.Ceiling, last.CeilingSource)

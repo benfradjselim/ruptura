@@ -42,7 +42,7 @@ func (t *Tracker) Closest(now time.Time, n int) []Watched {
 	}
 	var all []candidate
 	for pod, state := range t.pods {
-		if state.detector == nil || now.Sub(state.seen) > estimateMaxAge || len(state.detector.points) == 0 {
+		if state.detector == nil || now.Sub(state.read) > estimateMaxAge || len(state.detector.points) == 0 {
 			continue
 		}
 		points := state.detector.points

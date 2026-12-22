@@ -7,6 +7,7 @@
   import CallGraph    from './pages/CallGraph.svelte'
   import Infra        from './pages/Infra.svelte'
   import Orgs         from './pages/Orgs.svelte'
+  import Audit        from './pages/Audit.svelte'
   import { api }      from './lib/api.js'
   import DemoBanner   from './lib/components/DemoBanner.svelte'
   import { onMount } from 'svelte'
@@ -15,6 +16,7 @@
   const HOME_PAGE = 'failures'
   const PRIMARY_NAV = [
     { id: 'failures', label: 'Rupture Horizon' },
+    { id: 'audit', label: 'Audit' },
     { id: 'callgraph', label: 'Call graph' },
     { id: 'fleet', label: 'Fleet' },
     { id: 'infra', label: 'Infra' },
@@ -117,6 +119,8 @@
       <DemoBanner />
       {#if $currentPage === 'failures'}
         <Failures />
+      {:else if $currentPage === 'audit'}
+        <Audit />
       {:else if $currentPage === 'callgraph'}
         <CallGraph />
       {:else if $currentPage === 'fleet'}

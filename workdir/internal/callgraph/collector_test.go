@@ -78,3 +78,27 @@ func TestListFollowsPages(t *testing.T) {
 		t.Errorf("got %d items, err %v", count, err)
 	}
 }
+
+func TestRefreshSaysWhatIsRefusedNotWhatIsAbsent(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/apis/route.openshift.io/v1/routes":
+			w.WriteHeader(http.StatusForbidden)
+		case "/apis/networking.k8s.io/v1/ingresses":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			_, _ = w.Write([]byte(empty))
+		}
+	}))
+	t.Cleanup(server.Close)
+	c := &Collector{apiBase: server.URL, client: server.Client()}
+
+	if err := c.refresh(context.Background()); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+
+	got := c.Graph()
+	if len(got.Unread) != 1 || got.Unread["routes"] == "" || got.BuiltAt.IsZero() {
+		t.Fatalf("unread = %v, built at %v", got.Unread, got.BuiltAt)
+	}
+}

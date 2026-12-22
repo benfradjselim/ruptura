@@ -2,7 +2,7 @@ package main
 
 import "fmt"
 
-// The engine writes its predictive audit as RupturaReport objects in its own
+// The engine writes its reliability audit as RupturaReport objects in its own
 // namespace. This Role is the only write access it has in the cluster.
 
 func reportsRoleName(name string) string { return fmt.Sprintf("ruptura-%s-reports", name) }

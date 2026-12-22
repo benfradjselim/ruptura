@@ -11,6 +11,12 @@ export function setToken(t) {
 
 export function getToken() { return _token }
 
+// The engine answers errors as {"error": "text"}; some routes nest a message.
+function errorText(json, res) {
+  if (typeof json?.error === 'string' && json.error) return json.error
+  return json?.error?.message || res.statusText
+}
+
 async function req(method, path, body) {
   const headers = { 'Content-Type': 'application/json' }
   if (_token) headers['Authorization'] = 'Bearer ' + _token
@@ -20,8 +26,20 @@ async function req(method, path, body) {
     body: body != null ? JSON.stringify(body) : undefined,
   })
   const json = await res.json().catch(() => ({}))
-  if (!res.ok) throw Object.assign(new Error(json?.error?.message || res.statusText), { status: res.status, json })
+  if (!res.ok) throw Object.assign(new Error(errorText(json, res)), { status: res.status, json })
   return json
+}
+
+// Reads a text answer, such as the Markdown export of the audit.
+async function reqText(path) {
+  const headers = {}
+  if (_token) headers['Authorization'] = 'Bearer ' + _token
+  const res = await fetch(BASE + path, { headers })
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}))
+    throw Object.assign(new Error(errorText(json, res)), { status: res.status, json })
+  }
+  return res.text()
 }
 
 export const api = {
@@ -44,6 +62,10 @@ export const api = {
   trackRecord:    () => req('GET', '/track-record'),
   coverage:       () => req('GET', '/coverage'),
   eventHistory:   () => req('GET', '/event-history'),
+
+  // ── Reliability audit (read only) ───────────────────────────────────────────
+  auditReport:   () => req('GET', '/audit/report'),
+  auditMarkdown: () => reqText('/audit/report.md'),
 
   // ── Orgs ───────────────────────────────────────────────────────────────────
   orgs:       ()         => req('GET', '/orgs'),

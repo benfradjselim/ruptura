@@ -6,42 +6,58 @@ import (
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/telemetry"
 )
 
-func TestMemoryBeyondUsual_NeverCriticalNorOOM(t *testing.T) {
-	est := failuremodes.Estimate{Mode: failuremodes.ModeMemoryBeyondUsual, Pod: "shop/cache-1", ETF: 3 * time.Minute, Usage: 0.95,
-		Ceiling: 600 * 1024 * 1024, CeilingSource: "7-day P99 + 20%"}
-	tests := []struct {
-		name, state, want string
-		etf               time.Duration
-	}{
-		{"imminent stays degraded", "healthy", "degraded", 3 * time.Minute},
-		{"critical is kept", "critical", "critical", 3 * time.Minute},
-		{"far beyond the horizon is ignored", "healthy", "healthy", 48 * time.Hour},
-	}
-	for _, tt := range tests {
-		e := est
-		e.ETF = tt.etf
-		if state, _ := applyEstimate(tt.state, 0, e, degradedETF); state != tt.want {
-			t.Errorf("%s: state = %q, want %q", tt.name, state, tt.want)
-		}
-	}
-	if reportedEstimate(failuremodes.Estimate{Mode: failuremodes.ModeMemoryBeyondUsual, ETF: 48 * time.Hour}, degradedETF) != nil {
-		t.Error("a ceiling two days away is reported")
-	}
+// unusualSource is a failure source that also knows an unusual workload.
+type unusualSource struct {
+	fakeSource
+	unusual map[string]failuremodes.Estimate
+}
 
-	result := failureResult("shop/Deployment/cache", "degraded", &est, false)
-	if result.FailureMode != "memory_beyond_usual" || result.Kind != failureKindPredicted || result.ETASeconds != 180 {
-		t.Fatalf("result = %+v", result)
+func (u unusualSource) Unusual(w string, _ time.Time) (failuremodes.Estimate, bool) {
+	est, ok := u.unusual[w]
+	return est, ok
+}
+
+func TestFleet_MemoryBeyondUsualIsInformation(t *testing.T) {
+	cache := failuremodes.Estimate{Mode: failuremodes.ModeMemoryBeyondUsual, Pod: "shop/cache-1", ETF: 3 * time.Minute, Usage: 0.95,
+		Ceiling: 600 * 1024 * 1024, CeilingSource: "7-day P99 + 20%"}
+	far := cache
+	far.ETF = 48 * time.Hour
+	h := New(nil, nil, telemetry.NewRegistry("test"), telemetry.NewHealthChecker(), "key")
+	h.SetFailureModes(unusualSource{
+		fakeSource: fakeSource{workloads: []string{"shop/Deployment/cache", "shop/Deployment/web"}},
+		unusual:    map[string]failuremodes.Estimate{"shop/Deployment/cache": cache, "shop/Deployment/web": far},
+	})
+
+	got := fleetOf(t, h)
+
+	if got.HealthyHosts != 2 {
+		t.Fatalf("fleet = %+v, want both workloads healthy", got)
 	}
-	text := strings.Join(append(result.Evidence, result.RecommendedAction), " | ")
+	byName := map[string]fleetHost{}
+	for _, host := range got.Hosts {
+		if host.Failure != nil || host.Risk != 0 || host.ETFSeconds != 0 {
+			t.Errorf("%s: %+v, want no failure, risk or deadline", host.Host, host)
+		}
+		byName[host.Host] = host
+	}
+	if notice := byName["shop/Deployment/web"].Notice; notice != nil {
+		t.Errorf("a level two days away is reported: %+v", notice)
+	}
+	notice := byName["shop/Deployment/cache"].Notice
+	if notice == nil || notice.Mode != "memory_beyond_usual" || notice.Pod != "shop/cache-1" {
+		t.Fatalf("notice = %+v", notice)
+	}
+	text := strings.Join(append(notice.Evidence, notice.Suggestion), " | ")
 	for _, want := range []string{"No memory limit set", "600 MiB", "7-day P99 + 20%", "Set a memory limit"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in %q", want, text)
 		}
 	}
-	if strings.Contains(strings.ToLower(text), "oom") || strings.Contains(text, "killed") {
-		t.Errorf("text announces a kill: %q", text)
+	if len(h.Failures()) != 0 {
+		t.Error("an unusual memory level is listed as a failure")
 	}
 }
 
