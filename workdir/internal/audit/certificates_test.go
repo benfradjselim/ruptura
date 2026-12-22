@@ -230,3 +230,12 @@ func TestCertificateRisk_OnTheFrenchFirstPage(t *testing.T) {
 		}
 	}
 }
+
+func TestCertificate_CertManagerWithoutARenewalDateHasAShorterNotice(t *testing.T) {
+	for days, want := range map[time.Duration]bool{20: false, 14: true} {
+		c := Certificate{Name: "shop/shop-tls", Level: LevelNamespace, Expires: now.Add(days * day), Source: QueryCertManager}
+		if got := c.closeToExpiry(now); got != want {
+			t.Errorf("%d days left: risk = %v, want %v", days, got, want)
+		}
+	}
+}

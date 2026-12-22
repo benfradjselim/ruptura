@@ -20,6 +20,9 @@ const (
 	// life, so that a renewal still ahead is not a risk.
 	certificateNotice = 30 * 24 * time.Hour
 	lifetimeShare     = 5
+	// certManagerNotice applies when its renewal date is unknown: cert-manager
+	// renews a 90-day certificate 30 days before its expiry.
+	certManagerNotice = 14 * 24 * time.Hour
 	// certificateUrgent is the horizon of the certificate cards of the engine.
 	certificateUrgent = 48 * time.Hour
 	// maxListedCertificates bounds the list of expiry dates of a report.
@@ -268,6 +271,9 @@ func (c Certificate) closeToExpiry(now time.Time) bool {
 		return false
 	}
 	notice := certificateNotice
+	if c.Source == QueryCertManager {
+		notice = certManagerNotice
+	}
 	if c.Lifetime > 0 {
 		notice = min(notice, c.Lifetime/lifetimeShare)
 	}
