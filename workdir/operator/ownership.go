@@ -48,7 +48,7 @@ func claim(c *k8sClient, inst RupturaInstance, now time.Time) (string, error) {
 	if isNotFound(err) {
 		lease = Lease{APIVersion: "coordination.k8s.io/v1", Kind: "Lease",
 			Metadata: ObjectMeta{Name: leaseName(name), Namespace: ns, Labels: map[string]string{managedByLabel: "ruptura-operator", instanceLabel: name}}}
-		return claimResult(c.send("POST", leasesPath(ns), held(lease, c.ns, now)))
+		return claimResult(c.send("POST", leasesPath(ns), held(lease, inst, c.ns, now)))
 	}
 	if err != nil {
 		return "", err
@@ -56,10 +56,11 @@ func claim(c *k8sClient, inst RupturaInstance, now time.Time) (string, error) {
 	if holder := lease.Spec.HolderIdentity; holder != "" && holder != c.ns && !expired(lease.Spec, now) {
 		return holder, nil
 	}
-	return claimResult(c.send("PUT", leasePath(ns, name), held(lease, c.ns, now)))
+	return claimResult(c.send("PUT", leasePath(ns, name), held(lease, inst, c.ns, now)))
 }
 
-func held(lease Lease, identity string, now time.Time) Lease {
+func held(lease Lease, inst RupturaInstance, identity string, now time.Time) Lease {
+	lease.Metadata.OwnerReferences = instanceOwner(inst)
 	lease.Spec = LeaseSpec{HolderIdentity: identity, LeaseDurationSeconds: int32(leaseDuration.Seconds()),
 		RenewTime: now.UTC().Format("2006-01-02T15:04:05.000000Z07:00")}
 	return lease
