@@ -32,10 +32,10 @@ spec:
 
 | Field | Values | Default | Effect |
 |---|---|---|---|
-| `level.scope` | `pod`, `workload`, `namespace` | `workload` | How results are reported. Other values in the schema are planned and refused for now. |
+| `level.scope` | `pod`, `workload`, `namespace` | `workload` | How results are reported in `/api/v2/failures`: per pod, per workload or per namespace. It does not change which failures are watched. Other values in the schema are planned and refused for now. |
 | `level.selector.matchLabels` | labels | none | Only workloads with these labels are reported and alerted. |
 | `level.namespaceSelector.matchLabels` | labels | none | Only namespaces with these labels are reported and alerted, for example `ruptura.io/enabled: "true"` with `oc label namespace shop ruptura.io/enabled=true`. Empty watches every namespace. |
-| `input.profile` | `minimal`, `standard`, `node` | `standard` | How much telemetry is collected. `node` adds the node agent's readings. `deep` is accepted as the former name of `node`. `full` is planned. |
+| `input.profile` | `minimal`, `standard`, `node` | `standard` | Which Prometheus metrics are read: `minimal` reads what the core forecasts need, `standard` adds CPU, network, disk and requests, `node` also deploys the node agent. `deep` is accepted as the former name of `node`. `full` is in the schema but refused. The profile does not turn logs or traces on or off: the OTLP receiver always accepts them. |
 | `input.prometheus.url` | `http` or `https` URL | OpenShift: the cluster Thanos querier. Kubernetes: none | Prometheus compatible query endpoint. Without it only `crash_loop` is reported. |
 | `analysis.sensitivity` | `conservative`, `balanced`, `aggressive` | `balanced` | How early forecasts warn. |
 | `analysis.horizon` | duration | `30m` | How far ahead forecasts look. |
@@ -53,6 +53,17 @@ spec:
 | `output.mcp.enabled` | `true`, `false` | `false` | Deploy the read-only [MCP server](mcp.md) for AI assistants as `<name>-mcp`, with a generated client token in the Secret `<name>-mcp-token`. |
 | `apiKeyRef` | Secret name | generated | Secret holding the API key under `api-key`. |
 | `resources` | requests and limits | 100m and 128Mi, 1 CPU and 512Mi | Engine resources. |
+
+## Changes planned in 8.11
+
+These are decided but not in this release; the table above describes 8.10.1.
+
+- `input.profile`: `minimal` reads metrics, Kubernetes events and configuration; `standard` adds logs; `deep` adds traces and profiling and belongs to the paid edition.
+- `deep` is no longer accepted as a name for `node`: the open source operator refuses it with an explicit status condition.
+- `full` is removed from the schema.
+- The node agent is deployed when the `node` level is active, not by the profile.
+- `level.scope` selects the failures that are watched; `/api/v2/failures` shows only the active levels. `node` and `cluster` become accepted scopes.
+- `input.logs`: a list of log sources, each with a `type` (`otlp`, `vector` or `json`) and its own service account.
 
 ## Prometheus with TLS and authentication
 
