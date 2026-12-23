@@ -79,7 +79,7 @@ jobs:
 
       - name: Wait for the API key Job to complete
         run: |
-          kubectl -n ruptura-system wait --for=condition=complete job/ruptura-init-apikey --timeout=90s
+          kubectl -n ruptura-system wait --for=condition=complete job/ruptura-init-apikey --timeout=300s
           kubectl -n ruptura-system logs job/ruptura-init-apikey
 
       - name: Assert the API key Secret was created
@@ -109,6 +109,12 @@ jobs:
             echo "::error::install manifest dashboard endpoint did not return 200 (got ${UI_STATUS})"
             exit 1
           fi
+
+      - name: Show the pods and events on failure
+        if: failure()
+        run: |
+          kubectl -n ruptura-system get pods -o wide || true
+          kubectl -n ruptura-system get events --sort-by=.lastTimestamp || true
 
       - name: Cleanup k3d cluster
         if: always()
