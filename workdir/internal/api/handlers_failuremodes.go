@@ -16,14 +16,6 @@ const (
 	// conditionRisk is the risk of a condition that is already happening.
 	conditionRisk = 5.0
 	maxRisk       = 10.0
-
-	// restartWindow is the period in which restarts count as active instability.
-	restartWindow = 30 * time.Minute
-
-	// recentCrashLoopRestarts is the restart count in restartWindow that marks a
-	// crash loop. Kubernetes backoff limits a looping pod to about one restart
-	// every five minutes.
-	recentCrashLoopRestarts = 3
 )
 
 // FailureEstimates answers the current time to failure of a workload.
@@ -73,7 +65,7 @@ func (h *Handlers) stateRestarts(workload string, lifetime int) int {
 		return lifetime
 	}
 	now := time.Now()
-	if h.failureModes.RecentRestarts(workload, now, restartWindow) >= recentCrashLoopRestarts {
+	if h.failureModes.RecentRestarts(workload, now, failuremodes.CrashLoopWindow) >= failuremodes.CrashLoopRestarts {
 		return crashLoopRestartThreshold
 	}
 	if source, ok := h.failureModes.(CrashBackOffSource); ok && source.CrashBackOff(workload, now) {

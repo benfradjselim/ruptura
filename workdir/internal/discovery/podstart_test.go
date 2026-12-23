@@ -35,6 +35,8 @@ func TestPodStart_FromStatus(t *testing.T) {
 			failuremodes.PodStart{State: failuremodes.PodPresent, Scheduled: true, Containers: []failuremodes.ContainerStart{{At: at}}}},
 		{"init container", podJSON("p", "", node, `{"phase":"Pending","initContainerStatuses":[{"state":{"running":{"startedAt":"2026-12-22T12:00:00Z"}}}],"containerStatuses":[{"state":{"waiting":{}}}]}`),
 			failuremodes.PodStart{State: failuremodes.PodPresent, Scheduled: true, Init: []failuremodes.ContainerStart{{Running: true, At: at}}, Containers: []failuremodes.ContainerStart{{}}}},
+		{"ready after restarts", podJSON("p", `,"creationTimestamp":"2026-12-22T11:00:00Z"`, node, `{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":2,"state":{"running":{"startedAt":"2026-12-22T12:00:00Z"}}}]}`),
+			failuremodes.PodStart{State: failuremodes.PodPresent, Created: at.Add(-time.Hour), Scheduled: true, Containers: []failuremodes.ContainerStart{{Running: true, At: at, Ready: true, Restarts: 2}}}},
 		{"no phase", podJSON("p", "", node, `{}`), failuremodes.PodStart{State: failuremodes.PodUnreadable}},
 		{"node lost", podJSON("p", "", node, `{"phase":"Unknown"}`), failuremodes.PodStart{State: failuremodes.PodUnreadable}},
 		{"terminating", podJSON("p", `,"deletionTimestamp":"2026-12-22T12:00:00Z"`, node, `{"phase":"Running"}`), failuremodes.PodStart{State: failuremodes.PodGone}},

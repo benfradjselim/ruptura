@@ -61,6 +61,7 @@ type k8sPod struct {
 		Name              string `json:"name"`
 		Namespace         string `json:"namespace"`
 		ResourceVersion   string `json:"resourceVersion"`
+		CreationTimestamp string `json:"creationTimestamp"`
 		DeletionTimestamp string `json:"deletionTimestamp"`
 		OwnerReferences   []struct {
 			Kind string `json:"kind"`
@@ -78,7 +79,8 @@ type k8sPod struct {
 }
 
 type k8sContainerStatus struct {
-	RestartCount int `json:"restartCount"`
+	Ready        bool `json:"ready"`
+	RestartCount int  `json:"restartCount"`
 	State        struct {
 		Running    k8sContainerRun `json:"running"`
 		Terminated k8sContainerRun `json:"terminated"`
@@ -180,14 +182,16 @@ func podStart(p k8sPod) failuremodes.PodStart {
 	if p.Status.Phase == "" || p.Status.Phase == "Unknown" {
 		return failuremodes.PodStart{State: failuremodes.PodUnreadable}
 	}
-	return failuremodes.PodStart{State: failuremodes.PodPresent, Scheduled: p.Spec.NodeName != "",
+	// An unreadable time is the zero time: the pod then counts as an old one.
+	created, _ := time.Parse(time.RFC3339, p.Metadata.CreationTimestamp)
+	return failuremodes.PodStart{State: failuremodes.PodPresent, Created: created, Scheduled: p.Spec.NodeName != "",
 		Init: containerStarts(p.Status.InitContainerStatuses), Containers: containerStarts(p.Status.ContainerStatuses)}
 }
 
 func containerStarts(statuses []k8sContainerStatus) []failuremodes.ContainerStart {
 	var out []failuremodes.ContainerStart
 	for _, s := range statuses {
-		start := failuremodes.ContainerStart{Running: s.State.Running.StartedAt != ""}
+		start := failuremodes.ContainerStart{Running: s.State.Running.StartedAt != "", Ready: s.Ready, Restarts: s.RestartCount}
 		for _, run := range []k8sContainerRun{s.State.Running, s.State.Terminated, s.LastState.Terminated} {
 			// An absent time is the zero time: that run never was.
 			if at, err := time.Parse(time.RFC3339, run.StartedAt); err == nil && at.After(start.At) {

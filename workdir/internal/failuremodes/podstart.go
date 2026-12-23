@@ -17,11 +17,13 @@ const (
 	PodPresent
 )
 
-// ContainerStart is whether a container runs and when it last started, zero
-// when it never did.
+// ContainerStart is whether a container runs, when it last started, zero when
+// it never did, whether it is ready and how often it restarted.
 type ContainerStart struct {
-	Running bool
-	At      time.Time
+	Running  bool
+	At       time.Time
+	Ready    bool
+	Restarts int
 }
 
 func (c ContainerStart) startedSince(at time.Time) bool {
@@ -31,6 +33,7 @@ func (c ContainerStart) startedSince(at time.Time) bool {
 // PodStart is how far a pod got in its start.
 type PodStart struct {
 	State      PodState
+	Created    time.Time
 	Scheduled  bool
 	Init       []ContainerStart
 	Containers []ContainerStart
@@ -51,8 +54,22 @@ func (p PodStart) overcame(reason string, at time.Time) bool {
 	return len(p.Containers) > 0 && !slices.ContainsFunc(p.Containers, waiting)
 }
 
+// ready reports whether every container of the pod is ready. Kubernetes calls an
+// init container ready once it completed.
+func (p PodStart) ready() bool {
+	waiting := func(c ContainerStart) bool { return !c.Ready }
+	return p.State == PodPresent && len(p.Containers) > 0 && !slices.ContainsFunc(p.Init, waiting) && !slices.ContainsFunc(p.Containers, waiting)
+}
+
+// restartedOften reports whether a container of the pod restarted as often as in
+// a crash loop, at any time.
+func (p PodStart) restartedOften() bool {
+	often := func(c ContainerStart) bool { return c.Restarts >= CrashLoopRestarts }
+	return slices.ContainsFunc(p.Init, often) || slices.ContainsFunc(p.Containers, often)
+}
+
 // SetPodStarts sets the source of pod states, keyed namespace/pod. Without one,
-// a start failure event counts until it is too old.
+// a start failure or back-off event counts until it is too old.
 func (t *Tracker) SetPodStarts(source func(pod string) PodStart) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

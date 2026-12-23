@@ -6,7 +6,7 @@
 #                                          the same cluster at the other scopes
 #   scripts/test-first-report.sh startup   a report taken while the cluster
 #                                          starts, then one after a restart of
-#                                          the node, shown but not a test
+#                                          the node, once its pods are ready
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,16 +65,6 @@ expect_no_failure() {
   found="$(failing "$1")"
   [[ -z "$found" ]] || { cat "$out/$1-pods.txt"; fail "$1: failures on a cluster where nothing is broken: $found"; }
   echo "PASS: $1: 0 failures"
-}
-
-# show_failures prints what a report calls failing next to the pods, without
-# failing. After a restart of the node, a container Kubernetes delayed stays in
-# a crash loop for 10 minutes (crashBackOffMaxAge), even once it runs again.
-show_failures() {
-  local found
-  found="$(failing "$1")"
-  echo "KNOWN LIMIT, not a test: $1: ${found:-0 failures}"
-  cat "$out/$1-pods.txt"
 }
 
 # pods_of lists the pods of a workload named as the report names it.
@@ -187,8 +177,36 @@ test_no_report() {
   echo "PASS: no new report at workload scope, the old ones are still there"
 }
 
+# all_ready is true once every pod is ready since a time: right after a restart
+# of the node, the API still shows the state from before.
+all_ready() {
+  kubectl get pods -A -o json 2>/dev/null | jq -e --argjson since "$1" '(.items | length > 0) and all(.items[];
+    any(.status.conditions[]?; .type == "Ready" and .status == "True") and
+    all(.status.containerStatuses[]?; (.state.running.startedAt // "1970-01-01T00:00:00Z" | fromdate) >= $since))' >/dev/null
+}
+
+# test_node_restart restarts the node, waits for its pods, then restarts the
+# engine for a new report at once: the back-off events are still recent then.
+test_node_restart() {
+  local restarted end ready
+  restarted=$(date +%s)
+  note "restart of the node"
+  docker restart kind-control-plane
+  end=$((restarted + 900))
+  until all_ready "$restarted"; do
+    (($(date +%s) < end)) || { kubectl get pods -A; fail "pods not ready 900 s after the restart of the node"; }
+    sleep 5
+  done
+  ready=$(date +%s)
+  echo "all pods ready $((ready - restarted)) s after the restart"
+  note "back-off events since the restart"
+  kubectl get events -A -o json | jq -r --argjson since "$restarted" '.items[]? | select(.reason == "BackOff" and ((.lastTimestamp // .eventTime // "1970-01-01T00:00:00Z" | sub("\\..*Z"; "Z") | fromdate) >= $since)) | "\(.lastTimestamp // .eventTime) \(.involvedObject.namespace)/\(.involvedObject.name) \(.message)"'
+  kubectl -n ruptura delete pod -l app.kubernetes.io/name=ruptura --wait=true
+  wait_report node-restart "$ready" 900
+  expect_no_failure node-restart
+}
+
 test_startup() {
-  local restarted
   note "cluster at the install"
   kubectl get nodes,pods -A | tee "$out/startup-before.txt"
   step "1. Prometheus" > "$out/prometheus.log" 2>&1 &
@@ -197,11 +215,7 @@ test_startup() {
   wait_report startup 0 900
   expect_no_failure startup
   wait
-  restarted=$(date +%s)
-  note "restart of the node"
-  docker restart kind-control-plane
-  wait_report node-restart "$restarted" 900
-  show_failures node-restart
+  test_node_restart
 }
 
 case "${1:-}" in
