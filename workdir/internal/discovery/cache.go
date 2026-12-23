@@ -137,13 +137,14 @@ func (c *MetadataCache) podsForWorkload(ns, kind, name string) []PodInfo {
 	return out
 }
 
-// isRSOwnedBy returns true when rsName matches "<deploymentName>-<suffix>".
+// isRSOwnedBy returns true when rsName matches "<deploymentName>-<hash>". The
+// hash has no dash: api-gateway-7d9f4b6c8 belongs to api-gateway, not to api.
 func isRSOwnedBy(rsName, deploymentName string) bool {
 	if !strings.HasPrefix(rsName, deploymentName+"-") {
 		return false
 	}
 	suffix := rsName[len(deploymentName)+1:]
-	return len(suffix) > 0 && !strings.Contains(suffix, "/")
+	return len(suffix) > 0 && !strings.ContainsAny(suffix, "-/")
 }
 
 // ResolvePodOwner returns the owning Deployment/StatefulSet/DaemonSet for a

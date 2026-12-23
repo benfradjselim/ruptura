@@ -185,6 +185,16 @@ all_ready() {
     all(.status.containerStatuses[]?; (.state.running.startedAt // "1970-01-01T00:00:00Z" | fromdate) >= $since))' >/dev/null
 }
 
+# show_crashes prints how the containers that ended with an error did so.
+show_crashes() {
+  local ns pod container restarts
+  note "containers that ended with an error"
+  while read -r ns pod container restarts; do
+    echo "$ns/$pod $container, $restarts restarts"
+    kubectl -n "$ns" logs "$pod" -c "$container" --previous --tail=5 || true
+  done < <(kubectl get pods -A -o json | jq -r '.items[] | .metadata as $m | .status.containerStatuses[]? | select((.lastState.terminated.exitCode // 0) != 0) | "\($m.namespace) \($m.name) \(.name) \(.restartCount)"')
+}
+
 # test_node_restart restarts the node, waits for its pods, then restarts the
 # engine for a new report at once: the back-off events are still recent then.
 test_node_restart() {
@@ -201,6 +211,7 @@ test_node_restart() {
   echo "all pods ready $((ready - restarted)) s after the restart"
   note "back-off events since the restart"
   kubectl get events -A -o json | jq -r --argjson since "$restarted" '.items[]? | select(.reason == "BackOff" and ((.lastTimestamp // .eventTime // "1970-01-01T00:00:00Z" | sub("\\..*Z"; "Z") | fromdate) >= $since)) | "\(.lastTimestamp // .eventTime) \(.involvedObject.namespace)/\(.involvedObject.name) \(.message)"'
+  show_crashes
   kubectl -n ruptura delete pod -l app.kubernetes.io/name=ruptura --wait=true
   wait_report node-restart "$ready" 900
   expect_no_failure node-restart
