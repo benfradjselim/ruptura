@@ -114,6 +114,8 @@ metadata:
     app.kubernetes.io/instance: ruptura
     app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   accessModes:
     - ReadWriteOnce

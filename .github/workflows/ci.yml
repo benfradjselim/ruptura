@@ -118,6 +118,9 @@ jobs:
           pip install --quiet pyyaml==6.0.2
           python3 scripts/test_api_key_job.py
 
+      - name: Test the volume of the chart
+        run: python3 scripts/test_chart_volume.py
+
   # ── Images: public, and install tests still scheduled ─────────────────────
   install-guards:
     name: Public images and scheduled install tests

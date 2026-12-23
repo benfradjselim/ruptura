@@ -283,6 +283,18 @@ generated_key() {
   expect_left "install without apiKey" < /dev/null
 }
 
+# delete_option covers the release told to delete its volume.
+delete_option() {
+  note "volume deleted with the release"
+  run "$(blocks "$page" "Kubernetes, with Helm")"
+  check_cluster ruptura-system ruptura 80 ruptura-secret ruptura-ui 80
+  stop_forwards
+  run "$(blocks "$page" "Helm: delete the volume with the release")"
+  kept | grep -v '^PersistentVolume' | expect_left "volume deleted with the release"
+  remove_kept
+  expect_left "namespace of the release deleted" < /dev/null
+}
+
 failed_operatorhub() {
   note "Subscription deleted at once"
   kubectl create -f https://operatorhub.io/install/ruptura-operator.yaml
@@ -361,7 +373,7 @@ main() {
   left_result=BROKEN
   remove_kept claim
   expect_left "everything removed" < /dev/null
-  if [[ "$method" == helm ]]; then generated_key; fi
+  if [[ "$method" == helm ]]; then generated_key; delete_option; fi
   "failed_$method"
   left_result="volume and what the page lists; nothing once deleted, nor after a failed install"
 }

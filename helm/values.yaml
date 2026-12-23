@@ -114,6 +114,9 @@ persistence:
   accessMode: ReadWriteOnce
   size: 10Gi
   existingClaim: ""
+  # helm uninstall keeps the volume, with the history of the engine. Set to true
+  # to delete both with the release.
+  deleteOnUninstall: false
 
 resources:
   requests:

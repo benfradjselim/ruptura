@@ -276,20 +276,27 @@ The cluster bindings of that instance then need `kubectl delete clusterrolebindi
 
 ### Uninstall: Helm
 
-**`helm uninstall` alone deletes the volume and its history.** The first two commands of the next block make Helm keep it.
+`helm uninstall` keeps the volume and its history. **Charts older than 1.6.2 delete them**: [upgrade](#upgrade-helm) first to keep the history.
 
 #### Helm: keep the history
 
 ```bash
-kubectl -n ruptura-system annotate pvc ruptura-data helm.sh/resource-policy=keep --overwrite
-helm upgrade ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
-  --namespace ruptura-system --reuse-values \
-  --set persistence.existingClaim=ruptura-data
 helm uninstall ruptura --namespace ruptura-system
 kubectl -n ruptura-system delete secret ruptura-secret --ignore-not-found
 ```
 
 The last command deletes the API key the chart generated when you gave none. The volume claim `ruptura-data` and the namespace `ruptura-system` stay. A new `helm install` with the same release name and namespace uses the volume again.
+
+#### Helm: delete the volume with the release
+
+With `persistence.deleteOnUninstall=true`, at the install or in an upgrade, `helm uninstall` deletes the volume and its history:
+
+```bash
+helm upgrade ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
+  --namespace ruptura-system --reuse-values \
+  --set persistence.deleteOnUninstall=true
+helm uninstall ruptura --namespace ruptura-system
+```
 
 #### Helm: remove everything
 

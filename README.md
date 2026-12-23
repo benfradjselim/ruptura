@@ -149,7 +149,7 @@ Then open <http://localhost:8081> and sign in with password `ruptura-local-dev`.
 
 ### Uninstall
 
-[One section per install method](https://docs.getruptura.dev/install/#uninstall). They keep the volume and its history, and say how to delete both. `helm uninstall` alone and `kubectl delete -f install/ruptura.yaml` delete them.
+[One section per install method](https://docs.getruptura.dev/install/#uninstall). They keep the volume and its history, and say how to delete both. `kubectl delete -f install/ruptura.yaml` alone deletes them.
 
 ## How it works
 
