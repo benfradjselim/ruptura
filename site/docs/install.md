@@ -153,6 +153,23 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
 
 `thanos.url` is your Prometheus or Thanos query endpoint; this address is the one of the Prometheus of [step 1](#1-prometheus). With `--set openshift.enabled=true` the chart uses the OpenShift Thanos querier instead.
 
+## Upgrade
+
+The API key and the volume, with its history, stay. The engine pod restarts once. For the operator, apply its manifest again.
+
+### Upgrade: Helm
+
+```bash
+helm upgrade ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
+  --namespace ruptura-system --reuse-values
+```
+
+### Upgrade: engine manifest
+
+```bash
+kubectl apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/ruptura.yaml
+```
+
 ## Uninstall
 
 Follow the section of the method you installed with. On OpenShift, `oc` takes the same arguments as `kubectl`.

@@ -8,6 +8,7 @@ name: Install methods
 #              whose images are built here because they are not published yet
 # The uninstall job removes each of them with the commands of its "Uninstall"
 # section, and compares every object with the list made before the install.
+# The upgrade job goes from 8.10.0 to the commit, with what 8.10.0 leaves behind.
 # GitHub can disable a schedule: scripts/check-scheduled-tests.sh, in ci.yml,
 # makes it visible.
 
@@ -139,5 +140,28 @@ jobs:
 
       - name: Install, uninstall and install again as the page says
         run: scripts/test-uninstall-method.sh "${{ matrix.method }}" "${{ matrix.version }}"
+
+      - *state
+
+  upgrade:
+    name: upgrade ${{ matrix.method }}, old Job ${{ matrix.job }}, ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [manifest, helm]
+        job: [complete, failed, pending]
+        version: ${{ fromJSON(github.event_name == 'schedule' && '["published"]' || '["commit"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - *pages
+      - *choose
+      - *kind
+      - *build
+      - *cluster
+
+      - name: Install 8.10.0 and upgrade as the page says
+        run: scripts/test-upgrade-method.sh "${{ matrix.method }}" "${{ matrix.version }}" "${{ matrix.job }}"
 
       - *state
