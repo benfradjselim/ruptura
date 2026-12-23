@@ -155,27 +155,45 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
 
 ## Uninstall
 
-This removes Ruptura installed with the operator. On OpenShift, `oc` takes the same arguments as `kubectl`.
+Follow the section of the method you installed with. On OpenShift, `oc` takes the same arguments as `kubectl`.
 
-### 1. Delete the instances
+| Installed with | Uninstall |
+|---|---|
+| `install/operator.yaml` | [Operator manifest](#uninstall-operator-manifest) |
+| Helm | [Helm](#uninstall-helm) |
+| `install/ruptura.yaml` | [Engine manifest](#uninstall-engine-manifest) |
+| OperatorHub | [OperatorHub](#uninstall-operatorhub) |
+| `docker compose` | [docker compose](#uninstall-docker-compose) |
+| A mirror, without internet access | [Disconnected install](install-disconnected.md#uninstall) |
+
+Each section first removes Ruptura and keeps its volume, **with the history of the engine**, then says how to delete what stays. An install that failed or was stopped is removed with the same commands.
+
+### Uninstall: operator manifest
+
+#### 1. Delete the instances
 
 ```bash
 kubectl delete rupturainstances --all --all-namespaces
 ```
 
-Kubernetes then removes what the operator created for each instance: the engine and its console, Services, Routes, the generated API key and the reports. The operator removes the cluster bindings within a minute.
+If it answers `the server doesn't have a resource type "rupturainstances"`, the install stopped before the first instance: go on to step 2.
+
+Kubernetes then removes what the operator created for each instance: the engine and its console, Services, Routes, the generated API key and the reports.
 
 The volume claim `<name>-data` stays, **with the history of the engine**: an instance created again with the same name and namespace uses it. Its API key is a new one. To delete the claim with the instance, set `spec.storage.onDelete` to `Delete` a minute before you delete the instance, while the operator is running.
 
-### 2. Delete the operator
+#### 2. Delete the operator
+
+If an instance was in `ruptura-system`, this step deletes its volume with the namespace. To keep it, follow [Keep a volume in ruptura-system](#keep-a-volume-in-ruptura-system) instead.
 
 ```bash
-kubectl delete -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
+kubectl delete --ignore-not-found -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
+kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
 ```
 
 This removes the operator, its permissions, both resource definitions and the namespace `ruptura-system` with everything in it. Deleting the resource definitions also deletes the remaining instances and reports. Keep the order of the steps: when step 2 runs first, right after an upgrade of the operator, Kubernetes can miss the deletion and leave the objects of the instance, engine included. [Remove them by label](#objects-left-after-the-operator).
 
-### 3. What stays
+#### 3. What stays
 
 Ruptura keeps the history, and never deletes what you created:
 
@@ -196,7 +214,21 @@ kubectl get all,pvc,secret,configmap,serviceaccount,role,rolebinding --all-names
 
 The namespace you created for the instance still shows its `default` ServiceAccount and `kube-root-ca.crt`: Kubernetes makes them in every namespace.
 
-### Objects left after the operator
+#### Keep a volume in ruptura-system
+
+This replaces step 2 and leaves the namespace `ruptura-system` with the volume claim:
+
+```bash
+kubectl -n ruptura-system delete deployment/ruptura-operator serviceaccount/ruptura-operator serviceaccount/ruptura-instance --ignore-not-found
+kubectl delete crd/rupturainstances.ruptura.io crd/rupturareports.ruptura.io --ignore-not-found
+kubectl delete clusterrolebinding/ruptura-operator clusterrolebinding/ruptura-scc --ignore-not-found
+kubectl delete clusterrole/ruptura-operator clusterrole/ruptura-scc clusterrole/ruptura-agent-scc clusterrole/ruptura-instance-reader --ignore-not-found
+kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
+```
+
+To delete the namespace and the history later: `kubectl delete namespace ruptura-system`.
+
+#### Objects left after the operator
 
 Once every instance and the operator are deleted, this removes whatever the operator created, in all namespaces, **volume claims and history included**:
 
@@ -207,7 +239,7 @@ kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-opera
 
 On OpenShift, add `routes` to the first command.
 
-### Instance stuck in Terminating
+#### Instance stuck in Terminating
 
 Operators up to 1.6.1 set a finalizer on each instance. If you deleted such an operator before its instances, remove the finalizer by hand:
 
@@ -216,6 +248,105 @@ kubectl -n <namespace> patch rupturainstance <name> --type merge -p '{"metadata"
 ```
 
 The cluster bindings of that instance then need `kubectl delete clusterrolebinding <name>`; the check of step 3 lists them. Operator 1.6.2 removes the finalizer when it starts.
+
+### Uninstall: Helm
+
+**`helm uninstall` alone deletes the volume and its history.** The first two commands of the next block make Helm keep it.
+
+#### Helm: keep the history
+
+```bash
+kubectl -n ruptura-system annotate pvc ruptura-data helm.sh/resource-policy=keep --overwrite
+helm upgrade ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
+  --namespace ruptura-system --reuse-values \
+  --set persistence.existingClaim=ruptura-data
+helm uninstall ruptura --namespace ruptura-system
+kubectl -n ruptura-system delete secret ruptura-secret --ignore-not-found
+```
+
+The last command deletes the API key the chart generated when you gave none. The volume claim `ruptura-data` and the namespace `ruptura-system` stay. A new `helm install` with the same release name and namespace uses the volume again.
+
+#### Helm: remove everything
+
+This deletes the history and the whole namespace, after the block above or instead of it. Use it after a failed install:
+
+```bash
+helm uninstall ruptura --namespace ruptura-system --ignore-not-found
+kubectl delete namespace ruptura-system
+```
+
+If the namespace holds something else, replace the last command with `kubectl -n ruptura-system delete pvc/ruptura-data secret/ruptura-secret --ignore-not-found`.
+
+### Uninstall: engine manifest
+
+**`kubectl delete -f` on `install/ruptura.yaml` deletes the volume and its history**, with the namespace. To keep them, delete the other objects by label.
+
+#### Engine manifest: keep the history
+
+```bash
+kubectl -n ruptura-system delete deployments,services,jobs,configmaps,serviceaccounts,roles,rolebindings,poddisruptionbudgets \
+  -l app.kubernetes.io/instance=ruptura,app.kubernetes.io/managed-by=Helm
+kubectl delete clusterroles,clusterrolebindings \
+  -l app.kubernetes.io/instance=ruptura,app.kubernetes.io/managed-by=Helm
+kubectl -n ruptura-system delete secret ruptura-secret --ignore-not-found
+```
+
+The volume claim `ruptura-data` and the namespace `ruptura-system` stay. Applying `install/ruptura.yaml` again uses the volume again, with a new API key.
+
+#### Engine manifest: remove everything
+
+This deletes the history and the whole namespace, after the block above or instead of it. Use it after a failed install:
+
+```bash
+kubectl delete --ignore-not-found -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/ruptura.yaml
+```
+
+### Uninstall: OperatorHub
+
+These are the names operatorhub.io uses. On OpenShift the namespace is `openshift-operators` and the Subscription is `ruptura-operator`: replace `operators` and `my-ruptura-operator`. Operators older than 1.6.2 delete the volume with the instance: upgrade first to keep the history.
+
+#### OperatorHub: delete the instances
+
+```bash
+kubectl delete rupturainstances --all --all-namespaces
+```
+
+As with the operator manifest, `the server doesn't have a resource type "rupturainstances"` means there is no instance.
+
+#### OperatorHub: delete the operator
+
+```bash
+kubectl -n operators delete subscription my-ruptura-operator --ignore-not-found
+kubectl -n operators delete clusterserviceversions -l operators.coreos.com/ruptura-operator.operators
+kubectl delete crd/rupturainstances.ruptura.io crd/rupturareports.ruptura.io --ignore-not-found
+kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
+kubectl delete operator ruptura-operator.operators --ignore-not-found
+```
+
+The volume claim `<name>-data` of each instance stays with its history, in the namespace you created. Delete both as in [What stays](#3-what-stays).
+
+### Uninstall: docker compose
+
+Stop the demo with Ctrl-C, then run these in the `ruptura` folder.
+
+#### docker compose: keep the history
+
+```bash
+docker compose down
+```
+
+This removes the containers and the network. The volume `ruptura_ruptura-data`, the two images and the folder stay: `docker compose up --build` starts again with them.
+
+#### docker compose: remove everything
+
+This deletes the history, after the block above or instead of it. Use it after a failed start:
+
+```bash
+docker compose down --volumes --rmi all
+cd .. && rm -rf ruptura
+```
+
+Docker also keeps a build cache, shared by all your projects. To empty it for all of them: `docker builder prune --all --force`.
 
 ## Locally
 
