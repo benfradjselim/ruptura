@@ -120,7 +120,8 @@ func consoleDeployment(ns, name, image string, isOCP bool, labels map[string]str
 							RunAsNonRoot:             true,
 							Capabilities:             &Capabilities{Drop: []string{"ALL"}},
 						},
-						LivenessProbe:  probe(10),
+						// The console waits up to 60 s for the DNS before it serves.
+						LivenessProbe:  probe(90),
 						ReadinessProbe: probe(3),
 					}},
 				},

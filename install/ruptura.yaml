@@ -355,7 +355,8 @@ spec:
             httpGet:
               path: /index.html
               port: http
-            initialDelaySeconds: 5
+            # The console waits up to 60 s for the DNS before it serves.
+            initialDelaySeconds: 90
             periodSeconds: 15
           readinessProbe:
             httpGet:

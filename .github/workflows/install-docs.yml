@@ -13,11 +13,14 @@ on:
       - "install/operator.yaml"
       - "scripts/doc-blocks.sh"
       - "scripts/kind-with-registry.sh"
+      - "scripts/test-console-start.sh"
       - "scripts/test-first-report.sh"
       - "scripts/test-install-docs.sh"
       - "site/docs/install.md"
       - "workdir/internal/audit/**"
+      - "workdir/internal/discovery/**"
       - "workdir/operator/**"
+      - "workdir/ui/**"
   workflow_dispatch: {}
 
 permissions:
@@ -48,13 +51,18 @@ jobs:
           operator_image="$(grep -oP 'image: \Kghcr.io/benfradjselim/ruptura-operator:\S+' install/operator.yaml)"
           engine_image="$(grep -oP 'defaultImage = "\K[^"]+' workdir/operator/controller.go)"
           docker build -t "$operator_image" ./workdir/operator
+          console_image="$(grep -oP 'defaultConsoleImage = "\K[^"]+' workdir/operator/console.go)"
           docker build -t "$engine_image" ./workdir
-          printf 'operator_image=%s\nengine_image=%s\n' "$operator_image" "$engine_image" >> "$GITHUB_ENV"
+          docker build -t "$console_image" -f workdir/ui/Dockerfile ./workdir
+          printf 'operator_image=%s\nengine_image=%s\nconsole_image=%s\n' "$operator_image" "$engine_image" "$console_image" >> "$GITHUB_ENV"
+
+      - name: Start the console before the name of the engine resolves
+        run: scripts/test-console-start.sh "$console_image"
 
       - name: Create the cluster
         run: |
           kind create cluster --wait 3m
-          kind load docker-image "$operator_image" "$engine_image"
+          kind load docker-image "$operator_image" "$engine_image" "$console_image"
           kubectl get storageclass
 
       # Something real for the first report to find.
@@ -116,13 +124,15 @@ jobs:
           operator_image="$(grep -oP 'image: \Kghcr.io/benfradjselim/ruptura-operator:\S+' install/operator.yaml)"
           engine_image="$(grep -oP 'defaultImage = "\K[^"]+' workdir/operator/controller.go)"
           docker build -t "$operator_image" ./workdir/operator
+          console_image="$(grep -oP 'defaultConsoleImage = "\K[^"]+' workdir/operator/console.go)"
           docker build -t "$engine_image" ./workdir
-          printf 'operator_image=%s\nengine_image=%s\n' "$operator_image" "$engine_image" >> "$GITHUB_ENV"
+          docker build -t "$console_image" -f workdir/ui/Dockerfile ./workdir
+          printf 'operator_image=%s\nengine_image=%s\nconsole_image=%s\n' "$operator_image" "$engine_image" "$console_image" >> "$GITHUB_ENV"
 
       - name: Create a cluster without any image of Ruptura
         env:
           KIND_WAIT: ${{ matrix.wait }}
-        run: scripts/kind-with-registry.sh "$operator_image" "$engine_image"
+        run: scripts/kind-with-registry.sh "$operator_image" "$engine_image" "$console_image"
 
       - name: Read the first report
         run: OUT_DIR="$RUNNER_TEMP/first-report" && mkdir -p "$OUT_DIR" && export OUT_DIR && scripts/test-first-report.sh ${{ matrix.scenario }}
