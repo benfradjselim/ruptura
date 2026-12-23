@@ -320,7 +320,18 @@ kubectl -n operators delete subscription my-ruptura-operator --ignore-not-found
 kubectl -n operators delete clusterserviceversions -l operators.coreos.com/ruptura-operator.operators
 kubectl delete crd/rupturainstances.ruptura.io crd/rupturareports.ruptura.io --ignore-not-found
 kubectl delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
+```
+
+#### OperatorHub: delete what OLM leaves
+
+OLM keeps two ClusterRoles of the operator, its own record of the operator, and the job that unpacked it with its ConfigMap, in the namespace of the catalog: `olm`, or `openshift-marketplace` on OpenShift.
+
+```bash
+kubectl delete clusterrole/ruptura-agent-scc clusterrole/ruptura-instance-reader --ignore-not-found
 kubectl delete operator ruptura-operator.operators --ignore-not-found
+kubectl -n olm get jobs -l olm.managed=true \
+  -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.initContainers[*].image}{"\n"}{end}' |
+  awk '/ruptura-operator/ {print $1}' | xargs -r kubectl -n olm delete configmap
 ```
 
 The volume claim `<name>-data` of each instance stays with its history, in the namespace you created. Delete both as in [What stays](#3-what-stays).
