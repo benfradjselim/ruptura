@@ -6,6 +6,8 @@ name: Install methods
 #              a broken method is reported without failing
 #   commit     what the next release gives: the same commands on this commit,
 #              whose images are built here because they are not published yet
+# The uninstall job removes each of them with the commands of its "Uninstall"
+# section, and compares every object with the list made before the install.
 # GitHub can disable a schedule: scripts/check-scheduled-tests.sh, in ci.yml,
 # makes it visible.
 
@@ -50,17 +52,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check out the published pages
+      - &pages
+        name: Check out the published pages
         if: matrix.version == 'published'
         uses: actions/checkout@v4
         with:
           ref: main
           path: published
 
-      - name: Choose the pages
+      - &choose
+        name: Choose the pages
         run: echo "DOCS_DIR=$GITHUB_WORKSPACE/${{ matrix.version == 'published' && 'published' || '.' }}" >> "$GITHUB_ENV"
 
-      - name: Install kind
+      - &kind
+        name: Install kind
         if: matrix.method != 'compose'
         run: |
           curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
@@ -70,7 +75,8 @@ jobs:
           # The pages use oc on OpenShift; kubectl takes the same arguments here.
           sudo ln -sf "$(command -v kubectl)" /usr/local/bin/oc
 
-      - name: Build the images of this commit
+      - &build
+        name: Build the images of this commit
         if: matrix.version == 'commit' && matrix.method != 'compose'
         run: |
           mapfile -t images < <(scripts/release-images.sh)
@@ -78,13 +84,16 @@ jobs:
           docker build -t "${images[1]}" ./workdir
           docker build -t "${images[2]}" -f workdir/ui/Dockerfile ./workdir
 
-      - name: Create the cluster
+      - &cluster
+        name: Create the cluster
         if: matrix.method != 'compose'
         run: |
           mapfile -t images < <(scripts/release-images.sh "$DOCS_DIR")
           if [[ "${{ matrix.method }}" == disconnected ]]; then
             if [[ "${{ matrix.version }}" == published ]]; then printf '%s\n' "${images[@]}" | xargs -n1 docker pull -q; fi
             scripts/kind-disconnected.sh "$DOCS_DIR/site/docs/install-disconnected.md" "${images[@]}"
+          elif [[ "${{ matrix.method }}" == operatorhub && "${{ matrix.version }}" == commit ]]; then
+            scripts/kind-with-catalog.sh "${images[@]}"
           elif [[ "${{ matrix.version }}" == commit ]]; then
             scripts/kind-with-registry.sh "${images[@]}"
           else
@@ -96,7 +105,8 @@ jobs:
           REPORT_ONLY: ${{ matrix.version == 'published' && github.event_name == 'pull_request' }}
         run: scripts/test-install-method.sh "${{ matrix.method }}" "${{ matrix.version }}"
 
-      - name: State of the environment
+      - &state
+        name: State of the environment
         if: always()
         run: |
           docker ps -a
@@ -104,3 +114,30 @@ jobs:
             kubectl get pods -A -o wide || true
             kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30 || true
           fi
+
+  uninstall:
+    name: uninstall ${{ matrix.method }}, ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [manifest, operator, helm, compose, operatorhub, disconnected]
+        version: ${{ fromJSON(github.event_name == 'schedule' && '["published"]' || '["commit"]') }}
+        # operatorhub.io can serve an operator older than the page.
+        exclude:
+          - {method: operatorhub, version: published}
+        include:
+          - {method: operatorhub, version: commit}
+    steps:
+      - uses: actions/checkout@v4
+      - *pages
+      - *choose
+      - *kind
+      - *build
+      - *cluster
+
+      - name: Install, uninstall and install again as the page says
+        run: scripts/test-uninstall-method.sh "${{ matrix.method }}" "${{ matrix.version }}"
+
+      - *state
