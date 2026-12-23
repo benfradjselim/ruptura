@@ -12,7 +12,7 @@ A predicted `saturation`, `release_regression` or `replica_divergence` also carr
 | `replica_divergence` | predicted | One of at least 3 replicas of a version grows at least 3 times faster than the others, for 5 minutes. Reported up to 2 hours ahead and names the pod. Silent when all replicas grow together. |
 | `recurrent_failure` | predicted | A workload failed at least 6 times at regular intervals; the next failure is expected one interval after the last. |
 | `oom_killed` | detected | The last exit of a container was `OOMKilled`, in the last 30 minutes. A recent OOM kill names the failure even when the pod also crash loops or misses replicas. |
-| `crash_loop` | detected | Kubernetes reports a back-off restarting a failed container, or at least 3 restarts in the last 30 minutes. A loop of OOM kills with a regular rhythm is reported as `recurrent_failure`, predicted, with the next kill. |
+| `crash_loop` | detected | At least 3 restarts in the last 30 minutes, or Kubernetes reports a back-off restarting a failed container and the pod is not ready again. Limit: a pod that crashes once or twice and is then ready again is reported only at its third restart in 30 minutes. A loop of OOM kills with a regular rhythm is reported as `recurrent_failure`, predicted, with the next kill. |
 | `startup_stuck` | detected | Kubernetes reports a pod that cannot start: image pull failure or `FailedMount`. |
 | `replicas_unavailable` | detected | Deployment, StatefulSet or DaemonSet missing replicas for over 5 minutes, or at once when the scheduler reports it cannot place a pod (`FailedScheduling`). |
 | `rollout_stuck` | detected | A Deployment passed its progress deadline. |
