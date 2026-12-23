@@ -55,9 +55,9 @@ var healthCmd = &cobra.Command{
 		if health.Version != "" && CTLVersion != "" && health.Version != CTLVersion {
 			fmt.Printf("\n  %s  ruptura-ctl v%s is behind the server v%s\n",
 				yellow("⚠"), CTLVersion, health.Version)
-			fmt.Printf("  %s  Update with: %s\n",
+			fmt.Printf("  %s  Download the new one: %s\n",
 				dim("→"),
-				cyan("go install github.com/benfradjselim/ruptura/cmd/ruptura-ctl@latest"),
+				cyan("https://github.com/benfradjselim/ruptura/releases/latest"),
 			)
 		}
 
