@@ -57,6 +57,20 @@ jobs:
           k3d cluster create ruptura-install-smoke --agents 1 --wait --timeout 120s
           kubectl cluster-info
 
+      # The images of a release are published after its version bump: until then,
+      # build them from this commit and keep the cluster from pulling them.
+      - name: Build the images that are not published yet
+        run: |
+          engine_image="$(grep -oP 'image: \Kdocker.io/selimbf/ruptura:\S+' install/ruptura.yaml)"
+          console_image="$(grep -oP 'image: "\Kghcr.io/benfradjselim/ruptura-ui:[^"]+' install/ruptura.yaml)"
+          if docker manifest inspect "$engine_image" >/dev/null && docker manifest inspect "$console_image" >/dev/null; then
+            exit 0
+          fi
+          docker build -t "$engine_image" ./workdir
+          docker build -t "$console_image" -f workdir/ui/Dockerfile ./workdir
+          k3d image import -c ruptura-install-smoke "$engine_image" "$console_image"
+          sed -i 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' install/ruptura.yaml
+
       # ── The exact command from the README's one-command install ────────────
       - name: kubectl apply (README command, verbatim)
         run: |

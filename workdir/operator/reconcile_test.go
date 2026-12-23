@@ -115,7 +115,7 @@ func TestReconcile_SecurityContextByPlatform(t *testing.T) {
 // Defect 2: default image.
 func TestReconcile_DefaultImage(t *testing.T) {
 	cases := []struct{ name, image, want string }{
-		{"default", "", "docker.io/selimbf/ruptura:v8.10.0"},
+		{"default", "", "docker.io/selimbf/ruptura:v8.10.2"},
 		{"override", "example.com/x:1", "example.com/x:1"},
 	}
 	for _, tc := range cases {
@@ -132,7 +132,7 @@ func TestReconcile_DefaultImage(t *testing.T) {
 			}
 		})
 	}
-	if defaultImage != "docker.io/selimbf/ruptura:v8.10.0" {
+	if defaultImage != "docker.io/selimbf/ruptura:v8.10.2" {
 		t.Fatalf("defaultImage = %s", defaultImage)
 	}
 }

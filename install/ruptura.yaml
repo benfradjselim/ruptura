@@ -22,7 +22,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 spec:
   selector:
@@ -42,7 +42,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 ---
 # Source: ruptura/templates/serviceaccount.yaml
@@ -55,7 +55,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: true
 ---
@@ -69,7 +69,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 data:
@@ -112,7 +112,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 spec:
   accessModes:
@@ -130,7 +130,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 rules:
   - apiGroups: ["apps"]
@@ -171,7 +171,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -192,7 +192,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 rules:
   # Scoped to this namespace only, and only enough to check for and create the
@@ -212,7 +212,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -233,7 +233,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 spec:
@@ -258,7 +258,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -283,7 +283,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -315,7 +315,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 spec:
@@ -328,7 +328,7 @@ spec:
   template:
     metadata:
       annotations:
-        deploy/ui-image: "ui-v8.10.0"
+        deploy/ui-image: "ui-v8.10.2"
       labels:
         app.kubernetes.io/name: ruptura
         app.kubernetes.io/instance: ruptura
@@ -342,7 +342,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ruptura-ui
-          image: "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.0"
+          image: "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.2"
           imagePullPolicy: Always
           ports:
             - name: http
@@ -403,7 +403,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -433,7 +433,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: ruptura
-          image: docker.io/selimbf/ruptura:v8.10.0
+          image: docker.io/selimbf/ruptura:v8.10.2
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -517,7 +517,7 @@ metadata:
     helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 spec:
   backoffLimit: 3
