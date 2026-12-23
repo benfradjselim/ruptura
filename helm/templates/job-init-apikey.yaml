@@ -63,12 +63,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: init-apikey
-          image: "registry.access.redhat.com/openshift4/ose-cli:latest"
+          image: "registry.access.redhat.com/ubi9/ubi-minimal:latest"
           securityContext:
             allowPrivilegeEscalation: false
-            # Not read-only: kubectl writes a discovery cache under $HOME
-            # (~/.kube/cache). This Job is short-lived and namespace-scoped,
-            # unlike the main Deployment which does run with a read-only root FS.
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           env:
@@ -76,20 +74,34 @@ spec:
               value: {{ include "ruptura.fullname" . }}-secret
             - name: NAMESPACE
               value: {{ .Release.Namespace }}
-            - name: HOME
-              value: /tmp
           command:
             - /bin/bash
             - -c
             - |
               set -euo pipefail
-              if kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
+              account=/var/run/secrets/kubernetes.io/serviceaccount
+              secrets="https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/secrets"
+              # request prints the HTTP status only, never the Secret.
+              request() {
+                curl -sS -m 30 -o /dev/null -w '%{http_code}' --cacert "$account/ca.crt" \
+                  -H "Authorization: Bearer $(cat "$account/token")" "$@"
+              }
+              status=$(request "$secrets/$SECRET_NAME")
+              if [ "$status" = 200 ]; then
                 echo "Secret $SECRET_NAME already exists in $NAMESPACE — leaving it as-is."
                 exit 0
+              elif [ "$status" != 404 ]; then
+                echo "Cannot read Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+                exit 1
               fi
               # head comes first: a reader that stops early would end the script (pipefail).
               KEY=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')
-              kubectl create secret generic "$SECRET_NAME" -n "$NAMESPACE" --from-literal=api-key="$KEY"
+              status=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s"},"stringData":{"api-key":"%s"}}' "$SECRET_NAME" "$KEY" |
+                request -H 'Content-Type: application/json' -d @- "$secrets")
+              if [ "$status" != 201 ]; then
+                echo "Cannot create Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+                exit 1
+              fi
               echo "============================================================"
               echo " Ruptura API key generated for this install:"
               echo ""
