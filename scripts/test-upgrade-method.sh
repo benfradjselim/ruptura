@@ -69,6 +69,14 @@ wait_old_job() {
   kubectl -n "$namespace" get jobs,pods
 }
 
+# The chart installs no console unless it is asked to.
+check_all() {
+  case "$method" in
+    manifest) check_cluster "$namespace" ruptura 80 ruptura-secret ruptura-ui 80 ;;
+    helm) check_cluster "$namespace" ruptura 80 ruptura-secret ;;
+  esac
+}
+
 key_sum() { kubectl -n "$namespace" get secret ruptura-secret -o jsonpath='{.data.api-key}' | sha256sum; }
 claim_uid() { kubectl -n "$namespace" get pvc ruptura-data -o jsonpath='{.metadata.uid}'; }
 engine_image() { kubectl -n "$namespace" get deploy ruptura -o jsonpath='{.spec.template.spec.containers[0].image}'; }
@@ -99,7 +107,7 @@ main() {
   install_old
   wait_old_job
   if [[ "$job_state" != complete ]]; then create_key; fi
-  check_cluster "$namespace" ruptura 80 ruptura-secret ruptura-ui 80
+  check_all
   wait_report "$start"
   first_report="$(jq -r .id "$work/report.json")"
   stored_report
@@ -109,7 +117,7 @@ main() {
   upgrade
   [[ "$(engine_image)" != "$image" ]] || fail "the engine is still $image"
   expect_new_job
-  check_cluster "$namespace" ruptura 80 ruptura-secret ruptura-ui 80
+  check_all
   [[ "$(key_sum)" == "$key" ]] || fail "the upgrade replaced the API key"
   echo "PASS: same API key"
   [[ "$(claim_uid)" == "$claim" ]] || fail "the upgrade replaced the volume"
