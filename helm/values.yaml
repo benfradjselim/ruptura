@@ -14,12 +14,12 @@ nameOverride: ""
 fullnameOverride: ""
 
 # -- API bearer token for authentication. Generate a strong random value.
-# If empty, authentication is disabled (dev/testing only).
+# If empty, autoGenerateApiKey creates one. The API answers 503 without a key.
 apiKey: ""
 
 # -- When true and apiKey is empty, a one-shot Job generates a random API key
-# on first install, stores it in the same Secret apiKey would use, and prints
-# it in the Job's logs (kubectl logs -n <ns> job/<release>-init-apikey).
+# on first install and stores it in the same Secret apiKey would use. An existing
+# Secret is left as it is, and the key is never printed; NOTES.txt says how to read it.
 # On by default so the API never answers 503 for lack of a key; setting
 # --set apiKey=... directly remains the documented production path.
 autoGenerateApiKey: true

@@ -113,6 +113,11 @@ jobs:
       - name: Lint chart
         run: helm lint helm/
 
+      - name: Test the API key Job
+        run: |
+          pip install --quiet pyyaml==6.0.2
+          python3 scripts/test_api_key_job.py
+
   # ── Docs: build check ─────────────────────────────────────────────────────
   docs-lint:
     name: Docs — MkDocs build check

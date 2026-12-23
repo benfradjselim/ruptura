@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates install/ruptura.yaml from the Helm chart — the one-command
-# install path documented in the README. Helm remains the advanced/production
+# install path in the header of the manifest. Helm remains the advanced/production
 # path (helm install ...); this script exists so the two never drift.
 set -euo pipefail
 
@@ -34,7 +34,7 @@ drop_blank_before_separator() {
   echo "# One-command install:"
   echo "#   kubectl apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/ruptura.yaml"
   echo "#   kubectl -n $namespace get pods"
-  echo "#   kubectl -n $namespace logs job/ruptura-init-apikey   # prints the generated API key"
+  echo "#   kubectl -n $namespace get secret ruptura-secret -o jsonpath='{.data.api-key}' | base64 -d   # the generated API key"
   echo "#"
   echo "apiVersion: v1"
   echo "kind: Namespace"

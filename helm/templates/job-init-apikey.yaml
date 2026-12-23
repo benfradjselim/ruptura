@@ -15,12 +15,15 @@ metadata:
   labels:
     {{- include "ruptura.labels" . | nindent 4 }}
 rules:
-  # Scoped to this namespace only, and only enough to check for and create the
-  # one Secret this Job is responsible for — never cluster-wide, never any
-  # other verb.
+  # The Job reads one Secret, its own, and creates it when it is missing.
+  # Kubernetes cannot limit "create" to a name; it never replaces a Secret.
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create"]
+    resourceNames: ["{{ include "ruptura.fullname" . }}-secret"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -102,12 +105,7 @@ spec:
                 echo "Cannot create Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
                 exit 1
               fi
-              echo "============================================================"
-              echo " Ruptura API key generated for this install:"
-              echo ""
-              echo "   $KEY"
-              echo ""
-              echo " Save it now — retrieve it again later with:"
-              echo "   kubectl get secret $SECRET_NAME -n $NAMESPACE -o jsonpath='{.data.api-key}' | base64 -d"
-              echo "============================================================"
+              # Never print the key: logs are kept and read by more people than Secrets.
+              echo "API key created in Secret $SECRET_NAME. Read it with:"
+              echo "  kubectl -n $NAMESPACE get secret $SECRET_NAME -o jsonpath='{.data.api-key}' | base64 -d"
 {{- end }}
