@@ -116,6 +116,9 @@ func TestCRWriterPrunesAndTruncates(t *testing.T) {
 		if err := w.Write(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
+		if err := w.Prune(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if len(api.reports) != KeepReports {

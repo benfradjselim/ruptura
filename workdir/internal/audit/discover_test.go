@@ -53,7 +53,7 @@ func newFakeAPI() *fakeAPI {
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.forbidden[r.URL.Path] {
+	if f.forbidden[r.URL.Path] || f.forbidden[r.Method+" "+r.URL.Path] {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -83,6 +83,10 @@ func (f *fakeAPI) reportsAPI(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &obj)
 		md := obj["metadata"].(map[string]any)
+		if f.reports[md["name"].(string)] != nil {
+			http.Error(w, "already exists", http.StatusConflict)
+			return
+		}
 		f.created++
 		md["creationTimestamp"] = fmt.Sprintf("2026-12-16T00:%02d:00Z", f.created)
 		f.reports[md["name"].(string)] = obj
@@ -96,6 +100,14 @@ func (f *fakeAPI) reportsAPI(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		delete(f.reports, name)
 	case http.MethodGet:
+		if name != "" {
+			if f.reports[name] == nil {
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(f.reports[name])
+			return
+		}
 		var items []map[string]any
 		for _, obj := range f.reports {
 			items = append(items, obj)

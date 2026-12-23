@@ -113,6 +113,15 @@ func (m *memStore) PutAuditReport(_ time.Time, _ string, data []byte) error {
 	return nil
 }
 
+func (m *memStore) AuditReport(id string) ([]byte, bool, error) {
+	for _, r := range m.reports {
+		if strings.Contains(r, `"id":"`+id+`"`) {
+			return []byte(r), true, nil
+		}
+	}
+	return nil, false, nil
+}
+
 func (m *memStore) LatestAuditReport(typ string) ([]byte, bool, error) {
 	for i := len(m.reports) - 1; i >= 0; i-- {
 		if typ == "" || strings.Contains(m.reports[i], `"type":"`+typ+`"`) {

@@ -24,6 +24,7 @@ const (
 type ReportStore interface {
 	SampleStore
 	PutAuditReport(at time.Time, id string, data []byte) error
+	AuditReport(id string) ([]byte, bool, error)
 	LatestAuditReport(typ string) ([]byte, bool, error)
 	PutAuditLedger(data []byte) error
 	AuditLedger() ([]byte, bool, error)
@@ -37,11 +38,22 @@ type EngineFailures func(ctx context.Context) ([]Ongoing, []Risk, error)
 // be read to know it.
 type ImpactSource func(ctx context.Context) (Impacts, []Gap)
 
-// Writer publishes a report, such as a RupturaReport object.
+// Writer publishes reports, such as RupturaReport objects.
 type Writer interface {
+	// Write publishes a report. Writing one again completes it.
 	Write(ctx context.Context, r Report) error
-	// HasReports reports whether this instance has published one already.
-	HasReports(ctx context.Context) (bool, error)
+	// Reports lists what this instance has published.
+	Reports(ctx context.Context) ([]Published, error)
+	Delete(ctx context.Context, id string) error
+	// Prune deletes the oldest reports, above KeepReports.
+	Prune(ctx context.Context) error
+}
+
+// Published is a report shown in the cluster, Empty when its content is
+// missing.
+type Published struct {
+	ID    string
+	Empty bool
 }
 
 // Logger receives what the runner has to say.
@@ -83,8 +95,8 @@ type Runner struct {
 	// withdrawn, of the previous pass, for holdReceding.
 	lastPass  time.Time
 	deadlines map[string]time.Time
-	// published is set once this instance is known to show a report.
-	published bool
+	// publication is what the cluster shows of the reports.
+	publication publication
 }
 
 // Latest returns the most recent pass, written or not.
@@ -94,7 +106,7 @@ func (r *Runner) Latest() (Report, bool) {
 	if r.latest == nil {
 		return Report{}, false
 	}
-	return *r.latest, true
+	return r.publication.withReportGap(*r.latest), true
 }
 
 // Run discovers the cluster, writes the initial report after the first pass,
@@ -187,8 +199,9 @@ func (r *Runner) Pass(ctx context.Context) {
 	}
 	risks, r.deadlines = holdReceding(risks, r.deadlines, r.lastPass, now)
 	r.lastPass = now
+	r.catchUp(ctx)
 	typ, previous := r.due(now)
-	if previous != nil && !r.isPublished(ctx) {
+	if previous != nil && r.publication.unshown {
 		typ = TypeInitial
 	}
 	r.mu.Lock()
@@ -233,22 +246,6 @@ func (r *Runner) due(now time.Time) (string, *Report) {
 	return "", last
 }
 
-// isPublished reports whether this instance shows a report. One that starts on
-// the volume of a deleted instance does not: the stored reports would keep it
-// waiting for the next daily one.
-func (r *Runner) isPublished(ctx context.Context) bool {
-	if r.published || r.Writer == nil {
-		return true
-	}
-	has, err := r.Writer.HasReports(ctx)
-	if err != nil {
-		r.Log.Warn("audit: list RupturaReports", "err", err)
-		return true
-	}
-	r.published = has
-	return has
-}
-
 func (r *Runner) write(ctx context.Context, report Report) {
 	data, err := json.Marshal(report)
 	if err != nil {
@@ -266,13 +263,12 @@ func (r *Runner) write(ctx context.Context, report Report) {
 		r.pending[TypeDaily] = nil
 	}
 	r.mu.Unlock()
+	r.Log.Info("audit: report stored", "id", report.ID, "ongoing", len(report.Ongoing), "risks", len(report.Risks), "findings", len(report.Findings))
 	if r.Writer != nil {
-		if err := r.Writer.Write(ctx, report); err != nil {
-			r.Log.Warn("audit: write RupturaReport", "err", err)
-		}
-		r.published = true
+		r.publication.unshown = false
+		r.enqueue(report)
+		r.publish(ctx)
 	}
-	r.Log.Info("audit: report written", "id", report.ID, "ongoing", len(report.Ongoing), "risks", len(report.Risks), "findings", len(report.Findings))
 }
 
 func (r *Runner) saveLedger() {

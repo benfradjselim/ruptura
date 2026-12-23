@@ -397,7 +397,7 @@ func reconcileRoute(c *k8sClient, ns, name string, labels map[string]string) err
 
 // updateStatus writes the observed state. note, when the instance is running,
 // becomes its status message, such as a console plugin left to another
-// instance.
+// instance. A report without content is added to it.
 func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 	ns := inst.Metadata.Namespace
 	name := inst.Metadata.Name
@@ -406,9 +406,11 @@ func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 	depPath := fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", ns, name)
 	_ = c.get(depPath, &dep)
 
-	phase, message := "Running", note
+	phase, message := "Running", ""
 	if dep.Status.ReadyReplicas == 0 {
 		phase, message = "Pending", notReadyReason(c, ns, name, ephemeral(inst.Spec))
+	} else {
+		message = joinNotes(note, emptyReportNote(c, ns, name, time.Now()))
 	}
 
 	status := RupturaInstanceStatus{
@@ -424,6 +426,16 @@ func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 
 	path := fmt.Sprintf("/apis/ruptura.io/v1alpha1/namespaces/%s/rupturainstances/%s", ns, name)
 	return c.patchStatus(path, status)
+}
+
+func joinNotes(notes ...string) string {
+	var said []string
+	for _, n := range notes {
+		if n != "" {
+			said = append(said, n)
+		}
+	}
+	return strings.Join(said, "; ")
 }
 
 func deploymentExists(c *k8sClient, ns, name string) bool {
