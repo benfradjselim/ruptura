@@ -163,6 +163,7 @@ uninstall_manifest() { run "$(blocks "$page" "Engine manifest: keep the history"
 uninstall_operatorhub() {
   delete_instances "$page" "OperatorHub: delete the instances"
   run "$(blocks "$page" "OperatorHub: delete the operator")"
+  run "$(blocks "$page" "OperatorHub: delete what OLM leaves")"
 }
 
 uninstall_disconnected() {
@@ -185,7 +186,8 @@ remove_kept() {
     operator | operatorhub)
       claim="$(in_page "$page" "kubectl -n <namespace> delete pvc")"
       namespace="$(in_page "$page" "kubectl delete namespace <namespace>")"
-      if [[ -n "${1:-}" ]]; then run "${claim//<namespace>/ruptura-demo}"; fi
+      claim="${claim//<namespace>/ruptura-demo}"
+      if [[ -n "${1:-}" ]]; then run "${claim//<name>/shop}"; fi
       run "${namespace//<namespace>/ruptura-demo}" ;;
     disconnected) run "$(in_page "$disconnected_page" "oc delete namespace ruptura-system")" ;;
     helm) run "$(blocks "$page" "Helm: remove everything")" ;;
