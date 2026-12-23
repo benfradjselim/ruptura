@@ -271,7 +271,24 @@ func (p Prediction) announces(f failure) bool {
 	if p.Family == familyContainer {
 		return p.Subject == f.subject && (f.memory || !isMemoryRisk(p.ID, p.Card))
 	}
-	return strings.Contains(p.Subject, f.subject) || strings.Contains(f.subject, p.Subject)
+	return p.Subject == f.subject || (p.Family == familyDisk && sameNode(p.Subject, f.subject))
+}
+
+// sameNode reports whether two disk subjects are the same node, when one of
+// them names no filesystem: node:/mountpoint is a risk of a filesystem,
+// node/DiskPressure a failure of the whole node.
+func sameNode(a, b string) bool {
+	if strings.Contains(a, ":") && strings.Contains(b, ":") {
+		return false
+	}
+	return nodeName(a) == nodeName(b)
+}
+
+func nodeName(subject string) string {
+	if i := strings.IndexAny(subject, ":/"); i >= 0 {
+		return subject[:i]
+	}
+	return subject
 }
 
 // expire closes the predictions whose time is over. When the failure they

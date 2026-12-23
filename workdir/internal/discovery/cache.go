@@ -198,21 +198,7 @@ func (c *MetadataCache) WorkloadForPodName(ns, podName string) (kind, name strin
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	for _, m := range c.workloads {
-		if m.Namespace != ns || len(m.Name) <= len(name) || !strings.HasPrefix(podName, m.Name+"-") {
-			continue
-		}
-		suffix := podName[len(m.Name)+1:]
-		parts := strings.Split(suffix, "-")
-		matches := false
-		switch m.Kind {
-		case "Deployment":
-			matches = len(parts) == 2 && parts[0] != "" && parts[1] != ""
-		case "StatefulSet":
-			matches = len(parts) == 1 && isDigits(parts[0])
-		case "DaemonSet":
-			matches = len(parts) == 1 && parts[0] != ""
-		}
-		if matches {
+		if m.Namespace == ns && len(m.Name) > len(name) && NamedAfter(m.Kind, m.Name, "Pod", podName) {
 			kind, name, ok = m.Kind, m.Name, true
 		}
 	}

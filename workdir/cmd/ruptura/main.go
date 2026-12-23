@@ -249,7 +249,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		snapSources.Catalog = catalog
 	}
 	if inf != nil {
-		snapSources.Events, snapSources.Changes = inf, inf.RecentChanges
+		snapSources.Events, snapSources.Changes, snapSources.PodOwner = inf, inf.RecentChanges, inf.WorkloadForPodName
 	}
 	if rec := startEventLog(ctx, inf, store); rec != nil {
 		snapSources.EventLog = eventLogReader(rec, store)

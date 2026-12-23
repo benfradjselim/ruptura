@@ -12,6 +12,20 @@ var describeCmd = &cobra.Command{
 	Short: "Show the details of a workload",
 }
 
+// isNamed reports whether a workload, namespace/Kind/name, is the one asked for:
+// its full name, its last parts, or namespace/name, ignoring case.
+func isNamed(host, asked string) bool {
+	host, asked = strings.ToLower(host), strings.ToLower(asked)
+	if asked == "" {
+		return false
+	}
+	if host == asked || strings.HasSuffix(host, "/"+asked) {
+		return true
+	}
+	parts := strings.Split(host, "/")
+	return len(parts) == 3 && parts[0]+"/"+parts[2] == asked
+}
+
 var describeWorkloadCmd = &cobra.Command{
 	Use:   "workload <namespace/Kind/name or name>",
 	Short: "Show a workload's state and its failures, with evidence and action",
@@ -21,10 +35,9 @@ var describeWorkloadCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		needle := strings.ToLower(args[0])
 		found := false
 		for _, w := range fleet.Hosts {
-			if !strings.Contains(strings.ToLower(w.Host), needle) {
+			if !isNamed(w.Host, args[0]) {
 				continue
 			}
 			found = true
