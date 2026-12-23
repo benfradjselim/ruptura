@@ -53,6 +53,9 @@ func (a auditAPI) Latest() (audit.Report, bool) {
 
 func (a auditAPI) AuditReport(id string) ([]byte, bool, error) { return a.store.AuditReport(id) }
 
+// inClusterCreds is replaced in tests.
+var inClusterCreds = discovery.InClusterCreds
+
 // startAudit runs the reliability audit when the engine runs in a cluster, over
 // every failure the engine names. It writes RupturaReport objects only when the operator names the instance.
 func startAudit(ctx context.Context, store *storage.Store, failures func() []*api.FailureResult, graph func() callgraph.Graph, unverified func() []string) *auditAPI {
@@ -64,14 +67,15 @@ func startAudit(ctx context.Context, store *storage.Store, failures func() []*ap
 		logger.Default.Info("reliability audit off", "reason", message)
 		return &auditAPI{store: store}
 	}
-	base, token, client, err := discovery.InClusterCreds()
+	base, token, client, err := inClusterCreds()
 	if err != nil {
 		logger.Default.Info("reliability audit skipped (not in-cluster)", "reason", err.Error())
 		return nil
 	}
 	kube := audit.NewKube(base, token, client)
-	promURL, prom := auditPrometheus(ctx, kube)
-	runner := &audit.Runner{Kube: kube, Prom: prom, PromURL: promURL, Store: store, Log: logger.Default, Lang: reportLang(), Scope: reportScope(), Impact: impactSource(graph, impactWait), UnverifiedStarts: unverified,
+	runner := &audit.Runner{Kube: kube, Store: store, Log: logger.Default, Lang: reportLang(), Scope: reportScope(), Impact: impactSource(graph, impactWait), UnverifiedStarts: unverified,
+		// Found in Run, not here: the engine opens its port after this returns.
+		FindProm: func(ctx context.Context) (string, audit.Prom) { return auditPrometheus(ctx, kube) },
 		Engine: func(context.Context) ([]audit.Ongoing, []audit.Risk, error) {
 			ongoing, risks := engineToAudit(failures(), time.Now())
 			return ongoing, risks, nil

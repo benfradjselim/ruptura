@@ -68,9 +68,11 @@ type Runner struct {
 	Kube    *Kube
 	Prom    Prom
 	PromURL string
-	Store   ReportStore
-	Engine  EngineFailures
-	Impact  ImpactSource
+	// FindProm, when set, gives PromURL and Prom at the start of Run.
+	FindProm func(ctx context.Context) (string, Prom)
+	Store    ReportStore
+	Engine   EngineFailures
+	Impact   ImpactSource
 	// UnverifiedStarts names the pods whose failed start cannot be verified.
 	UnverifiedStarts func() []string
 	Writer           Writer
@@ -116,6 +118,9 @@ func (r *Runner) Run(ctx context.Context) {
 		r.Now = time.Now
 	}
 	r.restore()
+	if r.FindProm != nil {
+		r.PromURL, r.Prom = r.FindProm(ctx)
+	}
 	dctx, cancel := context.WithTimeout(ctx, DiscoverTimeout)
 	if r.Discover != nil {
 		r.discovery = r.Discover(dctx)
@@ -123,6 +128,9 @@ func (r *Runner) Run(ctx context.Context) {
 		r.discovery = Discover(dctx, r.Kube, r.Prom, r.PromURL, r.Now())
 	}
 	cancel()
+	if ctx.Err() != nil {
+		return
+	}
 	r.Log.Info("audit: discovery done", "platform", r.discovery.Platform, "nodes", r.discovery.Nodes, "prometheus", r.discovery.PromURL != "", "depth", r.discovery.Depth.String(), "gaps", len(r.discovery.Gaps))
 	ticker := time.NewTicker(PassInterval)
 	defer ticker.Stop()
