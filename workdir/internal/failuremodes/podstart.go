@@ -76,6 +76,17 @@ func (t *Tracker) SetPodStarts(source func(pod string) PodStart) {
 	t.podStarts = source
 }
 
+// deletedSinceLocked reports whether Kubernetes confirmed that the pod that
+// failed at a given time is deleted: it is gone, or another one was created
+// under its name. A pod that cannot be read is not known to be deleted.
+func (t *Tracker) deletedSinceLocked(pod string, failed time.Time) bool {
+	if t.podStarts == nil {
+		return false
+	}
+	start := t.podStarts(pod)
+	return start.State == PodGone || (start.State == PodPresent && start.Created.After(failed))
+}
+
 // startBlockedLocked reports whether the last start failure of a pod still
 // blocks it.
 func (t *Tracker) startBlockedLocked(pod string, state *podState, now time.Time) bool {

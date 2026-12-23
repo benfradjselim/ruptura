@@ -101,13 +101,17 @@ func (t *Tracker) CrashBackOff(workload string, now time.Time) bool {
 
 // backOffLocked reports whether the last back-off event of a pod still counts.
 // It stops once the pod is ready again, as after a restart of its node, unless
-// the pod is in a crash loop. A pod that cannot be read keeps its event.
+// the pod is in a crash loop, or once the pod is deleted. A pod that cannot be
+// read keeps its event.
 func (t *Tracker) backOffLocked(pod string, state *podState, now time.Time) bool {
 	if state.backOffSeen.IsZero() || now.Sub(state.backOffSeen) > crashBackOffMaxAge {
 		return false
 	}
 	if t.podStarts == nil {
 		return true
+	}
+	if t.deletedSinceLocked(pod, state.backOffSeen) {
+		return false
 	}
 	start := t.podStarts(pod)
 	return !start.ready() || t.crashLoopingLocked(start, state.workload, now)

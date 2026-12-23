@@ -71,8 +71,9 @@ func TestTracker_UnverifiedStarts(t *testing.T) {
 	}
 }
 
-// Reading the pod state only removes start-up failures: on the same readings,
-// every failure reported with it is also reported without it.
+// Reading the pod state only removes start-up failures and the failures of a
+// deleted pod: on the same readings, every failure reported with it is also
+// reported without it.
 func TestTracker_PodStateOnlyRemovesFailures(t *testing.T) {
 	rng := rand.New(rand.NewSource(225))
 	reasons := []string{"FailedScheduling", "FailedMount", "FailedAttachVolume", "InvalidImageName", "FailedCreatePodSandBox"}
@@ -104,9 +105,12 @@ func TestTracker_PodStateOnlyRemovesFailures(t *testing.T) {
 		if isFailing && is.Reason == reason && is != was {
 			t.Fatalf("a start-up failure changed: %+v, was %+v", is, was)
 		}
+		if isFailing && pod.State == PodGone {
+			t.Fatalf("a deleted pod still counts: %+v", is)
+		}
 		if wasFailing && !isFailing {
 			removed++
-			if was.Reason != reason {
+			if was.Reason != reason && pod.State != PodGone {
 				t.Fatalf("a failure that is not a failed start was removed: %+v", was)
 			}
 		}

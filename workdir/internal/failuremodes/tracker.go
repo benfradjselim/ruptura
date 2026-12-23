@@ -277,7 +277,7 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 		if state.condValid && now.Sub(state.condSeen) <= estimateMaxAge && !state.retiring {
 			consider(state.condEstimate)
 		}
-		if est, ok := state.oomEstimate(pod, now); ok {
+		if est, ok := t.oomEstimateLocked(pod, state, now); ok {
 			consider(est)
 			if !oomFound {
 				oom, oomFound = est, true
@@ -379,17 +379,18 @@ func (t *Tracker) startupEstimate(workload, pod, reason string, now time.Time) E
 }
 
 // RecentRestarts counts restarts observed for a workload inside the window.
-// Counts that predate the first observation are history and are not included.
+// Counts that predate the first observation are history and are not included,
+// nor are the restarts of a pod deleted since.
 func (t *Tracker) RecentRestarts(workload string, now time.Time, window time.Duration) int {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	total := 0
-	for _, state := range t.pods {
+	for pod, state := range t.pods {
 		if state.workload != workload {
 			continue
 		}
 		for _, at := range state.history {
-			if now.Sub(at) <= window {
+			if now.Sub(at) <= window && !t.deletedSinceLocked(pod, at) {
 				total++
 			}
 		}

@@ -59,7 +59,8 @@ func TestCrashBackOff_FollowsThePod(t *testing.T) {
 		{"young pod, one restart in each of three containers", PodStart{State: PodPresent, Created: young, Containers: []ContainerStart{ready(1), ready(1), ready(1)}}, nil, false},
 		{"old pod, ready after three recent restarts", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{ready(40)}}, recent, true},
 		{"pod not readable", PodStart{State: PodUnreadable}, nil, true},
-		{"pod deleted", PodStart{State: PodGone}, nil, true},
+		{"pod deleted", PodStart{State: PodGone}, nil, false},
+		{"pod recreated under the same name", PodStart{State: PodPresent, Created: at.Add(30 * time.Second)}, nil, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
