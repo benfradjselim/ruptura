@@ -141,8 +141,10 @@ uninstall_manifest() { run "$(blocks "$page" "Engine manifest: keep the history"
 uninstall_operatorhub() {
   delete_instances "$page" "OperatorHub: delete the instances"
   run "$(blocks "$page" "OperatorHub: delete the operator")"
-  run "$(blocks "$page" "OperatorHub: delete what OLM leaves")"
+  delete_olm_leftovers
 }
+
+delete_olm_leftovers() { run "$(blocks "$page" "OperatorHub: delete what OLM leaves")"; }
 
 uninstall_disconnected() {
   local operator
@@ -188,7 +190,12 @@ after_failed_install() {
   note "uninstall after: $what"
   case "$method" in
     operator) uninstall_operator ;;
-    operatorhub) uninstall_operatorhub ;;
+    operatorhub)
+      uninstall_operatorhub
+      # OLM may still be unpacking: the page says to run the block again.
+      grep -q "run this block again one minute later" "$page" || fail "the page does not say to run the block again"
+      sleep 60
+      delete_olm_leftovers ;;
     disconnected) uninstall_disconnected ;;
   esac
   case "$method" in

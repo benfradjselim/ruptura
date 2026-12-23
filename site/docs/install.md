@@ -366,6 +366,8 @@ kubectl -n olm get jobs -l olm.managed=true \
   awk '/ruptura-operator/ {print $1}' | xargs -r kubectl -n olm delete configmap
 ```
 
+OLM unpacks the operator in the background. If you deleted the Subscription before the operator was installed, run this block again one minute later.
+
 The volume claim `<name>-data` of each instance stays with its history, in the namespace you created. Delete both as in [What stays](#3-what-stays).
 
 ### Uninstall: docker compose
