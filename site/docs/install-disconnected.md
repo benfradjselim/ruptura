@@ -2,7 +2,7 @@
 
 This page installs Ruptura on an OpenShift cluster without internet access, with images served by a registry mirror such as Artifactory, Nexus, Quay or the OpenShift mirror registry. It was written from installs on air-gapped OpenShift 4.18 clusters.
 
-Ruptura needs three images. Every bundle from 1.4.7 references them by digest, so a mirror can redirect them.
+Ruptura uses four images. Every bundle from 1.4.7 references them by digest, so a mirror can redirect them.
 
 | Image | Source |
 |---|---|
