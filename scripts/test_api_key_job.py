@@ -8,6 +8,7 @@ answers what each test asks for.
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -26,10 +27,15 @@ esac
 """
 
 
-def render():
-    out = subprocess.run(["helm", "template", "ruptura", str(CHART), "-n", "ruptura-system"],
+def render(chart=CHART, release="ruptura"):
+    out = subprocess.run(["helm", "template", release, str(chart), "-n", "ruptura-system"],
                          check=True, capture_output=True, text=True).stdout
     return {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(out) if d}
+
+
+def key_job(objects):
+    [job] = [d for (kind, _), d in objects.items() if kind == "Job"]
+    return job
 
 
 class ApiKeyJob(unittest.TestCase):
@@ -37,7 +43,7 @@ class ApiKeyJob(unittest.TestCase):
     def setUpClass(cls):
         objects = render()
         cls.role = objects["Role", "ruptura-init-apikey"]
-        pod = objects["Job", "ruptura-init-apikey"]["spec"]["template"]["spec"]
+        pod = key_job(objects)["spec"]["template"]["spec"]
         cls.script = pod["containers"][0]["command"][-1]
 
     def run_job(self, get, post="201"):
@@ -57,6 +63,22 @@ class ApiKeyJob(unittest.TestCase):
                 "calls": (stub / "calls").read_text().replace(tmp, ACCOUNT).splitlines(),
                 "sent": json.loads(body.read_text()) if body.exists() else None,
             }
+
+    def test_a_changed_job_has_another_name(self):
+        """Kubernetes refuses a change to the pod template of an existing Job."""
+        name = key_job(render())["metadata"]["name"]
+        self.assertNotEqual(name, "ruptura-init-apikey", "the name of the Job of 8.10.0, which has another template")
+        self.assertEqual(name, key_job(render())["metadata"]["name"])
+        with tempfile.TemporaryDirectory() as tmp:
+            changed = pathlib.Path(tmp) / "helm"
+            shutil.copytree(CHART, changed)
+            template = changed / "templates" / "job-init-apikey.yaml"
+            template.write_text(template.read_text().replace("ubi-minimal:latest", "ubi-minimal:9.9"))
+            self.assertNotEqual(name, key_job(render(changed))["metadata"]["name"])
+
+    def test_the_name_of_the_job_fits_a_label(self):
+        name = key_job(render(release="r" * 53))["metadata"]["name"]
+        self.assertRegex(name, r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 
     def test_reads_only_its_own_secret(self):
         for rule in self.role["rules"]:

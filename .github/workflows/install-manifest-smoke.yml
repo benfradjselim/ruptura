@@ -78,7 +78,7 @@ jobs:
           kubectl -n ruptura-system get pods
 
       - name: Wait for the API key Job to complete
-        run: kubectl -n ruptura-system wait --for=condition=complete job/ruptura-init-apikey --timeout=300s
+        run: kubectl -n ruptura-system wait --for=condition=complete job --all --timeout=300s
 
       - name: The Job reads no other Secret, shows no key and replaces none
         run: scripts/test-api-key-in-cluster.sh

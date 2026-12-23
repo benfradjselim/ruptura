@@ -6,14 +6,16 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 namespace=ruptura-system
-job=ruptura-init-apikey
+account=ruptura-init-apikey
+# The name of the Job ends with a digest of its pod template.
+job="$(grep -oP "^  name: \K$account-[0-9a-f]+$" "$repo_root/install/ruptura.yaml")"
 secret=ruptura-secret
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # allowed prints yes or no; kubectl also ends with an error on no.
 allowed() {
-  kubectl -n "$namespace" auth can-i "$@" --as="system:serviceaccount:$namespace:$job" 2>/dev/null || true
+  kubectl -n "$namespace" auth can-i "$@" --as="system:serviceaccount:$namespace:$account" 2>/dev/null || true
 }
 
 expect_allowed() {

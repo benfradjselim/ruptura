@@ -170,6 +170,14 @@ helm upgrade ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
 kubectl apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/ruptura.yaml
 ```
 
+### Upgrade: Job left by 8.10.0
+
+The upgrade works whatever the state of the Job that made the API key in 8.10.0. Helm removes this Job. `kubectl apply` never deletes anything and leaves it, unused:
+
+```bash
+kubectl -n ruptura-system delete job ruptura-init-apikey --ignore-not-found
+```
+
 ## Uninstall
 
 Follow the section of the method you installed with. On OpenShift, `oc` takes the same arguments as `kubectl`.

@@ -511,10 +511,12 @@ spec:
             claimName: ruptura-data
 ---
 # Source: ruptura/templates/job-init-apikey.yaml
+# Kubernetes refuses a change to the pod template of an existing Job: the name
+# holds a digest of the template, so that an upgrade makes a new Job.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ruptura-init-apikey
+  name: ruptura-init-apikey-7f27f49d
   namespace: ruptura-system
   labels:
     helm.sh/chart: ruptura-1.6.2

@@ -124,6 +124,9 @@ main() {
   stored_report
   note "the same command again"
   upgrade
+  run "$(blocks "$page" "Upgrade: Job left by 8.10.0")"
+  expect_new_job
+  [[ "$(key_sum)" == "$key" ]] || fail "removing the old Job changed the API key"
 }
 
 case "$method:$job_state" in
