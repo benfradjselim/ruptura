@@ -40,7 +40,7 @@ var outside = map[string][]string{
 // unrelated are the readings that say nothing about what a level covers.
 var unrelated = map[string][]string{
 	ReportNamespace: {"nodes", "poddisruptionbudgets", "node_filesystem_avail_bytes", "node_filesystem_size_bytes"},
-	ReportNode:      {"namespaces", "resourcequotas", "limitranges", "poddisruptionbudgets", "kube_resourcequota"},
+	ReportNode:      {"namespaces", "resourcequotas", "limitranges", "poddisruptionbudgets", seriesQuota},
 }
 
 // scopeEssential are the readings one level cannot do without, on top of

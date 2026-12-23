@@ -224,10 +224,47 @@ func TestPass_LatestHasAuditPassType(t *testing.T) {
 func TestCoverage_GapOnce(t *testing.T) {
 	r := &Runner{discovery: Discovery{Gaps: []Gap{{What: "poddisruptionbudgets", Reason: "not readable: missing get/list in the reader ClusterRole"}}}}
 
-	got := r.coverage([]Gap{{What: "poddisruptionbudgets", Reason: "GET /apis/policy/v1/poddisruptionbudgets?limit=500: forbidden by RBAC"}, {What: "resourcequotas", Reason: "timeout"}}, 0)
+	got := r.coverage([]Gap{{What: "poddisruptionbudgets", Reason: "GET /apis/policy/v1/poddisruptionbudgets?limit=500: forbidden by RBAC"}, {What: "resourcequotas", Reason: "timeout"}}, Cluster{})
 
 	if len(got.NotSeen) != 2 || got.NotSeen[0].Reason != "not readable: missing get/list in the reader ClusterRole" || got.NotSeen[1].What != "resourcequotas" {
 		t.Fatalf("notSeen = %+v, want the PDB gap once, as discovery wrote it, and the other gap", got.NotSeen)
+	}
+}
+
+// Without a quota there is nothing to measure. The line stays when the quotas
+// could not be read, or when one exists and Prometheus does not measure it.
+func TestPass_QuotaGap(t *testing.T) {
+	const quotas = "/api/v1/resourcequotas"
+	tests := []struct {
+		name   string
+		change func(*fakeAPI)
+		want   []string
+	}{
+		{"no quota", func(a *fakeAPI) { a.lists[quotas] = `[]` }, nil},
+		{"a quota without a measure", func(*fakeAPI) {}, []string{seriesQuota}},
+		{"quotas not readable", func(a *fakeAPI) { a.lists[quotas] = `[]`; a.forbidden[quotas] = true }, []string{"resourcequotas", seriesQuota}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newFakeAPI()
+			tt.change(api)
+			srv := httptest.NewServer(api)
+			defer srv.Close()
+			r := &Runner{Kube: NewKube(srv.URL, "", srv.Client()), Prom: &fakeProm{}, Store: newMemStore(), Log: nopLog{}, Now: func() time.Time { return now }}
+			r.discovery = Discover(context.Background(), r.Kube, r.Prom, "http://prometheus", now)
+			r.restore()
+			r.Pass(context.Background())
+			latest, _ := r.Latest()
+			var got []string
+			for _, g := range latest.Coverage.NotSeen {
+				if strings.Contains(g.What, "quota") {
+					got = append(got, g.What)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("not seen = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

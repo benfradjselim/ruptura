@@ -160,7 +160,7 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 				}
 				return nodeOf(l, byIP) + ":" + l["mountpoint"]
 			}},
-		{"kube_resourcequota", QueryQuotaUsed, c.Series.QuotaUsed,
+		{seriesQuota, QueryQuotaUsed, c.Series.QuotaUsed,
 			func(l map[string]string) string { return joinLabels(l, "namespace", "resourcequota", "resource") }},
 	}
 	var gaps []Gap

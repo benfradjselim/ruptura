@@ -194,7 +194,7 @@ func (r *Runner) Pass(ctx context.Context) {
 	r.mu.Lock()
 	lastPass := r.latest
 	r.mu.Unlock()
-	in := Input{SelfNamespace: r.Namespace, Lang: r.Lang, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, len(cluster.Nodes)), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, ongoing), Previous: previous}
+	in := Input{SelfNamespace: r.Namespace, Lang: r.Lang, PreviousPass: lastPass, OOMKills: oomKills(cluster), Incomplete: missesFailures(gaps), ID: reportID(typ, now), Type: passType(typ), Now: now, Coverage: r.coverage(gaps, cluster), Ongoing: ongoing, Risks: risks, Findings: findings, Cluster: cluster, Impacts: impacts, Incidents: newIncidents(past, ongoing), Previous: previous}
 	report, ledger := Build(scope.apply(in), r.ledger)
 	latest := report
 	r.mu.Lock()
@@ -287,8 +287,8 @@ func (r *Runner) saveLedger() {
 	}
 }
 
-func (r *Runner) coverage(passGaps []Gap, nodes int) Coverage {
-	d := r.discovery.after(passGaps, nodes)
+func (r *Runner) coverage(passGaps []Gap, cluster Cluster) Coverage {
+	d := r.discovery.after(passGaps, cluster)
 	return Coverage{
 		Platform: d.Platform, Version: d.Version, Cluster: d.Cluster, Nodes: d.Nodes,
 		Prometheus: redactURL(d.PromURL), Retention: d.Retention,

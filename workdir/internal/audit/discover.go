@@ -19,6 +19,9 @@ const DiscoverTimeout = 5 * time.Minute
 // lookbackMax is the longest history the audit reads from Prometheus.
 const lookbackMax = 15 * 24 * time.Hour
 
+// seriesQuota is the use of every ResourceQuota, absent on a cluster without one.
+const seriesQuota = "kube_resourcequota"
+
 // RequiredSeries lists the series the minimal profile reads, and the risks
 // that need each one.
 var RequiredSeries = []struct {
@@ -29,7 +32,7 @@ var RequiredSeries = []struct {
 	{"kube_pod_container_resource_limits", "memory limits"},
 	{"node_filesystem_avail_bytes", "disk risks"},
 	{"node_filesystem_size_bytes", "disk risks"},
-	{"kube_resourcequota", "quota risks"},
+	{seriesQuota, "quota risks"},
 	{seriesRestarts, "incident history"},
 }
 
@@ -131,8 +134,9 @@ func Discover(ctx context.Context, kube *Kube, prom Prom, promURL string, now ti
 }
 
 // after is the discovery corrected by what a later pass could read: rights may
-// be given or removed, and nodes added, while the engine runs.
-func (d Discovery) after(pass []Gap, nodes int) Discovery {
+// be given or removed, nodes and quotas added, while the engine runs. Without a
+// quota, the absence of its series hides nothing.
+func (d Discovery) after(pass []Gap, cluster Cluster) Discovery {
 	failed := map[string]bool{}
 	for _, g := range pass {
 		failed[g.What] = true
@@ -151,13 +155,14 @@ func (d Discovery) after(pass []Gap, nodes int) Discovery {
 		}
 	}
 	sort.Strings(out.Seen)
+	noQuota := read("resourcequotas") && len(cluster.Quotas) == 0
 	for _, g := range d.Gaps {
-		if !read(g.What) {
+		if !read(g.What) && !(noQuota && g.What == seriesQuota) {
 			out.Gaps = append(out.Gaps, g)
 		}
 	}
 	if read("nodes") {
-		out.Nodes = nodes
+		out.Nodes = len(cluster.Nodes)
 	}
 	return out
 }

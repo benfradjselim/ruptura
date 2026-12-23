@@ -98,7 +98,7 @@ check_findings() {
     if ((restarts > 0)); then echo "true   incident $target, $restarts restarts"; else echo "FALSE  incident $target"; wrong=1; fi
   done < <(jq -r '[.incidents.items[]?, .ruptura.incidents[]?] | .[].workload' "$out/$1.json" | sort -u)
   if jq -e '.coverage.notSeen | any(.what == "kube_resourcequota")' "$out/$1.json" >/dev/null; then
-    if [[ -z "$(kubectl get resourcequota -A -o name)" ]]; then echo "true   no quota to read"; else echo "FALSE  there are quotas"; wrong=1; fi
+    if [[ -n "$(kubectl get resourcequota -A -o name)" ]]; then echo "true   quotas without a measure"; else echo "FALSE  no quota to measure"; wrong=1; fi
   fi
   ((wrong == 0)) || fail "$1: kubectl does not confirm every finding"
 }
