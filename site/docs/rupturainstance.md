@@ -16,7 +16,7 @@ spec:
   input:
     profile: standard
     prometheus:
-      url: http://prometheus.monitoring.svc:9090
+      url: http://prometheus-server.monitoring.svc
   analysis:
     sensitivity: balanced
     horizon: 30m

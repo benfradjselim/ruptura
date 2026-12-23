@@ -134,10 +134,10 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
   --namespace ruptura-system --create-namespace \
   --set apiKey=$(openssl rand -hex 32) \
   --set ui.enabled=true \
-  --set thanos.url=http://prometheus.monitoring.svc:9090
+  --set thanos.url=http://prometheus-server.monitoring.svc
 ```
 
-Every failure mode except `crash_loop` reads Prometheus, so set `thanos.url` to your Prometheus or Thanos query endpoint.
+Every failure mode except `crash_loop` reads Prometheus, so set `thanos.url` to your Prometheus or Thanos query endpoint. The address above is the one of the Prometheus installed in [the step by step guide](https://docs.getruptura.dev/install/#1-prometheus).
 
 ### Locally, no cluster needed
 

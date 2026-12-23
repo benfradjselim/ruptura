@@ -148,10 +148,10 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
   --namespace ruptura-system --create-namespace \
   --set apiKey=$(openssl rand -hex 32) \
   --set ui.enabled=true \
-  --set thanos.url=http://prometheus.monitoring.svc:9090
+  --set thanos.url=http://prometheus-server.monitoring.svc
 ```
 
-`thanos.url` is your Prometheus or Thanos query endpoint. With `--set openshift.enabled=true` the chart uses the OpenShift Thanos querier instead.
+`thanos.url` is your Prometheus or Thanos query endpoint; this address is the one of the Prometheus of [step 1](#1-prometheus). With `--set openshift.enabled=true` the chart uses the OpenShift Thanos querier instead.
 
 ## Uninstall
 
