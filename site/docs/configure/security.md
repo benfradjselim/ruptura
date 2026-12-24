@@ -16,7 +16,7 @@
 | When to change it | Your keys come from a vault, or you want to choose when they change. |
 | Effect | The engine, the console plugin and the MCP server use your key. |
 
-Without the Secret, the engine does not start: create it first.
+Create the Secret first. Without it, or without the key `api-key` in it, the engine starts but answers `503` to every API call: see [Pod in error](../troubleshoot/pod-error.md#the-pod-runs-but-the-api-answers-503).
 
 ```bash
 kubectl -n ruptura create secret generic ruptura-key --from-literal=api-key="$(openssl rand -hex 32)"

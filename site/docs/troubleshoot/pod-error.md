@@ -18,7 +18,6 @@ The operator puts the cause Kubernetes gives in the message.
 | The message starts with | Cause | Solution |
 |---|---|---|
 | `engine container ImagePullBackOff` or `ErrImagePull` | The node cannot download the image | Check `spec.image` and the access to the registry. Without internet, see [Disconnected install](../install-disconnected.md) |
-| `engine container CreateContainerConfigError` | The Secret of `apiKeyRef` is missing, or has no key `api-key` | Create it, see [Security](../configure/security.md#the-api-key) |
 | `engine container CrashLoopBackOff` | The engine stops at start. The message ends with its last line | Read the log, below |
 | `engine container OOMKilled` | The memory limit is too low for this cluster | Raise `resources.limits.memory`, see [Resources](../configure/resources.md) |
 | `engine pod cannot be scheduled` | No node has enough CPU or memory | Lower `resources.requests`, or add a node |
@@ -27,6 +26,21 @@ The operator puts the cause Kubernetes gives in the message.
 | `change not applied, the running engine is kept` | The new version of the instance names something missing | Correct what the message names |
 
 When the phase is `Failed`, the operator refused the instance and deployed nothing. The message lists every value to correct, for example `level.scope: "container" is not available in this version`. See [Status of the options](../configure/options-status.md).
+
+### The pod runs but the API answers 503
+
+The instance is `Running`, but every call to the API, and so the console, answers `503 RUPTURA_API_KEY is not configured`. The engine says it at start:
+
+```bash
+kubectl -n ruptura logs deploy/ruptura | grep RUPTURA_API_KEY
+```
+
+The Secret named in `apiKeyRef` is missing, or has no key `api-key`. The engine then refuses every call rather than open the API without a key. Create the Secret, see [Security](../configure/security.md#the-api-key), then restart the engine so it reads the key:
+
+```bash
+kubectl -n ruptura rollout restart deploy/ruptura
+kubectl -n ruptura rollout status deploy/ruptura --timeout=5m
+```
 
 ### Read the logs
 

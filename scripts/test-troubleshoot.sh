@@ -162,18 +162,46 @@ test_plugin() {
 pod_error() {
   local spec="$1" listed="$2" pattern="${3:-$2}"
   grep -qF "$listed" "$docs/troubleshoot/pod-error.md" || fail "pod-error.md does not list \"$listed\""
+  new_instance "$spec"
+  expect troubleshoot/pod-error.md "Command to run" "$pattern" 300
+}
+
+# new_instance replaces the instance with one that has only this spec.
+new_instance() {
+  local spec="$1"
   kubectl -n ruptura delete rupturainstance ruptura --ignore-not-found --timeout=60s
   timeout 180 bash -c "while [[ -n \"\$(kubectl -n ruptura get pods -o name)\" ]]; do sleep 2; done" || fail "the pods stay"
   kubectl -n ruptura delete pvc ruptura-data --ignore-not-found --timeout=120s
   jq -n --argjson spec "$spec" '{apiVersion: "ruptura.io/v1alpha1", kind: "RupturaInstance", metadata: {name: "ruptura", namespace: "ruptura"}, spec: $spec}' |
     kubectl apply -f -
-  expect troubleshoot/pod-error.md "Command to run" "$pattern" 300
+}
+
+# api_status fails when a call without key does not get this HTTP status within
+# a minute: the operator may roll the engine once more after a restart.
+api_status() {
+  local want="$1" got="" forward end=$((SECONDS + 60))
+  while ((SECONDS < end)); do
+    kubectl -n ruptura port-forward svc/ruptura 18090:8080 >/dev/null 2>&1 &
+    forward=$!
+    sleep 3
+    got="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:18090/api/v2/failures || true)"
+    kill "$forward" 2>/dev/null || true
+    [[ "$got" == "$want" ]] && { echo "PASS: the API answers $want"; return; }
+    sleep 5
+  done
+  fail "the API answers $got, not $want"
 }
 
 test_pod_error() {
   pod_error '{"image":"docker.io/selimbf/ruptura:no-such-version"}' ImagePullBackOff "engine container (ErrImagePull|ImagePullBackOff)"
   expect troubleshoot/pod-error.md "What Kubernetes says" "no-such-version"
-  pod_error '{"apiKeyRef":"no-such-secret"}' CreateContainerConfigError
+  new_instance '{"apiKeyRef":"no-such-secret"}'
+  expect troubleshoot/pod-error.md "Command to run" "^Running" 300
+  expect troubleshoot/pod-error.md "The pod runs but the API answers 503" "RUPTURA_API_KEY is not set" 120
+  api_status 503
+  kubectl -n ruptura create secret generic no-such-secret --from-literal=api-key=doc-test-key
+  step troubleshoot/pod-error.md "The pod runs but the API answers 503"
+  api_status 401
   pod_error '{"resources":{"requests":{"cpu":"500","memory":"128Mi"},"limits":{"cpu":"500","memory":"512Mi"}}}' "engine pod cannot be scheduled"
   pod_error '{"resources":{"requests":{"cpu":"100m","memory":"12Mi"},"limits":{"cpu":"1","memory":"12Mi"}}}' "engine container OOMKilled" \
     "engine container (OOMKilled|CrashLoopBackOff)"

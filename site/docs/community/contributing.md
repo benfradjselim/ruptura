@@ -43,11 +43,11 @@ Requires: **Go 1.26+**
 
 ## Test coverage requirement
 
-All packages must maintain **≥ 80% test coverage**. The CI gate fails below this threshold.
+CI measures the coverage of every package and sends it to Codecov. There is no threshold that fails the build: new code comes with its tests.
 
 ```bash
-# Check coverage for a specific package
-go test -coverprofile=coverage.out ./internal/pipeline/metrics/...
+# Check coverage for one package
+go test -coverprofile=coverage.out ./internal/failuremodes/...
 go tool cover -func=coverage.out
 ```
 
