@@ -13,6 +13,11 @@ Options that the 8.10 schema accepts but that change nothing, or not enough. Eac
 - `input.profile: deep` is refused: write `node`
 - `input.profile: full` leaves the schema
 
+Two messages to correct:
+
+- A volume claim that cannot be created shows as an engine pod that cannot be scheduled. The status will name the claim and the reason the provisioner gives.
+- Without an API key, the engine log says it runs unauthenticated. It refuses every call: the log will say so.
+
 The [status of the options](https://docs.getruptura.dev/configure/options-status/) says what each value does in 8.10.
 
 ## Phase 0: foundations (to 20 December 2026)

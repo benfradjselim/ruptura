@@ -14,4 +14,6 @@ Every failure is either `predictable` or `detect_only`. Ruptura does not promise
 
 Two options of the 8.10 schema change nothing: `analysis.sensitivity` and `logging.level`. In 8.11 each is either connected to the engine or removed from the schema. `input.profile: deep` will be refused (write `node`) and `full` leaves the schema. [Status of the options](../configure/options-status.md) says what each value does today.
 
+Two messages get corrected too. A volume claim that cannot be created will be named in the status, with the reason of the provisioner, instead of an engine pod that cannot be scheduled. Without an API key, the log will say that the engine refuses every call, not that it runs unauthenticated.
+
 The full roadmap is in [ROADMAP.md](https://github.com/benfradjselim/ruptura/blob/main/ROADMAP.md). Ideas and feedback are welcome in [Discussions](https://github.com/benfradjselim/ruptura/discussions).
