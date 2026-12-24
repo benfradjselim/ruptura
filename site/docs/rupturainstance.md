@@ -1,6 +1,6 @@
 # RupturaInstance
 
-A `RupturaInstance` declares what one engine watches and where its results go. Every field is optional.
+A `RupturaInstance` declares what one engine watches and where its results go. Every field is optional. This page is the overview; the pages next to it under Configure explain one subject each, with an example.
 
 ```yaml
 apiVersion: ruptura.io/v1alpha1
@@ -18,7 +18,6 @@ spec:
     prometheus:
       url: http://prometheus-server.monitoring.svc
   analysis:
-    sensitivity: balanced
     horizon: 30m
   alerting:
     channels:
@@ -26,9 +25,9 @@ spec:
         alertmanager:
           url: https://alertmanager-main.openshift-monitoring.svc:9094
           serviceAccountToken: true
-  logging:
-    level: info
 ```
+
+The [Status of the options](configure/options-status.md) says which values work in this release, and [Fields](reference/fields.md) lists every field of the schema.
 
 | Field | Values | Default | Effect |
 |---|---|---|---|
@@ -37,10 +36,12 @@ spec:
 | `level.namespaceSelector.matchLabels` | labels | none | Only namespaces with these labels are reported and alerted, for example `ruptura.io/enabled: "true"` with `oc label namespace shop ruptura.io/enabled=true`. Empty watches every namespace. |
 | `input.profile` | `minimal`, `standard`, `node` | `standard` | Which Prometheus metrics are read: `minimal` reads what the core forecasts need, `standard` adds CPU, network, disk and requests, `node` also deploys the node agent. `deep` is accepted as the former name of `node`. `full` is in the schema but refused. The profile does not turn logs or traces on or off: the OTLP receiver always accepts them. |
 | `input.prometheus.url` | `http` or `https` URL | OpenShift: the cluster Thanos querier. Kubernetes: none | Prometheus compatible query endpoint. Without it only `crash_loop` is reported. |
-| `analysis.sensitivity` | `conservative`, `balanced`, `aggressive` | `balanced` | How early forecasts warn. |
-| `analysis.horizon` | duration | `30m` | How far ahead forecasts look. |
+| `analysis.sensitivity` | `conservative`, `balanced`, `aggressive` | `balanced` | No effect in 8.10.2, see [Sensitivity](configure/sensitivity.md). |
+| `analysis.horizon` | duration | `30m` | How long before a failure the workload turns `degraded`, see [Horizon](configure/horizon.md). |
+| `analysis.sloTarget` | percent | `99.9` | Availability target of the `error-budget-burn` failure, see [SLO target](configure/slo-target.md). |
+| `analysis.defaultMemoryLimits`, `analysis.inferMemoryCeilings` | quantity per namespace; `true`, `false` | none; `true` | Usual level of the pods without a memory limit, see [Pods without a memory limit](configure/sensitivity.md#pods-without-a-memory-limit). |
 | `alerting.channels` | list | none | Where results are sent, see [Alerting](alerting.md). |
-| `logging.level` | `debug`, `info`, `warn`, `error` | `info` | Engine log level. |
+| `logging.level` | `debug`, `info`, `warn`, `error` | `info` | No effect in 8.10.2, see [Logs](configure/logs.md). |
 | `report.language` | `en`, `fr` | `en` | Language of the first page of the [reliability audit](reliability-audit.md). The technical detail and the labels of the consoles stay in English. |
 | `image` | image reference | engine version of the operator | Engine image. |
 | `storageSize` | quantity | `10Gi` | Size of the engine volume. |
@@ -53,6 +54,7 @@ spec:
 | `output.consolePlugin.enabled` | `true`, `false` | `false` | On OpenShift, show the failures in the OpenShift console, see [Console plugin](console-plugin.md). |
 | `output.consolePlugin.image` | image reference | plugin of the operator release | Console plugin image. |
 | `output.mcp.enabled` | `true`, `false` | `false` | Deploy the read-only [MCP server](mcp.md) for AI assistants as `<name>-mcp`, with a generated client token in the Secret `<name>-mcp-token`. |
+| `ingestRPS` | 1 to 100000 | `1000` | Requests per second the OTLP receiver accepts. |
 | `apiKeyRef` | Secret name | generated | Secret holding the API key under `api-key`. |
 | `resources` | requests and limits | 100m and 128Mi, 1 CPU and 512Mi | Engine resources. |
 
@@ -85,21 +87,7 @@ These are decided but not in this release; the table above describes 8.10.2.
 
 ## Prometheus with TLS and authentication
 
-```yaml
-spec:
-  input:
-    prometheus:
-      url: https://prometheus.example.com:9090
-      tls:
-        ca: {configMapKeyRef: {name: prom-ca, key: ca.crt}}
-        cert: {secretKeyRef: {name: prom-client, key: tls.crt}}
-        key: {secretKeyRef: {name: prom-client, key: tls.key}}
-        serverName: prometheus.example.com
-      authorization:
-        basicAuth:
-          username: {secretKeyRef: {name: prom-basic, key: user}}
-          password: {secretKeyRef: {name: prom-basic, key: pass}}
-```
+Complete examples: [Prometheus](connect/prometheus.md#tls-and-authentication).
 
 | Field | Effect |
 |---|---|
@@ -112,25 +100,7 @@ On OpenShift, without `input.prometheus`, the engine reads the cluster Thanos qu
 
 ## OTLP receiver with TLS
 
-```yaml
-spec:
-  input:
-    otlp:
-      tls:
-        cert: {secretKeyRef: {name: otlp-server, key: tls.crt}}
-        key: {secretKeyRef: {name: otlp-server, key: tls.key}}
-        clientCA: {configMapKeyRef: {name: otel-ca, key: ca.crt}}
-```
-
-The engine receives data the standard way, so an OpenTelemetry Collector or a Prometheus needs no special setting:
-
-| Protocol | Port | Collector or Prometheus setting |
-|---|---|---|
-| OTLP gRPC | 4317 | `otlp` exporter, `endpoint: <instance>.<namespace>.svc:4317` |
-| OTLP HTTP, protobuf or JSON, gzip | 4318 | `otlphttp` exporter, `endpoint: https://<instance>.<namespace>.svc:4318` |
-| Prometheus remote write 1.0 | 4318 | `remote_write: url: https://<instance>.<namespace>.svc:4318/api/v1/write` |
-
-TLS applies to both ports. With `clientCA`, clients must present a certificate signed by it. Over the ingest rate (`RUPTURA_INGEST_RPS`), gRPC answers `RESOURCE_EXHAUSTED` and HTTP answers 429 with `Retry-After`, which exporters retry.
+The receiver listens on 4317 (OTLP gRPC) and 4318 (OTLP HTTP and Prometheus remote write). The ports, the addresses and a complete example are in [OpenTelemetry and remote write](connect/otlp.md).
 
 ## Secrets and ConfigMaps
 

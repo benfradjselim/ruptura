@@ -1,0 +1,54 @@
+# Pod in error
+
+**Symptom:** the instance does not reach `Running`, or the engine pod restarts.
+
+The commands use an instance named `ruptura` in the namespace `ruptura`. On OpenShift, `oc` takes the same arguments as `kubectl`.
+
+## Command to run
+
+```bash
+kubectl -n ruptura get rupturainstance ruptura -o jsonpath='{.status.phase}: {.status.message}{"\n"}'
+kubectl -n ruptura get pods
+```
+
+The operator puts the cause Kubernetes gives in the message.
+
+## Causes and solutions
+
+| The message starts with | Cause | Solution |
+|---|---|---|
+| `engine container ImagePullBackOff` or `ErrImagePull` | The node cannot download the image | Check `spec.image` and the access to the registry. Without internet, see [Disconnected install](../install-disconnected.md) |
+| `engine container CreateContainerConfigError` | The Secret of `apiKeyRef` is missing, or has no key `api-key` | Create it, see [Security](../configure/security.md#the-api-key) |
+| `engine container CrashLoopBackOff` | The engine stops at start. The message ends with its last line | Read the log, below |
+| `engine container OOMKilled` | The memory limit is too low for this cluster | Raise `resources.limits.memory`, see [Resources](../configure/resources.md) |
+| `engine pod cannot be scheduled` | No node has enough CPU or memory | Lower `resources.requests`, or add a node |
+| `volume claim ruptura-data is Pending` | No StorageClass, or one that cannot create the volume | Set `storage.storageClassName`, or `storage.type: ephemeral`, see [Storage](../configure/storage.md) |
+| `engine pod not created` | A quota or a security rule refuses the pod | The message gives the rule |
+| `change not applied, the running engine is kept` | The new version of the instance names something missing | Correct what the message names |
+
+When the phase is `Failed`, the operator refused the instance and deployed nothing. The message lists every value to correct, for example `level.scope: "container" is not available in this version`. See [Status of the options](../configure/options-status.md).
+
+### Read the logs
+
+The last lines before the stop, or of the current start when there was no stop:
+
+```bash
+kubectl -n ruptura logs deploy/ruptura --previous --tail=30 || kubectl -n ruptura logs deploy/ruptura --tail=30 || true
+```
+
+### No phase at all
+
+The operator did not see the instance. Check that it runs:
+
+```bash
+kubectl -n ruptura-system get pods
+kubectl -n ruptura-system logs deploy/ruptura-operator --tail=30
+```
+
+If there is no pod, [install the operator](../install.md#2-operator).
+
+### What Kubernetes says
+
+```bash
+kubectl -n ruptura get events --sort-by=.lastTimestamp
+```

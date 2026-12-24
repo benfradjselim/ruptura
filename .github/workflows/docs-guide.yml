@@ -1,0 +1,152 @@
+name: Docs guide (kind)
+
+# Runs the commands and applies the YAML of the docs on new kind clusters, with
+# the images of this commit. site/tested-blocks.yaml says which script covers
+# which section.
+
+on:
+  push:
+    branches: [docs/guide]
+  pull_request:
+    paths:
+      - ".github/workflows/docs-guide.yml"
+      - "install/operator.yaml"
+      - "scripts/doc-blocks.sh"
+      - "scripts/doc_blocks.py"
+      - "scripts/lib/docs-guide.sh"
+      - "scripts/test-contributing-docs.sh"
+      - "scripts/test-docs-config.sh"
+      - "scripts/test-get-started.sh"
+      - "scripts/test-options.sh"
+      - "scripts/test-troubleshoot.sh"
+      - "site/**"
+      - "workdir/**"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  KIND_VERSION: v0.33.0
+  LYCHEE_VERSION: v0.24.2
+  LYCHEE_SHA256: 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
+
+jobs:
+  cluster:
+    name: ${{ matrix.script }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [test-get-started, test-docs-config, test-options, test-troubleshoot]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSL "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64.sha256sum" |
+            awk '{print $1"  kind"}' | sha256sum -c -
+          sudo install kind /usr/local/bin/kind && rm kind
+
+      # The images of a release are published after its merge: build them from
+      # this commit under the names the manifest and the operator use.
+      - name: Build the images of this commit
+        run: |
+          operator_image="$(grep -oP 'image: \Kghcr.io/benfradjselim/ruptura-operator:\S+' install/operator.yaml)"
+          engine_image="$(grep -oP 'defaultImage = "\K[^"]+' workdir/operator/controller.go)"
+          console_image="$(grep -oP 'defaultConsoleImage = "\K[^"]+' workdir/operator/console.go)"
+          docker build -t "$operator_image" ./workdir/operator
+          docker build -t "$engine_image" ./workdir
+          docker build -t "$console_image" -f workdir/ui/Dockerfile ./workdir
+          printf 'images=%s %s %s\n' "$operator_image" "$engine_image" "$console_image" >> "$GITHUB_ENV"
+
+      # The Get started page creates and deletes its own cluster.
+      - name: Follow the Get started page
+        if: matrix.script == 'test-get-started'
+        run: |
+          export OUT_DIR="$RUNNER_TEMP/docs"
+          mkdir -p "$OUT_DIR"
+          read -ra names <<< "$images"
+          scripts/test-get-started.sh "${names[@]}"
+
+      # The images above were already on the node, so their download is not in
+      # the measured times: measure it on the published ones.
+      - name: Download time of the published images
+        if: matrix.script == 'test-get-started'
+        run: |
+          time docker pull -q docker.io/selimbf/ruptura:v8.10.0
+          time docker pull -q ghcr.io/benfradjselim/ruptura-operator:v1.6.0
+
+      - name: Create the cluster
+        if: matrix.script != 'test-get-started'
+        run: |
+          kind create cluster --wait 3m
+          read -ra names <<< "$images"
+          kind load docker-image "${names[@]}"
+
+      - name: Run the commands of the docs
+        if: matrix.script != 'test-get-started'
+        run: scripts/${{ matrix.script }}.sh
+
+      - name: State of the cluster
+        if: failure()
+        run: |
+          kubectl get rupturainstances,rupturareports,pods,pvc --all-namespaces || true
+          kubectl get rupturainstances --all-namespaces -o yaml || true
+          kubectl -n ruptura-system logs deploy/ruptura-operator --tail=60 || true
+          kubectl -n ruptura logs deploy/ruptura --tail=60 || true
+
+      - name: Keep the outputs and the times
+        if: always() && matrix.script == 'test-get-started'
+        uses: actions/upload-artifact@v4
+        with:
+          name: get-started
+          path: ${{ runner.temp }}/docs
+
+  contributing:
+    name: test-contributing-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: workdir/go.mod
+          cache-dependency-path: workdir/go.sum
+      - run: scripts/test-contributing-docs.sh
+
+  links:
+    name: Links and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check the scripts
+        run: |
+          shellcheck -x scripts/test-get-started.sh scripts/test-docs-config.sh scripts/test-options.sh \
+            scripts/test-troubleshoot.sh scripts/test-contributing-docs.sh scripts/lib/docs-guide.sh
+
+      # --strict fails on a page, a file or an anchor that does not exist.
+      - name: Build the site, with the internal links
+        run: |
+          pip install -r site/requirements.txt
+          cd site && mkdocs build --strict
+
+      - name: Every address of the published site still exists
+        run: scripts/check-site-urls.sh site/site
+
+      - name: External links
+        run: |
+          base="https://github.com/lycheeverse/lychee/releases/download/lychee-${LYCHEE_VERSION}"
+          file=lychee-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSLO "$base/$file"
+          echo "$LYCHEE_SHA256  $file" | sha256sum -c -
+          mkdir lychee && tar -xzf "$file" -C lychee
+          "$(find lychee -name lychee -type f)" --no-progress --max-retries 4 --accept 200..=299,429 \
+            --scheme https --exclude 'example\.com' --exclude 'getruptura\.dev/docs' 'site/docs/**/*.md'

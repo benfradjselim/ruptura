@@ -1,0 +1,84 @@
+# What each option of the RupturaInstance schema does in this release, read in
+# the code of the operator and of the engine. scripts/crd_reference.py makes two
+# pages from it and fails when a field or a value of the schema is missing here.
+# scripts/test-options.sh applies every value on a cluster.
+#
+# status:
+#   works      does what the page says
+#   partial    does part of what the name suggests; the note says which part
+#   no-effect  accepted, and changes nothing in this release
+#   refused    the operator refuses it: phase Failed, nothing deployed
+spec.image: {status: works, note: "Replaces the engine image."}
+spec.replicas: {status: works, note: "Only `1` is accepted: the engine is the only writer of its volume."}
+spec.storageSize: {status: works, note: "Former name of `storage.size`, which wins when both are set."}
+spec.storage.type:
+  persistent: {status: works, note: "Volume claim `<name>-data`."}
+  ephemeral: {status: works, note: "The history is lost when the pod restarts."}
+spec.storage.size: {status: works, note: "Size of the claim, or limit of the ephemeral volume."}
+spec.storage.storageClassName: {status: works, note: "StorageClass of the claim."}
+spec.storage.onDelete:
+  Retain: {status: works, note: "The claim stays when the instance is deleted."}
+  Delete: {status: works, note: "The claim is deleted with the instance."}
+spec.apiKeyRef: {status: works, note: "The engine uses the key of your Secret."}
+spec.edition:
+  community: {status: works, note: "The open source engine."}
+  autopilot: {status: partial, note: "Does not install Autopilot. The engine only reports another edition and opens two action routes. Keep `community`."}
+spec.ingestRPS: {status: works, note: "Limits what the OTLP receiver and remote write accept."}
+spec.resources.requests.cpu: {status: works, note: "See the resources page for the defaults."}
+spec.resources.requests.memory: {status: works, note: "See the resources page for the defaults."}
+spec.resources.limits.cpu: {status: works, note: "See the resources page for the defaults."}
+spec.resources.limits.memory: {status: works, note: "See the resources page for the defaults."}
+spec.deployment.mode:
+  Deployment: {status: works, note: "The only mode."}
+spec.level.scope:
+  cluster: {status: works, note: "The audit covers the whole cluster."}
+  node: {status: works, note: "The audit covers the nodes and the workloads failing on them."}
+  namespace: {status: works, note: "The audit covers the selected namespaces. `/api/v2/failures` answers per namespace."}
+  workload: {status: partial, note: "Forecasts and alerts work. There is no audit report."}
+  pod: {status: partial, note: "Forecasts and alerts work, and `/api/v2/failures` answers per pod. There is no audit report."}
+  container: {status: refused, note: "Planned."}
+  service: {status: refused, note: "Planned."}
+  application: {status: refused, note: "Planned."}
+  customResource: {status: refused, note: "Planned."}
+spec.level.selector.matchLabels: {status: partial, note: "Filters the failures and alerts of workloads. Failures of nodes, namespaces and objects are not filtered by it. The audit applies it at `namespace` scope only."}
+spec.level.namespaceSelector.matchLabels: {status: partial, note: "Filters failures and alerts. The audit applies it at `namespace` scope only."}
+spec.input.profile:
+  minimal: {status: works, note: "Reads only what the core forecasts need."}
+  standard: {status: works, note: "Adds CPU, memory requests, network, disk and seven node failures."}
+  node: {status: works, note: "Adds three failures and the node agent, which runs as root."}
+  deep: {status: works, note: "Former name of `node`. It will be refused in 8.11: write `node`."}
+  full: {status: refused, note: "Will be removed from the schema in 8.11."}
+spec.input.prometheus.url: {status: works, note: "Without it on Kubernetes only `crash_loop` is reported."}
+spec.input.prometheus.tls: {status: works, note: "Extra CA, client certificate and server name."}
+spec.input.prometheus.authorization: {status: works, note: "One method at a time."}
+spec.input.otlp.tls: {status: works, note: "TLS and client certificates on both receiver ports."}
+spec.analysis.sensitivity:
+  conservative: {status: no-effect, note: "Accepted, but the engine does not read it."}
+  balanced: {status: no-effect, note: "Accepted, but the engine does not read it."}
+  aggressive: {status: no-effect, note: "Accepted, but the engine does not read it."}
+spec.analysis.horizon: {status: partial, note: "Decides when a forecast turns the workload `degraded`. Memory forecasts up to one hour are listed even when the value is lower."}
+spec.analysis.sloTarget: {status: partial, note: "Used by the `error-budget-burn` failure only, which needs request traces."}
+spec.analysis.defaultMemoryLimits: {status: works, note: "Usual memory level for pods without a limit."}
+spec.analysis.inferMemoryCeilings:
+  "true": {status: works, note: "The usual level comes from the last 7 days."}
+  "false": {status: works, note: "Turns off the 7-day level."}
+spec.alerting.channels: {status: works, note: "Alertmanager is the only channel type."}
+spec.logging.level:
+  debug: {status: no-effect, note: "The engine writes no debug message."}
+  info: {status: no-effect, note: "Same log at every level: information, warnings and errors are always written."}
+  warn: {status: no-effect, note: "Information messages are still written."}
+  error: {status: no-effect, note: "Information and warning messages are still written."}
+spec.report.language:
+  en: {status: works, note: "Report in English."}
+  fr: {status: partial, note: "Only the first page is in French."}
+spec.output.ui.enabled:
+  "true": {status: works, note: "Deploys the web console."}
+  "false": {status: works, note: "Removes the web console."}
+spec.output.ui.image: {status: works, note: "Replaces the console image."}
+spec.output.consolePlugin.enabled:
+  "true": {status: partial, note: "OpenShift only. On another cluster it is accepted and does nothing."}
+  "false": {status: works, note: "Removes the plugin."}
+spec.output.consolePlugin.image: {status: partial, note: "OpenShift only. Replaces the plugin image."}
+spec.output.mcp.enabled:
+  "true": {status: works, note: "Deploys the MCP server."}
+  "false": {status: works, note: "Removes the MCP server."}

@@ -1,5 +1,7 @@
 # Installation
 
+To try Ruptura on a local cluster first, see [Get started](get-started.md). If something does not work, see [Pod in error](troubleshoot/pod-error.md).
+
 ## With the operator
 
 This section uses `oc` on OpenShift. On another Kubernetes cluster, follow [Kubernetes, step by step](#kubernetes-step-by-step). Both need cluster administrator rights.

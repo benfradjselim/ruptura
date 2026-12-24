@@ -5,6 +5,11 @@ An instance sends its active failures to each channel every minute. An alert end
 ## OpenShift cluster Alertmanager
 
 ```yaml
+apiVersion: ruptura.io/v1alpha1
+kind: RupturaInstance
+metadata:
+  name: ruptura
+  namespace: ruptura
 spec:
   alerting:
     channels:
@@ -21,6 +26,17 @@ Never set `serviceAccountToken` for an Alertmanager outside the cluster.
 ## Any Alertmanager
 
 ```yaml
+apiVersion: ruptura.io/v1alpha1
+kind: RupturaInstance
+metadata:
+  name: ruptura
+  namespace: ruptura
+spec:
+  input:
+    prometheus:
+      url: http://prometheus-server.monitoring.svc
+  alerting:
+    channels:
       - name: team
         alertmanager:
           url: http://alertmanager.monitoring.svc:9093
@@ -40,3 +56,5 @@ Never set `serviceAccountToken` for an Alertmanager outside the cluster.
 Annotations: `summary` holds the recommended action, `state` the failure state.
 
 The OpenShift inhibition rule applies: a `critical` alert hides `warning` alerts with the same `alertname` in the same namespace.
+
+If nothing arrives, see [No alert](troubleshoot/no-alert.md).

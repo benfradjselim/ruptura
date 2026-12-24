@@ -1,0 +1,124 @@
+# Which script runs the commands and applies the YAML under each heading of the
+# docs, or why none does. scripts/doc_blocks.py fails when a heading with a bash
+# or yaml block is missing here, and when no workflow runs the script.
+alerting.md:
+  "OpenShift cluster Alertmanager": scripts/test-docs-config.sh
+  "Any Alertmanager": scripts/test-docs-config.sh
+blog/predict-an-oom-before-it-happens.md:
+  "Try it in two minutes": scripts/test_doc_blocks.py
+community/contributing.md:
+  "Development setup": scripts/test-contributing-docs.sh
+  "Test coverage requirement": scripts/test-contributing-docs.sh
+configure/horizon.md:
+  "Complete example": scripts/test-docs-config.sh
+configure/input-profile.md:
+  "Complete example": scripts/test-docs-config.sh
+configure/logs.md:
+  "Logs": scripts/test-docs-config.sh
+  "logging.level": scripts/test-docs-config.sh
+  "Complete example": scripts/test-docs-config.sh
+configure/resources.md:
+  "How much does it use?": scripts/test-docs-config.sh
+  "Complete example": scripts/test-docs-config.sh
+configure/scope.md:
+  "Complete example": scripts/test-docs-config.sh
+configure/security.md:
+  "The API key": scripts/test-docs-config.sh
+  "Complete example: your own API key": scripts/test-docs-config.sh
+configure/sensitivity.md:
+  "Complete example": scripts/test-docs-config.sh
+configure/slo-target.md:
+  "What it needs": scripts/test-docs-config.sh
+  "Complete example": scripts/test-docs-config.sh
+configure/storage.md:
+  "Complete example: persistent": scripts/test-docs-config.sh
+  "Complete example: temporary": scripts/test-docs-config.sh
+connect/otlp.md:
+  "Turn on TLS": scripts/test-docs-config.sh
+connect/prometheus.md:
+  "Find the address": scripts/test-docs-config.sh
+  "Complete example": scripts/test-docs-config.sh
+  "Complete example: private authority and password": scripts/test-docs-config.sh
+  "Complete example: token": scripts/test-docs-config.sh
+console-plugin.md:
+  "Enable it": scripts/test-docs-config.sh
+get-started.md:
+  "1. Create a cluster": scripts/test-get-started.sh
+  "2. Install Prometheus": scripts/test-get-started.sh
+  "3. Install Ruptura": scripts/test-get-started.sh
+  "4. Run an application that leaks": scripts/test-get-started.sh
+  "5. See the forecast": scripts/test-get-started.sh
+  "6. Read the report": scripts/test-get-started.sh
+  "7. Delete everything": scripts/test-get-started.sh
+install-disconnected.md:
+  "2. Tell the cluster about the mirror": "not tested: OpenShift only, kind has no image mirror resources"
+  "3. Install the operator": "not tested: OpenShift only, kind has no OperatorHub catalog mirror"
+  "4. Create the instance": scripts/test-install-method.sh
+  "5. Check": "not tested: OpenShift only, kind has no Route"
+  "Disconnected: delete the instance": scripts/test-uninstall-method.sh
+  "Disconnected: delete the operator": scripts/test-uninstall-method.sh
+install.md:
+  "With the operator": scripts/test-install-method.sh
+  "Upgrading to 1.6.2": scripts/test-docs-config.sh
+  "1. Prometheus": scripts/test-install-docs.sh
+  "2. Operator": scripts/test-install-docs.sh
+  "3. Instance": scripts/test-install-docs.sh
+  "4. First report": scripts/test-install-docs.sh
+  "Kubernetes, with Helm": scripts/test-install-method.sh
+  "Upgrade: Helm": scripts/test-upgrade-method.sh
+  "Upgrade: engine manifest": scripts/test-upgrade-method.sh
+  "Upgrade: Job left by 8.10.0": scripts/test-upgrade-method.sh
+  "1. Delete the instances": scripts/test-install-docs.sh
+  "2. Delete the operator": scripts/test-install-docs.sh
+  "3. What stays": scripts/test-install-docs.sh
+  "Keep a volume in ruptura-system": scripts/test-uninstall-method.sh
+  "Objects left after the operator": scripts/test-install-docs.sh
+  "Instance stuck in Terminating": scripts/test-docs-config.sh
+  "Helm: keep the history": scripts/test-uninstall-method.sh
+  "Helm: delete the volume with the release": scripts/test-uninstall-method.sh
+  "Helm: remove everything": scripts/test-uninstall-method.sh
+  "Engine manifest: keep the history": scripts/test-uninstall-method.sh
+  "Engine manifest: remove everything": scripts/test-uninstall-method.sh
+  "OperatorHub: delete the instances": scripts/test-uninstall-method.sh
+  "OperatorHub: delete the operator": scripts/test-uninstall-method.sh
+  "OperatorHub: delete what OLM leaves": scripts/test-uninstall-method.sh
+  "docker compose: keep the history": scripts/test-uninstall-method.sh
+  "docker compose: remove everything": scripts/test-uninstall-method.sh
+  "Locally": scripts/test-install-method.sh
+mcp.md:
+  "Turn it on with the operator": scripts/test-docs-config.sh
+  "Run it in the cluster without the operator": scripts/test-docs-config.sh
+  "Run it on your desktop": scripts/test-docs-config.sh
+reliability-audit.md:
+  "Language": scripts/test-docs-config.sh
+  "Acknowledge an entry": scripts/test-docs-config.sh
+rupturainstance.md:
+  "RupturaInstance": scripts/test-docs-config.sh
+troubleshoot/no-alert.md:
+  "Command to run": scripts/test-troubleshoot.sh
+troubleshoot/no-forecast.md:
+  "Command to run": scripts/test-troubleshoot.sh
+  "The engine has less than 10 minutes of measures": scripts/test-troubleshoot.sh
+  "No Prometheus address": scripts/test-troubleshoot.sh
+  "Prometheus does not answer": scripts/test-troubleshoot.sh
+  "A filter hides the workload": scripts/test-troubleshoot.sh
+troubleshoot/no-report.md:
+  "Command to run": scripts/test-troubleshoot.sh
+  "The scope has no report": scripts/test-troubleshoot.sh
+  "The first pass is not finished": scripts/test-troubleshoot.sh
+  "The report exists but has no content": scripts/test-troubleshoot.sh
+troubleshoot/openshift-plugin.md:
+  "Command to run": scripts/test-troubleshoot.sh
+  "The cluster is not OpenShift": scripts/test-troubleshoot.sh
+  "The plugin is not enabled in the instance": scripts/test-troubleshoot.sh
+  "The plugin is not enabled in OpenShift": "not tested: OpenShift only, kind has no Console operator"
+troubleshoot/pod-error.md:
+  "Command to run": scripts/test-troubleshoot.sh
+  "Read the logs": scripts/test-troubleshoot.sh
+  "No phase at all": scripts/test-troubleshoot.sh
+  "What Kubernetes says": scripts/test-troubleshoot.sh
+troubleshoot/prometheus.md:
+  "Command to run": scripts/test-troubleshoot.sh
+  "Check the address from inside the cluster": scripts/test-troubleshoot.sh
+  "Correct the address": scripts/test-troubleshoot.sh
+  "The instance is Failed or Degraded": scripts/test-troubleshoot.sh

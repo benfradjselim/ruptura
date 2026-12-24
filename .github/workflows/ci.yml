@@ -157,6 +157,16 @@ jobs:
       - name: Install dependencies
         run: pip install -r site/requirements.txt
 
+      - name: The field reference matches the CRD
+        run: |
+          python3 scripts/test_crd_reference.py
+          python3 scripts/crd_reference.py --check
+
+      - name: Every command of the docs has a test or a reason
+        run: |
+          python3 scripts/test_doc_blocks.py
+          python3 scripts/doc_blocks.py check
+
       - name: Build site (strict mode)
         run: cd site && mkdocs build --strict
 

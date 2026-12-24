@@ -30,22 +30,53 @@ plugins:
   - search
   - mermaid2
 
+validation:
+  omitted_files: warn
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
 nav:
   - Home: index.md
-  - Installation: install.md
-  - Disconnected install: install-disconnected.md
-  - RupturaInstance: rupturainstance.md
-  - Failure modes: failures.md
-  - Reliability audit: reliability-audit.md
-  - How Ruptura decides: design.md
-  - Open source and Autopilot: open-source-and-autopilot.md
-  - Alerting: alerting.md
-  - Console plugin: console-plugin.md
-  - MCP server: mcp.md
-  - API: reference/api.md
-  - Blog:
-    - Predict an OOM kill before it happens: blog/predict-an-oom-before-it-happens.md
+  - Get started: get-started.md
+  - Concepts:
+    - How Ruptura decides: design.md
+    - Failure modes: failures.md
+    - Reliability audit: reliability-audit.md
+    - Open source and Autopilot: open-source-and-autopilot.md
+  - Install:
+    - Installation: install.md
+    - Disconnected install: install-disconnected.md
+  - Connect:
+    - Prometheus: connect/prometheus.md
+    - OpenTelemetry and remote write: connect/otlp.md
+    - Alerting: alerting.md
+    - OpenShift console plugin: console-plugin.md
+    - MCP server: mcp.md
+  - Configure:
+    - Overview: rupturainstance.md
+    - Status of the options: configure/options-status.md
+    - Scope: configure/scope.md
+    - Input profile: configure/input-profile.md
+    - Sensitivity: configure/sensitivity.md
+    - Horizon: configure/horizon.md
+    - SLO target: configure/slo-target.md
+    - Storage: configure/storage.md
+    - Resources: configure/resources.md
+    - Security: configure/security.md
+    - Logs: configure/logs.md
+  - Troubleshoot:
+    - No forecast: troubleshoot/no-forecast.md
+    - Report missing or empty: troubleshoot/no-report.md
+    - Prometheus not found or refused: troubleshoot/prometheus.md
+    - No alert: troubleshoot/no-alert.md
+    - OpenShift plugin not visible: troubleshoot/openshift-plugin.md
+    - Pod in error: troubleshoot/pod-error.md
+  - Reference:
+    - Fields: reference/fields.md
+    - API: reference/api.md
   - Community:
     - Roadmap: community/roadmap.md
     - Contributing: community/contributing.md
+    - Blog: blog/predict-an-oom-before-it-happens.md
     - License: about/license.md
