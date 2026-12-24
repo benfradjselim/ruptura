@@ -205,14 +205,19 @@ test_pod_error() {
   kubectl -n ruptura create secret generic no-such-secret --from-literal=api-key=doc-test-key
   step troubleshoot/pod-error.md "Restart the engine after creating its key"
   api_status 401
-  pod_error '{"resources":{"requests":{"cpu":"500","memory":"128Mi"},"limits":{"cpu":"500","memory":"512Mi"}}}' "engine pod cannot be scheduled"
+  pod_error '{"resources":{"requests":{"cpu":"500","memory":"128Mi"},"limits":{"cpu":"500","memory":"512Mi"}}}' "Insufficient cpu" \
+    "engine pod cannot be scheduled: .*Insufficient cpu"
   pod_error '{"resources":{"requests":{"cpu":"100m","memory":"12Mi"},"limits":{"cpu":"1","memory":"12Mi"}}}' "engine container OOMKilled" \
     "engine container (OOMKilled|CrashLoopBackOff)"
-  pod_error '{"storage":{"storageClassName":"no-such-class"}}' "volume claim ruptura-data is Pending"
+  pod_error '{"storage":{"storageClassName":"no-such-class"}}' "unbound immediate PersistentVolumeClaims" \
+    "engine pod cannot be scheduled: .*unbound immediate PersistentVolumeClaims"
+  kubectl -n ruptura describe pvc ruptura-data | grep -F no-such-class || fail "describe pvc does not name the class"
   pod_error '{"level":{"scope":"container"}}' 'level.scope: "container" is not available in this version' \
     'Failed: level.scope: "container" is not available in this version'
   kubectl -n ruptura create quota none --hard=pods=0
-  pod_error '{}' "engine pod not created"
+  pod_error '{}' "volume claim ruptura-data is Pending" "volume claim ruptura-data is Pending"
+  expect troubleshoot/pod-error.md "What Kubernetes says" "exceeded quota"
+  pod_error '{"storage":{"type":"ephemeral"}}' "engine pod not created" "engine pod not created: .*exceeded quota"
   kubectl -n ruptura delete quota none
   pod_error '{}' "Running" "Running: "
   set_spec '{"apiKeyRef":"no-such-secret","input":{"prometheus":{"url":"https://mock.mocks.svc","tls":{"ca":{"configMapKeyRef":{"name":"gone","key":"ca.crt"}}}}}}'
