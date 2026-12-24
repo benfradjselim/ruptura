@@ -13,15 +13,18 @@ oc apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install
 oc -n ruptura-system rollout status deploy/ruptura-operator
 ```
 
-Create a namespace with `oc create namespace ruptura-demo`, save this instance as `shop.yaml` and run `oc apply -f shop.yaml`. It reports only the workloads labelled `team: shop`; without `selector` it reports all of them.
+Create a namespace with `oc create namespace ruptura`, save this instance as `shop.yaml` and run `oc apply -f shop.yaml`. It reports only the workloads labelled `team: shop`; without `selector` it reports all of them. `input.prometheus.url` is the cluster Thanos querier. On OpenShift it is also the default, and the operator gives the engine its token and the service CA to read it: you can leave the line out.
 
 ```yaml
 apiVersion: ruptura.io/v1alpha1
 kind: RupturaInstance
 metadata:
   name: shop
-  namespace: ruptura-demo
+  namespace: ruptura
 spec:
+  input:
+    prometheus:
+      url: https://thanos-querier.openshift-monitoring.svc:9091
   level:
     scope: cluster
     selector:
@@ -29,7 +32,7 @@ spec:
 ```
 
 ```bash
-oc get rupturainstance -n ruptura-demo
+oc get rupturainstance -n ruptura
 ```
 
 The instance reaches `Running` in about a minute. The operator creates, in the namespace of the instance: the engine Deployment, a Service, a PersistentVolumeClaim (an emptyDir with `storage.type: ephemeral`), an API key Secret, a ServiceAccount, and the web console `<name>-console` (turn it off with `output.ui.enabled: false`). On OpenShift it also creates Routes for the engine and the console, a ConfigMap filled with the service CA, and bindings to `cluster-monitoring-view` so the engine reads cluster metrics through Thanos.

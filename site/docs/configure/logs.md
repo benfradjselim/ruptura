@@ -9,7 +9,7 @@ kubectl -n ruptura-system logs deploy/ruptura-operator --tail=50
 
 ## logging.level
 
-**`logging.level` has no effect in 8.10.2.** The schema accepts `debug`, `info`, `warn` and `error`, but the engine writes the same lines with each: information, warnings and errors.
+**`logging.level` has no effect in 8.10.2.** The schema accepts `debug`, `info`, `warn` and `error`, but the engine writes the same lines with each: information, warnings and errors. In 8.11 it is either connected or removed: see the [roadmap](../community/roadmap.md).
 
 | Question | Answer |
 |---|---|

@@ -137,7 +137,7 @@ test_manifest() {
 test_operator() {
   run "$(blocks "$docs/README.md" "OpenShift and Kubernetes, with the operator")"
   blocks "$docs/site/docs/install.md" "With the operator" yaml > "$work/shop.yaml"
-  apply_instance ruptura-demo shop < "$work/shop.yaml"
+  apply_instance ruptura shop < "$work/shop.yaml"
 }
 
 test_operator_site() {
@@ -211,7 +211,7 @@ subscribe() {
   cat "$work/csv"
   grep -q '^ruptura-operator.* Succeeded$' "$work/csv" || fail "the operator is not installed after 600 s: $(cat "$work/csv")"
   blocks "$docs/site/docs/install.md" "With the operator" yaml > "$work/shop.yaml"
-  apply_instance ruptura-demo shop < "$work/shop.yaml"
+  apply_instance ruptura shop < "$work/shop.yaml"
 }
 
 test_operatorhub() {

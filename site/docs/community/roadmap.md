@@ -10,4 +10,8 @@
 
 Every failure is either `predictable` or `detect_only`. Ruptura does not promise to predict everything: a failure becomes predictable when a test shows the lead time. What early adopters run into comes first, so dates can move.
 
+## Next release: 8.11
+
+Two options of the 8.10 schema change nothing: `analysis.sensitivity` and `logging.level`. In 8.11 each is either connected to the engine or removed from the schema. `input.profile: deep` will be refused (write `node`) and `full` leaves the schema. [Status of the options](../configure/options-status.md) says what each value does today.
+
 The full roadmap is in [ROADMAP.md](https://github.com/benfradjselim/ruptura/blob/main/ROADMAP.md). Ideas and feedback are welcome in [Discussions](https://github.com/benfradjselim/ruptura/discussions).

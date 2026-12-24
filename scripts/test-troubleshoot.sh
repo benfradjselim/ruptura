@@ -93,8 +93,12 @@ test_prometheus() {
   wrong_prometheus http://mock.mocks.svc "401"
   wrong_prometheus https://mock.mocks.svc "certificate signed by unknown authority"
   wrong_prometheus https://other-name.mocks.svc "certificate is valid for"
-  set_spec '{"input":{"prometheus":{"url":"prometheus:9090"}}}'
-  expect troubleshoot/prometheus.md "The instance is Failed or Degraded" 'Failed: .*not an http or https URL'
+  ! kubectl -n ruptura patch rupturainstance ruptura --type merge \
+    -p '{"spec":{"input":{"prometheus":{"url":"prometheus:9090"}}}}' 2> "$work/refused" || fail "an address without a scheme is accepted"
+  grep -qF "should match '^https?://.+'" "$work/refused" || fail "the refusal does not match the page"
+  set_spec '{"input":{"prometheus":{"url":"http://mock.mocks.svc","authorization":{"bearerToken":{"secretKeyRef":{"name":"missing","key":"token"}}}}}}'
+  expect troubleshoot/prometheus.md "The instance is Failed or Degraded" '(Failed|Degraded): .*Secret missing'
+  set_spec '{"input":{"prometheus":{"authorization":null}}}'
   step get-started.md "2. Install Prometheus"
   step troubleshoot/prometheus.md "Correct the address"
   wait_running
@@ -159,7 +163,7 @@ pod_error() {
   local spec="$1" listed="$2" pattern="${3:-$2}"
   grep -qF "$listed" "$docs/troubleshoot/pod-error.md" || fail "pod-error.md does not list \"$listed\""
   kubectl -n ruptura delete rupturainstance ruptura --ignore-not-found --timeout=60s
-  timeout 180 bash -c 'while [[ -n "$(kubectl -n ruptura get pods -o name)" ]]; do sleep 2; done' || fail "the pods stay"
+  timeout 180 bash -c "while [[ -n \"\$(kubectl -n ruptura get pods -o name)\" ]]; do sleep 2; done" || fail "the pods stay"
   kubectl -n ruptura delete pvc ruptura-data --ignore-not-found --timeout=120s
   jq -n --argjson spec "$spec" '{apiVersion: "ruptura.io/v1alpha1", kind: "RupturaInstance", metadata: {name: "ruptura", namespace: "ruptura"}, spec: $spec}' |
     kubectl apply -f -

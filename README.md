@@ -74,8 +74,11 @@ apiVersion: ruptura.io/v1alpha1
 kind: RupturaInstance
 metadata:
   name: shop
-  namespace: ruptura-demo
+  namespace: ruptura
 spec:
+  input:
+    prometheus:
+      url: https://thanos-querier.openshift-monitoring.svc:9091
   level:
     scope: cluster
     selector:
@@ -88,7 +91,7 @@ spec:
           serviceAccountToken: true
 ```
 
-The operator validates it, deploys the engine, and reports status on the resource. On OpenShift it also grants the engine access to cluster metrics and to the cluster Alertmanager, so failures follow the same routes, silences and receivers as platform alerts.
+The operator validates it, deploys the engine, and reports status on the resource. On OpenShift the Thanos querier above is also the default address, and the operator grants the engine access to cluster metrics and to the cluster Alertmanager, so failures follow the same routes, silences and receivers as platform alerts.
 
 Each failure is one structured result, from `GET /api/v2/failures`:
 

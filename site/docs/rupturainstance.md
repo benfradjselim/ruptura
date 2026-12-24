@@ -7,7 +7,7 @@ apiVersion: ruptura.io/v1alpha1
 kind: RupturaInstance
 metadata:
   name: shop
-  namespace: ruptura-demo
+  namespace: ruptura
 spec:
   level:
     scope: cluster

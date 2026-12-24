@@ -75,7 +75,7 @@ chore/bump-go-1.23
 1. Fork the repository and create a branch from `main`.
 2. Make your changes with appropriate tests.
 3. Run `make test` and ensure all tests pass.
-4. Run `gofmt` and `golangci-lint run` on any Go code you changed.
+4. Run `gofmt -l .` and `go vet ./...` on any Go code you changed.
 5. Sign off every commit (see DCO section below).
 6. Open a PR against `main`. Fill in the PR template — describe the problem, the solution, and how to test.
 7. A maintainer will review within a reasonable timeframe. Please be patient; this is a small project.
@@ -85,7 +85,7 @@ chore/bump-go-1.23
 
 - [ ] Tests added or updated
 - [ ] `make test` passes
-- [ ] `gofmt` and `golangci-lint` clean
+- [ ] `gofmt` and `go vet` clean
 - [ ] DCO sign-off on all commits (`git commit -s`)
 - [ ] PR description explains the change and how to verify it
 
@@ -96,7 +96,7 @@ chore/bump-go-1.23
 ### Go
 
 - Format with `gofmt` before committing. CI will reject unformatted code.
-- Lint with `golangci-lint run` (config in `.golangci.yml`).
+- Check with `go vet ./...`. CI runs it on every pull request.
 - Keep functions focused and testable. Prefer table-driven tests.
 - Add comments on exported symbols following Go doc conventions.
 

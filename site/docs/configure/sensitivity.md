@@ -1,6 +1,6 @@
 # Sensitivity
 
-**`analysis.sensitivity` has no effect in 8.10.2.** The schema accepts `conservative`, `balanced` and `aggressive`, but the engine does not read the value: the three give the same forecasts and the same alerts.
+**`analysis.sensitivity` has no effect in 8.10.2.** The schema accepts `conservative`, `balanced` and `aggressive`, but the engine does not read the value: the three give the same forecasts and the same alerts. In 8.11 it is either connected or removed: see the [roadmap](../community/roadmap.md).
 
 | Question | Answer |
 |---|---|

@@ -25,8 +25,9 @@ go test -race -timeout=120s ./...
 go test -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out | grep total
 
-# Lint
-golangci-lint run --timeout=5m
+# The checks CI runs on every pull request
+test -z "$(gofmt -l .)"
+go vet ./...
 ```
 
 Requires: **Go 1.26+**

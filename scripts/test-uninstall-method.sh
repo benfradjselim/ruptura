@@ -51,7 +51,7 @@ kept() {
     compose)
       printf '%s\n' "build cache" "folder ruptura" "image ruptura-ruptura-ui:latest" "image ruptura-ruptura:latest" "volume ruptura_ruptura-data"
       return ;;
-    operator | operatorhub) namespace=ruptura-demo claim=shop-data ;;
+    operator | operatorhub) namespace=ruptura claim=shop-data ;;
   esac
   printf '%s\n' "Namespace /$namespace" "ServiceAccount $namespace/default" "ConfigMap $namespace/kube-root-ca.crt" \
     "PersistentVolumeClaim $namespace/$claim" "PersistentVolume of $namespace/$claim"
@@ -166,9 +166,9 @@ remove_kept() {
     operator | operatorhub)
       claim="$(in_page "$page" "kubectl -n <namespace> delete pvc")"
       namespace="$(in_page "$page" "kubectl delete namespace <namespace>")"
-      claim="${claim//<namespace>/ruptura-demo}"
+      claim="${claim//<namespace>/ruptura}"
       if [[ -n "${1:-}" ]]; then run "${claim//<name>/shop}"; fi
-      run "${namespace//<namespace>/ruptura-demo}" ;;
+      run "${namespace//<namespace>/ruptura}" ;;
     disconnected) run "$(in_page "$disconnected_page" "oc delete namespace ruptura-system")" ;;
     helm) run "$(blocks "$page" "Helm: remove everything")" ;;
     manifest) run "$(blocks "$page" "Engine manifest: remove everything")" ;;
@@ -200,7 +200,7 @@ after_failed_install() {
   esac
   case "$method" in
     operator | operatorhub)
-      if kubectl get namespace ruptura-demo >/dev/null 2>&1; then remove_kept; fi ;;
+      if kubectl get namespace ruptura >/dev/null 2>&1; then remove_kept; fi ;;
     disconnected)
       if kubectl get namespace ruptura-system >/dev/null 2>&1; then remove_kept; fi ;;
     *) remove_kept ;;
@@ -221,7 +221,7 @@ partial_manifest() {
 }
 
 create_instance() {
-  kubectl create namespace ruptura-demo
+  kubectl create namespace ruptura
   blocks "$page" "With the operator" yaml | kubectl apply -f -
 }
 
@@ -237,7 +237,7 @@ failed_operator() {
   wait_ready ruptura-system ruptura-operator
   kubectl cordon "$node"
   create_instance
-  timeout 120 bash -c 'until kubectl -n ruptura-demo get deploy/shop >/dev/null 2>&1; do sleep 1; done' || fail "no Deployment for the engine"
+  timeout 120 bash -c 'until kubectl -n ruptura get deploy/shop >/dev/null 2>&1; do sleep 1; done' || fail "no Deployment for the engine"
   after_failed_install "engine that never starts"
 }
 

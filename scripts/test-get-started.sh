@@ -31,16 +31,33 @@ step() {
   echo "$title: $seconds s, $total s since the start" | tee -a "$out/times.txt"
 }
 
+# same_image fails when a pod runs another image than the one built from this
+# commit and loaded into the node, for example one pulled from a registry.
+same_image() {
+  local namespace="$1" workload="$2" image="$3" selector pod running loaded
+  selector="$(kubectl -n "$namespace" get "$workload" -o json | jq -r '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")')"
+  pod="$(kubectl -n "$namespace" get pods --selector="$selector" -o json | jq '.items[0]')"
+  [[ "$(jq -r '.spec.containers[0].image' <<< "$pod")" == "$image" ]] || fail "$workload does not use $image"
+  running="$(jq -r '.status.containerStatuses[0].imageID' <<< "$pod")"
+  loaded="$(docker exec ruptura-control-plane crictl inspecti -o json "$image" | jq -r '.status.id')"
+  [[ "$running" == *"${loaded#sha256:}" ]] || fail "$workload runs $running, not the loaded $image ($loaded)"
+  echo "$workload runs the image built from this commit: $image"
+}
+
 step "1. Create a cluster"
 kind load docker-image --name ruptura "$@"
 step "2. Install Prometheus"
 step "3. Install Ruptura"
+same_image ruptura-system deploy/ruptura-operator "$1"
+same_image ruptura deploy/ruptura "$2"
 step "4. Run an application that leaks"
 step "5. See the forecast"
+! grep -q "^No forecast" "$out/5.txt" || fail "the forecast loop ran out of time"
 jq -e '.target == "shop/Deployment/leak" and .etaSeconds > 0' "$out/5.txt" >/dev/null || fail "the forecast does not name the leak"
 step "6. Read the report"
+! grep -q "^No report" "$out/6.txt" || fail "the report loop ran out of time"
 grep -q shop/leak "$out/6.txt" || fail "the first page does not name the leak"
 kubectl -n shop get pods
 step "7. Delete everything"
-[[ -z "$(kind get clusters 2>/dev/null | grep -x ruptura)" ]] || fail "the cluster is still there"
+! kind get clusters 2>/dev/null | grep -qx ruptura || fail "the cluster is still there"
 echo "PASS: every command of the page works"

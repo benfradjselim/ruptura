@@ -4,6 +4,17 @@ Ruptura tells you which Kubernetes and OpenShift failures are coming and which a
 
 We work one phase at a time. What early adopters run into comes first, so dates can move.
 
+## Next release: 8.11
+
+Options that the 8.10 schema accepts but that change nothing, or not enough. Each is either connected to the engine or removed from the schema:
+
+- `analysis.sensitivity`: the engine does not read it
+- `logging.level`: the engine writes the same messages at every level
+- `input.profile: deep` is refused: write `node`
+- `input.profile: full` leaves the schema
+
+The [status of the options](https://docs.getruptura.dev/configure/options-status/) says what each value does in 8.10.
+
 ## Phase 0: foundations (to 20 December 2026)
 
 - `predictability` on every catalog card, with a one-line reason

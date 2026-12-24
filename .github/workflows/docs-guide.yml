@@ -71,14 +71,6 @@ jobs:
           read -ra names <<< "$images"
           scripts/test-get-started.sh "${names[@]}"
 
-      # The images above were already on the node, so their download is not in
-      # the measured times: measure it on the published ones.
-      - name: Download time of the published images
-        if: matrix.script == 'test-get-started'
-        run: |
-          time docker pull -q docker.io/selimbf/ruptura:v8.10.0
-          time docker pull -q ghcr.io/benfradjselim/ruptura-operator:v1.6.0
-
       - name: Create the cluster
         if: matrix.script != 'test-get-started'
         run: |
@@ -130,7 +122,10 @@ jobs:
       - name: Check the scripts
         run: |
           shellcheck -x scripts/test-get-started.sh scripts/test-docs-config.sh scripts/test-options.sh \
-            scripts/test-troubleshoot.sh scripts/test-contributing-docs.sh scripts/lib/docs-guide.sh
+            scripts/test-troubleshoot.sh scripts/test-contributing-docs.sh scripts/lib/docs-guide.sh scripts/check-doc-placeholders.sh
+
+      - name: No marker left in the docs
+        run: scripts/check-doc-placeholders.sh
 
       # --strict fails on a page, a file or an anchor that does not exist.
       - name: Build the site, with the internal links

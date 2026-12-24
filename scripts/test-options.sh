@@ -43,7 +43,11 @@ done < <(options)
 
 if set_spec '{"level":{"scope":"unknown"}}' 2>"$work/refused"; then fail "Kubernetes accepts a value out of the schema"; fi
 cat "$work/refused"
-kubectl apply -f <(commands get-started.md "3. Install Ruptura" | sed -n '/^apiVersion/,/^YAML/p' | sed '$d')
-kubectl -n ruptura patch rupturainstance ruptura --type merge -p '{"spec":{"level":null,"input":{"profile":null}}}'
+# Back to the spec of the page, with the same replace as the loop: after a
+# replace, kubectl apply sends an update without resourceVersion and is refused.
+page_spec="$(commands get-started.md "3. Install Ruptura" | sed -n '/^apiVersion/,/^YAML/p' | sed '$d' |
+  python3 -c 'import json, sys, yaml; print(json.dumps(yaml.safe_load(sys.stdin)["spec"]))')"
+kubectl -n ruptura get rupturainstance ruptura -o json |
+  jq --argjson spec "$page_spec" 'del(.status) | .spec = $spec' | kubectl replace -f - >/dev/null
 wait_running
 echo "PASS: $total values, as the docs say"

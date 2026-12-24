@@ -42,7 +42,13 @@ kubectl -n ruptura patch rupturainstance ruptura --type merge -p '{"spec":{"inpu
 
 ### The instance is Failed or Degraded
 
-The operator refuses an address without `http://` or `https://`, and a Secret or ConfigMap that is missing or wrong. The message names it:
+Kubernetes refuses an address without `http://` or `https://` when you apply it. `kubectl` prints:
+
+```text
+spec.input.prometheus.url in body should match '^https?://.+'
+```
+
+The operator refuses a Secret or ConfigMap that is missing or has no such key. The instance is then `Failed`, and the message names it:
 
 ```bash
 kubectl -n ruptura get rupturainstance ruptura -o jsonpath='{.status.phase}: {.status.message}{"\n"}'
