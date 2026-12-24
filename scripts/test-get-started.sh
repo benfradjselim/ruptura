@@ -34,14 +34,17 @@ step() {
 # same_image fails when a pod runs another image than the one built from this
 # commit and loaded into the node, for example one pulled from a registry.
 same_image() {
-  local namespace="$1" workload="$2" image="$3" selector pod running
+  local namespace="$1" workload="$2" image="$3" selector pod running loaded
   selector="$(kubectl -n "$namespace" get "$workload" -o json | jq -r '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",")')"
   pod="$(kubectl -n "$namespace" get pods --selector="$selector" -o json | jq '.items[0]')"
   [[ "$(jq -r '.spec.containers[0].image' <<< "$pod")" == "$image" ]] || fail "$workload does not use $image"
   running="$(jq -r '.status.containerStatuses[0].imageID' <<< "$pod")"
-  # kind load imports the image as docker.io/library/import-<date>@sha256:...;
-  # an image pulled from a registry keeps the name of that registry.
-  [[ "$running" == docker.io/library/import-*@sha256:* ]] || fail "$workload runs $running, not the image kind loaded as $image"
+  # The node reports a loaded image by its id or by the digest of the kind
+  # import, depending on the image: accept either, and nothing else.
+  loaded="$(docker exec ruptura-control-plane crictl inspecti -o json "$image" | jq -r '.status.id, .status.repoDigests[]')"
+  if [[ "$running" != *sha256:* ]] || ! grep -qF "${running##*@}" <<< "$loaded"; then
+    fail "$workload runs $running, not the image kind loaded as $image: $loaded"
+  fi
   echo "$workload runs the image built from this commit: $image"
 }
 

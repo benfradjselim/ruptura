@@ -115,6 +115,7 @@ troubleshoot/openshift-plugin.md:
 troubleshoot/pod-error.md:
   "Command to run": scripts/test-troubleshoot.sh
   "The pod runs but the API answers 503": scripts/test-troubleshoot.sh
+  "Restart the engine after creating its key": scripts/test-troubleshoot.sh
   "Read the logs": scripts/test-troubleshoot.sh
   "No phase at all": scripts/test-troubleshoot.sh
   "What Kubernetes says": scripts/test-troubleshoot.sh

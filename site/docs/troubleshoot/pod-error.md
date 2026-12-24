@@ -29,13 +29,26 @@ When the phase is `Failed`, the operator refused the instance and deployed nothi
 
 ### The pod runs but the API answers 503
 
-The instance is `Running`, but every call to the API, and so the console, answers `503 RUPTURA_API_KEY is not configured`. The engine says it at start:
+The instance is `Running`, but every call to the API, and so the console, fails. Call the API once:
 
 ```bash
-kubectl -n ruptura logs deploy/ruptura | grep RUPTURA_API_KEY
+kubectl -n ruptura port-forward svc/ruptura 18080:8080 >/dev/null &
+sleep 3
+curl -s http://localhost:18080/api/v2/failures
+kill %1
 ```
 
-The Secret named in `apiKeyRef` is missing, or has no key `api-key`. The engine then refuses every call rather than open the API without a key. Create the Secret, see [Security](../configure/security.md#the-api-key), then restart the engine so it reads the key:
+It answers:
+
+```json
+{"error":"RUPTURA_API_KEY is not configured — set it via env or --api-key flag"}
+```
+
+The Secret named in `apiKeyRef` is missing, or has no key `api-key`. The engine then refuses every call rather than open the API without a key. Create the Secret, see [Security](../configure/security.md#the-api-key).
+
+### Restart the engine after creating its key
+
+The engine reads its key when it starts:
 
 ```bash
 kubectl -n ruptura rollout restart deploy/ruptura

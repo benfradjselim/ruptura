@@ -193,14 +193,17 @@ api_status() {
 }
 
 test_pod_error() {
+  local answer
   pod_error '{"image":"docker.io/selimbf/ruptura:no-such-version"}' ImagePullBackOff "engine container (ErrImagePull|ImagePullBackOff)"
   expect troubleshoot/pod-error.md "What Kubernetes says" "no-such-version"
   new_instance '{"apiKeyRef":"no-such-secret"}'
   expect troubleshoot/pod-error.md "Command to run" "^Running" 300
-  expect troubleshoot/pod-error.md "The pod runs but the API answers 503" "RUPTURA_API_KEY is not set" 120
+  expect troubleshoot/pod-error.md "The pod runs but the API answers 503" "RUPTURA_API_KEY is not configured" 120
+  answer="$(grep -F RUPTURA_API_KEY "$work/output")"
+  grep -qF "$answer" "$docs/troubleshoot/pod-error.md" || fail "the answer differs from the page: $answer"
   api_status 503
   kubectl -n ruptura create secret generic no-such-secret --from-literal=api-key=doc-test-key
-  step troubleshoot/pod-error.md "The pod runs but the API answers 503"
+  step troubleshoot/pod-error.md "Restart the engine after creating its key"
   api_status 401
   pod_error '{"resources":{"requests":{"cpu":"500","memory":"128Mi"},"limits":{"cpu":"500","memory":"512Mi"}}}' "engine pod cannot be scheduled"
   pod_error '{"resources":{"requests":{"cpu":"100m","memory":"12Mi"},"limits":{"cpu":"1","memory":"12Mi"}}}' "engine container OOMKilled" \
