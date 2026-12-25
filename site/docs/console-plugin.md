@@ -20,7 +20,7 @@ ordering, same chart.
 
 ## Enable it
 
-The plugin needs OpenShift 4.14 or later and the Ruptura operator.
+The plugin needs OpenShift 4.16 or later and the Ruptura operator.
 
 1. When the operator is installed from OperatorHub, the console proposes to
    enable the `ruptura` console plugin. Accept it, or later: **Administration

@@ -54,7 +54,7 @@ The message is `console plugin already provided by <namespace>/<name>`. There is
 
 ### The cluster is too old
 
-The plugin needs OpenShift 4.14 or later. Use the web console of Ruptura on older versions.
+The plugin needs OpenShift 4.16 or later. Use the web console of Ruptura on older versions.
 
 ### The page is there but empty
 
