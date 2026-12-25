@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	defaultConsoleImage = "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.0"
+	defaultConsoleImage = "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.2"
 	// relatedConsoleImageEnv is set by OLM from the CSV, so a disconnected
 	// mirror can rewrite the console image by digest.
 	relatedConsoleImageEnv = "RELATED_IMAGE_RUPTURA_UI"
@@ -120,7 +120,8 @@ func consoleDeployment(ns, name, image string, isOCP bool, labels map[string]str
 							RunAsNonRoot:             true,
 							Capabilities:             &Capabilities{Drop: []string{"ALL"}},
 						},
-						LivenessProbe:  probe(10),
+						// The console waits up to 60 s for the DNS before it serves.
+						LivenessProbe:  probe(90),
 						ReadinessProbe: probe(3),
 					}},
 				},

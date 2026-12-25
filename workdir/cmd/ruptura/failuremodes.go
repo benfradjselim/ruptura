@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
@@ -49,6 +50,7 @@ func startFailureModes(ctx context.Context, url string, inf *discovery.Informer,
 		return nil
 	}
 	tracker := failuremodes.NewTracker()
+	tracker.SetPodStarts(podStarts(inf))
 	// The young-pod OOM path is experimental and off unless asked for.
 	tracker.SetYoungPath(os.Getenv("RUPTURA_YOUNG_OOM") == "true")
 	restoreFailureHistory(tracker, store)
@@ -176,6 +178,14 @@ func pollFailureModes(ctx context.Context, source *sources.Thanos, catalog sourc
 	tracker.Prune(now.Add(-failureModePodTTL))
 }
 
+// podStarts reads the start of a pod, named namespace/pod, from the pod cache.
+func podStarts(inf *discovery.Informer) func(string) failuremodes.PodStart {
+	return func(pod string) failuremodes.PodStart {
+		ns, name, _ := strings.Cut(pod, "/")
+		return inf.PodStart(ns, name)
+	}
+}
+
 func observeWarningEvents(ctx context.Context, inf *discovery.Informer, tracker *failuremodes.Tracker) {
 	events, err := inf.ListWarningEvents(ctx)
 	if err != nil {
@@ -183,12 +193,14 @@ func observeWarningEvents(ctx context.Context, inf *discovery.Informer, tracker 
 		return
 	}
 	for _, event := range events {
+		pod := event.Namespace + "/" + event.Pod
 		kind, name, ok := inf.ResolvePodOwner(event.Namespace, event.Pod)
 		if !ok {
+			tracker.ObserveUnownedEvent(pod, event.Reason, event.Message, event.At)
 			continue
 		}
 		workload := event.Namespace + "/" + kind + "/" + name
-		tracker.ObserveEvent(workload, event.Namespace+"/"+event.Pod, event.Reason, event.Message, event.At)
+		tracker.ObserveEvent(workload, pod, event.Reason, event.Message, event.At)
 	}
 }
 

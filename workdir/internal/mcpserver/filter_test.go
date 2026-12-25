@@ -62,7 +62,8 @@ func TestAbout(t *testing.T) {
 		want int
 	}{
 		{"workload name", "api", 2},
-		{"pod name", "api-7d9", 1},
+		{"pod name", "api-7d9-x", 1},
+		{"start of a pod name", "api-7d9", 0},
 		{"node", "worker-1", 1},
 		{"ignores case", "DB", 1},
 		{"empty", "  ", 0},
@@ -74,6 +75,20 @@ func TestAbout(t *testing.T) {
 				t.Fatalf("About(%q) = %d failures, want %d", tt.in, len(got), tt.want)
 			}
 		})
+	}
+}
+
+func TestAboutMatchesWholeNames(t *testing.T) {
+	failures := []Failure{
+		{Level: "node", Target: "worker-1/DiskPressure", FailureMode: "node_disk_pressure"},
+		{Level: "node", Target: "worker-10/DiskPressure", FailureMode: "node_not_ready"},
+		{Level: "node", Target: "worker-1:9100//dev/sda1", FailureMode: "node_filesystem_filling"},
+		{Level: "workload", Target: "shop/Deployment/api-gateway", Workload: "shop/Deployment/api-gateway", FailureMode: "crash_loop"},
+	}
+	for name, want := range map[string]int{"worker-1": 2, "worker-10": 1, "worker": 0, "api": 0, "shop/api": 0, "shop/api-gateway": 1, "Deployment/api-gateway": 1} {
+		if got := About(failures, name); len(got) != want {
+			t.Errorf("About(%q) = %d failures, want %d", name, len(got), want)
+		}
 	}
 }
 

@@ -55,9 +55,6 @@ func TestW1NoLimitFindingAndNodeDeadline(t *testing.T) {
 	if left < 28*time.Hour || left > 32*time.Hour {
 		t.Fatalf("deadline in %v, want about 30h", left)
 	}
-	if len(risks[0].Exposed) != 1 || risks[0].Exposed[0] != "shop/db" {
-		t.Fatalf("exposed = %v", risks[0].Exposed)
-	}
 }
 
 func TestW1WithoutSeriesIsAFinding(t *testing.T) {

@@ -1,11 +1,13 @@
 package api
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/benfradjselim/ruptura/internal/discovery"
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
+	"github.com/benfradjselim/ruptura/internal/telemetry"
 )
 
 func TestFailureResult(t *testing.T) {
@@ -225,5 +227,53 @@ func TestReportedEstimate_DropsDistantSaturation(t *testing.T) {
 		if got := reportedEstimate(c.est, c.horizon) != nil; got != c.want {
 			t.Errorf("%s: reported = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+func TestAllFailures_IgnoresScopeAndSelectors(t *testing.T) {
+	leak := failuremodes.Estimate{Mode: failuremodes.ModeSaturation, Pod: "shop/web-1", ETF: 3 * time.Minute, Confidence: 0.9}
+	newHandlers := func() *Handlers {
+		h := New(nil, nil, telemetry.NewRegistry("test"), telemetry.NewHealthChecker(), "key")
+		h.SetFailureModes(fakeSource{workloads: []string{"shop/Deployment/web"}, worst: map[string]failuremodes.Estimate{"shop/Deployment/web": leak}})
+		h.SetObjectFindings(fakeObjects{
+			{Level: "node", Target: "n1", Estimate: failuremodes.Estimate{Mode: "node_not_ready"}},
+			{Level: "namespace", Target: "shop/q/pods", Estimate: failuremodes.Estimate{Mode: "quota_exhaustion"}},
+			{Level: "cluster", Target: "etcd", Estimate: failuremodes.Estimate{Mode: "cluster_operator_degraded"}},
+		}, nil)
+		return h
+	}
+	levels := func(results []*FailureResult) string {
+		var out []string
+		for _, r := range results {
+			out = append(out, r.Level+" "+r.Target)
+		}
+		return strings.Join(out, ", ")
+	}
+	const everything = "workload shop/Deployment/web, node n1, namespace shop/q/pods, cluster etcd"
+	tests := []struct {
+		name      string
+		configure func(*Handlers)
+		scoped    string
+	}{
+		{"default", func(*Handlers) {}, everything},
+		{"pod scope", func(h *Handlers) { h.SetLevelScope("pod") }, "pod shop/web-1, node n1, namespace shop/q/pods, cluster etcd"},
+		{"namespace scope", func(h *Handlers) { h.SetLevelScope("namespace") }, "namespace shop, node n1, namespace shop/q/pods, cluster etcd"},
+		{"workload scope", func(h *Handlers) { h.SetLevelScope("workload") }, everything},
+		{"node scope", func(h *Handlers) { h.SetLevelScope("node") }, everything},
+		{"cluster scope", func(h *Handlers) { h.SetLevelScope("cluster") }, everything},
+		{"level selector", func(h *Handlers) { h.SetLevelSelector(map[string]string{"tier": "x"}) }, "node n1, namespace shop/q/pods, cluster etcd"},
+		{"namespace selector", func(h *Handlers) { h.SetNamespaceSelector(map[string]string{"team": "x"}, labelSource{}) }, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHandlers()
+			tt.configure(h)
+			if got := levels(h.AllFailures()); got != everything {
+				t.Errorf("AllFailures = %s, want %s", got, everything)
+			}
+			if got := levels(h.Failures()); got != tt.scoped {
+				t.Errorf("Failures = %s, want %s", got, tt.scoped)
+			}
+		})
 	}
 }

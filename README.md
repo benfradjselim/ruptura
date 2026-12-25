@@ -77,7 +77,7 @@ metadata:
   namespace: ruptura-demo
 spec:
   level:
-    scope: workload
+    scope: cluster
     selector:
       matchLabels: {team: shop}
   alerting:
@@ -102,7 +102,7 @@ Each failure is one structured result, from `GET /api/v2/failures`:
   "etaSeconds": 626,
   "etaEarlySeconds": 540,
   "etaLateSeconds": 790,
-  "recommendedAction": "Review the memory limit or restart the pod before it is killed",
+  "recommendedAction": "Find the leak first (heap profile, recent release); a higher limit only buys time",
   "evidence": ["Memory at 75% of its limit", "Can hit its callers: shop-api, shop-load"],
   "affects": ["demo-shop/Deployment/shop-api", "demo-shop/Deployment/shop-load"]
 }
@@ -121,7 +121,7 @@ oc apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install
 oc -n ruptura-system rollout status deploy/ruptura-operator
 ```
 
-On Kubernetes, also set `spec.input.prometheus.url` to your Prometheus query endpoint. Then create the `RupturaInstance` and watch it reach `Running`:
+On Kubernetes, follow [the step by step guide](https://docs.getruptura.dev/install/#kubernetes-step-by-step), from Prometheus to the first report. On OpenShift, create a `RupturaInstance` and watch it reach `Running`:
 
 ```bash
 oc get rupturainstance -A
@@ -134,10 +134,10 @@ helm install ruptura oci://ghcr.io/benfradjselim/charts/ruptura \
   --namespace ruptura-system --create-namespace \
   --set apiKey=$(openssl rand -hex 32) \
   --set ui.enabled=true \
-  --set thanos.url=http://prometheus.monitoring.svc:9090
+  --set thanos.url=http://prometheus-server.monitoring.svc
 ```
 
-Every failure mode except `crash_loop` reads Prometheus, so set `thanos.url` to your Prometheus or Thanos query endpoint.
+Every failure mode except `crash_loop` reads Prometheus, so set `thanos.url` to your Prometheus or Thanos query endpoint. The address above is the one of the Prometheus installed in [the step by step guide](https://docs.getruptura.dev/install/#1-prometheus).
 
 ### Locally, no cluster needed
 
@@ -146,6 +146,10 @@ docker compose up --build
 ```
 
 Then open <http://localhost:8081> and sign in with password `ruptura-local-dev`.
+
+### Uninstall
+
+[One section per install method](https://docs.getruptura.dev/install/#uninstall). They keep the volume and its history, and say how to delete both. `kubectl delete -f install/ruptura.yaml` alone deletes them.
 
 ## How it works
 

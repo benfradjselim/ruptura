@@ -1,3 +1,62 @@
+{{- define "ruptura.initApiKeyPod" -}}
+metadata:
+  labels:
+    {{- include "ruptura.selectorLabels" . | nindent 4 }}
+spec:
+  restartPolicy: OnFailure
+  serviceAccountName: {{ include "ruptura.fullname" . }}-init-apikey
+  securityContext:
+    runAsNonRoot: true
+    {{- if not .Values.openshift.enabled }}
+    runAsUser: 65532
+    {{- end }}
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: init-apikey
+      image: "registry.access.redhat.com/ubi9/ubi-minimal:latest"
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      env:
+        - name: SECRET_NAME
+          value: {{ include "ruptura.fullname" . }}-secret
+        - name: NAMESPACE
+          value: {{ .Release.Namespace }}
+      command:
+        - /bin/bash
+        - -c
+        - |
+          set -euo pipefail
+          account=/var/run/secrets/kubernetes.io/serviceaccount
+          secrets="https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/secrets"
+          # request prints the HTTP status only, never the Secret.
+          request() {
+            curl -sS -m 30 -o /dev/null -w '%{http_code}' --cacert "$account/ca.crt" \
+              -H "Authorization: Bearer $(cat "$account/token")" "$@"
+          }
+          status=$(request "$secrets/$SECRET_NAME")
+          if [ "$status" = 200 ]; then
+            echo "Secret $SECRET_NAME already exists in $NAMESPACE — leaving it as-is."
+            exit 0
+          elif [ "$status" != 404 ]; then
+            echo "Cannot read Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+            exit 1
+          fi
+          # head comes first: a reader that stops early would end the script (pipefail).
+          KEY=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')
+          status=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s"},"stringData":{"api-key":"%s"}}' "$SECRET_NAME" "$KEY" |
+            request -H 'Content-Type: application/json' -d @- "$secrets")
+          if [ "$status" != 201 ]; then
+            echo "Cannot create Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+            exit 1
+          fi
+          # Never print the key: logs are kept and read by more people than Secrets.
+          echo "API key created in Secret $SECRET_NAME. Read it with:"
+          echo "  kubectl -n $NAMESPACE get secret $SECRET_NAME -o jsonpath='{.data.api-key}' | base64 -d"
+{{- end -}}
 {{- if and .Values.autoGenerateApiKey (not .Values.apiKey) -}}
 apiVersion: v1
 kind: ServiceAccount
@@ -15,12 +74,15 @@ metadata:
   labels:
     {{- include "ruptura.labels" . | nindent 4 }}
 rules:
-  # Scoped to this namespace only, and only enough to check for and create the
-  # one Secret this Job is responsible for — never cluster-wide, never any
-  # other verb.
+  # The Job reads one Secret, its own, and creates it when it is missing.
+  # Kubernetes cannot limit "create" to a name; it never replaces a Secret.
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create"]
+    resourceNames: ["{{ include "ruptura.fullname" . }}-secret"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -38,63 +100,18 @@ subjects:
     name: {{ include "ruptura.fullname" . }}-init-apikey
     namespace: {{ .Release.Namespace }}
 ---
+# Kubernetes refuses a change to the pod template of an existing Job: the name
+# holds a digest of the template, so that an upgrade makes a new Job.
+{{- $pod := include "ruptura.initApiKeyPod" . }}
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "ruptura.fullname" . }}-init-apikey
+  name: {{ include "ruptura.fullname" . | trunc 42 | trimSuffix "-" }}-init-apikey-{{ sha256sum $pod | trunc 8 }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "ruptura.labels" . | nindent 4 }}
 spec:
   backoffLimit: 3
   template:
-    metadata:
-      labels:
-        {{- include "ruptura.selectorLabels" . | nindent 8 }}
-    spec:
-      restartPolicy: OnFailure
-      serviceAccountName: {{ include "ruptura.fullname" . }}-init-apikey
-      securityContext:
-        runAsNonRoot: true
-        {{- if not .Values.openshift.enabled }}
-        runAsUser: 65532
-        {{- end }}
-        seccompProfile:
-          type: RuntimeDefault
-      containers:
-        - name: init-apikey
-          image: "registry.access.redhat.com/openshift4/ose-cli:latest"
-          securityContext:
-            allowPrivilegeEscalation: false
-            # Not read-only: kubectl writes a discovery cache under $HOME
-            # (~/.kube/cache). This Job is short-lived and namespace-scoped,
-            # unlike the main Deployment which does run with a read-only root FS.
-            capabilities:
-              drop: [ALL]
-          env:
-            - name: SECRET_NAME
-              value: {{ include "ruptura.fullname" . }}-secret
-            - name: NAMESPACE
-              value: {{ .Release.Namespace }}
-            - name: HOME
-              value: /tmp
-          command:
-            - /bin/bash
-            - -c
-            - |
-              set -euo pipefail
-              if kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
-                echo "Secret $SECRET_NAME already exists in $NAMESPACE — leaving it as-is."
-                exit 0
-              fi
-              KEY=$(tr -dc 'a-f0-9' </dev/urandom | head -c 64)
-              kubectl create secret generic "$SECRET_NAME" -n "$NAMESPACE" --from-literal=api-key="$KEY"
-              echo "============================================================"
-              echo " Ruptura API key generated for this install:"
-              echo ""
-              echo "   $KEY"
-              echo ""
-              echo " Save it now — retrieve it again later with:"
-              echo "   kubectl get secret $SECRET_NAME -n $NAMESPACE -o jsonpath='{.data.api-key}' | base64 -d"
-              echo "============================================================"
+    {{- $pod | nindent 4 }}
 {{- end }}

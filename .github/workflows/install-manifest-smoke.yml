@@ -1,10 +1,9 @@
 name: Install manifest — Smoke test
 
-# FBL-A1-2 gate: install/ruptura.yaml is the one-command install path
-# advertised in the README. This applies it verbatim to a fresh k3d cluster
-# and asserts pods reach Running, the auto-generated API key Job succeeds,
-# and the dashboard responds — so drift between the chart and the rendered
-# static manifest becomes a CI failure instead of a support ticket.
+# FBL-A1-2 gate: install/ruptura.yaml installs the engine and the dashboard with
+# one kubectl command, the one of its header. This applies it to a fresh k3d
+# cluster and asserts that the API key Job creates a key without showing it or
+# replacing one, and that the engine and the dashboard respond.
 
 on:
   pull_request:
@@ -12,12 +11,14 @@ on:
       - "install/ruptura.yaml"
       - "helm/**"
       - "scripts/render-install-manifest.sh"
+      - "scripts/test-api-key-in-cluster.sh"
   push:
     branches: [main]
     paths:
       - "install/ruptura.yaml"
       - "helm/**"
       - "scripts/render-install-manifest.sh"
+      - "scripts/test-api-key-in-cluster.sh"
   schedule:
     - cron: "37 4 * * *"
   workflow_dispatch: {}
@@ -57,24 +58,35 @@ jobs:
           k3d cluster create ruptura-install-smoke --agents 1 --wait --timeout 120s
           kubectl cluster-info
 
-      # ── The exact command from the README's one-command install ────────────
-      - name: kubectl apply (README command, verbatim)
+      # The images of a release are published after its version bump: until then,
+      # build them from this commit and keep the cluster from pulling them.
+      - name: Build the images that are not published yet
+        run: |
+          engine_image="$(grep -oP 'image: \Kdocker.io/selimbf/ruptura:\S+' install/ruptura.yaml)"
+          console_image="$(grep -oP 'image: "\Kghcr.io/benfradjselim/ruptura-ui:[^"]+' install/ruptura.yaml)"
+          if docker manifest inspect "$engine_image" >/dev/null && docker manifest inspect "$console_image" >/dev/null; then
+            exit 0
+          fi
+          docker build -t "$engine_image" ./workdir
+          docker build -t "$console_image" -f workdir/ui/Dockerfile ./workdir
+          k3d image import -c ruptura-install-smoke "$engine_image" "$console_image"
+          sed -i 's/imagePullPolicy: Always/imagePullPolicy: IfNotPresent/' install/ruptura.yaml
+
+      - name: kubectl apply (command of the header, local file)
         run: |
           kubectl apply -f install/ruptura.yaml
           kubectl -n ruptura-system get pods
 
       - name: Wait for the API key Job to complete
-        run: |
-          kubectl -n ruptura-system wait --for=condition=complete job/ruptura-init-apikey --timeout=90s
-          kubectl -n ruptura-system logs job/ruptura-init-apikey
+        run: kubectl -n ruptura-system wait --for=condition=complete job --all --timeout=300s
 
-      - name: Assert the API key Secret was created
-        run: |
-          kubectl -n ruptura-system get secret ruptura-secret -o jsonpath='{.data.api-key}' | base64 -d | wc -c
+      - name: The Job reads no other Secret, shows no key and replaces none
+        run: scripts/test-api-key-in-cluster.sh
 
-      - name: Wait for pods Running
+      - name: Wait for the engine and the dashboard
         run: |
-          kubectl -n ruptura-system wait pods --all --for=condition=Ready --timeout=180s
+          kubectl -n ruptura-system rollout status deploy/ruptura --timeout=180s
+          kubectl -n ruptura-system rollout status deploy/ruptura-ui --timeout=180s
 
       - name: port-forward and assert dashboard + API reachable
         run: |
@@ -95,6 +107,12 @@ jobs:
             echo "::error::install manifest dashboard endpoint did not return 200 (got ${UI_STATUS})"
             exit 1
           fi
+
+      - name: Show the pods and events on failure
+        if: failure()
+        run: |
+          kubectl -n ruptura-system get pods -o wide || true
+          kubectl -n ruptura-system get events --sort-by=.lastTimestamp || true
 
       - name: Cleanup k3d cluster
         if: always()

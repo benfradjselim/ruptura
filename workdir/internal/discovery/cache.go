@@ -4,6 +4,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/benfradjselim/ruptura/internal/failuremodes"
 )
 
 // WorkloadMeta holds the cached Kubernetes metadata for one workload.
@@ -60,6 +62,10 @@ type cachedPod struct {
 	terminating bool   // deletionTimestamp is set
 	ownerKind   string // "StatefulSet", "DaemonSet", or "ReplicaSet"
 	ownerName   string // direct owner name
+	// start is how far the pod got in its start.
+	start failuremodes.PodStart
+	// missing marks a pod that the last complete LIST did not return.
+	missing bool
 }
 
 // MetadataCache stores WorkloadMeta and pod data concurrency-safely.
@@ -68,6 +74,8 @@ type MetadataCache struct {
 	workloads map[string]*WorkloadMeta // key: "namespace/kind/name"
 	changes   []Change
 	pods      []cachedPod // all known pods across namespaces
+	// podsListed is false until a LIST of the pods succeeds and after one fails.
+	podsListed bool
 }
 
 func newMetadataCache() *MetadataCache {
@@ -129,13 +137,14 @@ func (c *MetadataCache) podsForWorkload(ns, kind, name string) []PodInfo {
 	return out
 }
 
-// isRSOwnedBy returns true when rsName matches "<deploymentName>-<suffix>".
+// isRSOwnedBy returns true when rsName matches "<deploymentName>-<hash>". The
+// hash has no dash: api-gateway-7d9f4b6c8 belongs to api-gateway, not to api.
 func isRSOwnedBy(rsName, deploymentName string) bool {
 	if !strings.HasPrefix(rsName, deploymentName+"-") {
 		return false
 	}
 	suffix := rsName[len(deploymentName)+1:]
-	return len(suffix) > 0 && !strings.Contains(suffix, "/")
+	return len(suffix) > 0 && !strings.ContainsAny(suffix, "-/")
 }
 
 // ResolvePodOwner returns the owning Deployment/StatefulSet/DaemonSet for a
@@ -189,21 +198,7 @@ func (c *MetadataCache) WorkloadForPodName(ns, podName string) (kind, name strin
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	for _, m := range c.workloads {
-		if m.Namespace != ns || len(m.Name) <= len(name) || !strings.HasPrefix(podName, m.Name+"-") {
-			continue
-		}
-		suffix := podName[len(m.Name)+1:]
-		parts := strings.Split(suffix, "-")
-		matches := false
-		switch m.Kind {
-		case "Deployment":
-			matches = len(parts) == 2 && parts[0] != "" && parts[1] != ""
-		case "StatefulSet":
-			matches = len(parts) == 1 && isDigits(parts[0])
-		case "DaemonSet":
-			matches = len(parts) == 1 && parts[0] != ""
-		}
-		if matches {
+		if m.Namespace == ns && len(m.Name) > len(name) && NamedAfter(m.Kind, m.Name, "Pod", podName) {
 			kind, name, ok = m.Kind, m.Name, true
 		}
 	}
@@ -246,6 +241,39 @@ func (c *MetadataCache) PodStarted(ns, podName string) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// PodStart returns how far a pod got in its start. A pod absent from a complete
+// LIST is gone; while the pods cannot be listed, its state is unreadable.
+func (c *MetadataCache) PodStart(ns, podName string) failuremodes.PodStart {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if !c.podsListed {
+		return failuremodes.PodStart{State: failuremodes.PodUnreadable}
+	}
+	for i := range c.pods {
+		if p := &c.pods[i]; p.namespace == ns && p.info.Name == podName && !p.missing && !p.terminating {
+			return p.start
+		}
+	}
+	return failuremodes.PodStart{State: failuremodes.PodGone}
+}
+
+// podsRead records the result of a LIST of the pods. Cached pods it did not
+// return were deleted while no watch was open.
+func (c *MetadataCache) podsRead(listed map[string]bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.podsListed = true
+	for i := range c.pods {
+		c.pods[i].missing = !listed[c.pods[i].namespace+"/"+c.pods[i].info.Name]
+	}
+}
+
+func (c *MetadataCache) podsUnread() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.podsListed = false
 }
 
 // PodRetiring reports whether a pod is on its way out: it is terminating, or it

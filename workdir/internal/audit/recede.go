@@ -1,12 +1,24 @@
 package audit
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 // maxRecede is the share of the time between two passes a deadline may move
 // later before it is withdrawn. A real trend keeps its deadline in place; a
 // trend that stopped keeps a deadline about the same distance ahead, so the
 // deadline moves later by about the whole interval.
 const maxRecede = 0.5
+
+// notSteady ends the evidence that tells why a deadline was withdrawn.
+const notSteady = ": the trend is not steady, no date shown"
+
+// receded reports whether the deadline of a risk was withdrawn at this pass.
+func receded(r Risk) bool {
+	return slices.ContainsFunc(r.Evidence, func(e Evidence) bool { return strings.HasSuffix(e.Value, notSteady) })
+}
 
 // holdReceding withdraws the deadline of each risk whose deadline moved later
 // than the one computed at the previous pass by more than maxRecede of the time
@@ -40,6 +52,6 @@ func withdrawn(r Risk, moved time.Duration, now time.Time) Risk {
 	r.Severity, r.Confidence = SeverityInfo, ConfidenceLow
 	evidence := make([]Evidence, 0, len(r.Evidence)+1)
 	evidence = append(evidence, r.Evidence...)
-	r.Evidence = append(evidence, Evidence{Value: "deadline moved " + Human(moved) + " later since the last pass: the trend is not steady, no date shown"})
+	r.Evidence = append(evidence, Evidence{Value: "deadline moved " + Human(moved) + " later since the last pass" + notSteady})
 	return r
 }

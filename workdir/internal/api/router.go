@@ -73,7 +73,8 @@ func (h *Handlers) NewRouter() http.Handler {
 	r.HandleFunc("/api/v2/auth/setup", h.handleAuthSetup).Methods("POST")
 	r.HandleFunc("/api/v2/auth/login", h.handleAuthLogin).Methods("POST")
 	r.HandleFunc("/api/v2/auth/logout", h.handleAuthLogout).Methods("POST")
-	r.HandleFunc("/api/v2/auth/refresh", h.handleAuthRefresh).Methods("POST")
+	// Renewing a session needs the session, unlike the sign-in calls above.
+	api.HandleFunc("/auth/refresh", h.handleAuthRefresh).Methods("POST")
 	api.HandleFunc("/auth/users", h.handleAuthUsers).Methods("GET")
 	api.HandleFunc("/auth/users/{username}", stubWithID).Methods("POST", "DELETE")
 

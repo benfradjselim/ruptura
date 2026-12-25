@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -63,21 +64,21 @@ func severity(left time.Duration) string {
 	}
 }
 
-// span is the time between the first and last sample.
+// maxSampleGap is the longest time between two samples that still counts as
+// history: twice the widest step of a range query. A longer one is a hole.
+const maxSampleGap = 2 * lookbackMax / rangePoints
+
+// span is the time the samples cover, without the holes between them.
 func span(samples []failuremodes.Sample) time.Duration {
-	if len(samples) < 2 {
-		return 0
-	}
-	first, last := samples[0].At, samples[0].At
-	for _, s := range samples[1:] {
-		if s.At.Before(first) {
-			first = s.At
-		}
-		if s.At.After(last) {
-			last = s.At
+	ordered := slices.Clone(samples)
+	sortSamples(ordered)
+	var covered time.Duration
+	for i := 1; i < len(ordered); i++ {
+		if gap := ordered[i].At.Sub(ordered[i-1].At); gap <= maxSampleGap {
+			covered += gap
 		}
 	}
-	return last.Sub(first)
+	return covered
 }
 
 // trendRisk turns a series of ratios into a deadline risk, or a calibrating

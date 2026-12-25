@@ -62,23 +62,29 @@ func inNamespace(failure Failure, namespace string) bool {
 	return strings.HasPrefix(strings.ToLower(failure.Target), prefix) || strings.HasPrefix(strings.ToLower(failure.Workload), prefix)
 }
 
-// About returns the failures whose target, workload or pod contains name,
-// ignoring case.
+// About returns the failures whose target, workload or pod is name, or has it
+// as whole parts: worker-1 matches worker-1/DiskPressure, not worker-10. Case
+// is ignored.
 func About(failures []Failure, name string) []Failure {
-	needle := strings.ToLower(strings.TrimSpace(name))
+	needle := parts(strings.TrimSpace(name))
 	out := []Failure{}
-	if needle == "" {
+	if needle == parts("") {
 		return out
 	}
 	for _, failure := range failures {
 		for _, field := range []string{failure.Target, failure.Workload, shortName(failure.Workload), failure.Pod} {
-			if field != "" && strings.Contains(strings.ToLower(field), needle) {
+			if strings.Contains(parts(field), needle) {
 				out = append(out, failure)
 				break
 			}
 		}
 	}
 	return out
+}
+
+// parts writes a name with a slash around each of its parts.
+func parts(name string) string {
+	return "/" + strings.ToLower(strings.ReplaceAll(name, ":", "/")) + "/"
 }
 
 // On returns the failures whose workload or target is name, matched like the

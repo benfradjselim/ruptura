@@ -9,6 +9,15 @@ import (
 
 func at(d time.Duration) *time.Time { t := now.Add(d); return &t }
 
+func leadOf(o Outcomes) Duration {
+	for _, i := range o.Items {
+		if i.Result == OutcomePredicted {
+			return i.LeadTime
+		}
+	}
+	return 0
+}
+
 func TestBuildSortsAndDiffs(t *testing.T) {
 	prev := Report{ID: "r1",
 		Risks:    []Risk{{ID: "W3", Target: "a/p/c", Level: LevelWorkload, Calibration: Calibrating}, {ID: "N1", Target: "n1:/", Level: LevelNode, Calibration: Ready}},
@@ -56,8 +65,8 @@ func TestOutcomesPredictedMissedNotHappened(t *testing.T) {
 	if r.Outcomes.Predicted != 1 || r.Outcomes.Missed != 1 || r.Outcomes.NotHappened != 0 {
 		t.Fatalf("outcomes = %+v", r.Outcomes)
 	}
-	if r.Outcomes.Items[0].LeadMin != 90 {
-		t.Fatalf("lead = %d", r.Outcomes.Items[0].LeadMin)
+	if time.Duration(leadOf(r.Outcomes)) != 90*time.Minute {
+		t.Fatalf("lead = %v", leadOf(r.Outcomes))
 	}
 
 	r, _ = Build(Input{ID: "r3", Now: now.Add(30 * time.Hour)}, ledger)
@@ -106,7 +115,7 @@ func TestOutcomesCountRecurrences(t *testing.T) {
 	}
 	// Still ongoing: not counted twice.
 	r, ledger = Build(Input{ID: "r3", Now: now.Add(2 * time.Hour), Ongoing: []Ongoing{oom}}, ledger)
-	if len(r.Outcomes.Items) != 0 {
+	if r.Outcomes.AlreadyOngoing != 1 || len(r.Outcomes.Items) != 1 {
 		t.Fatalf("ongoing failure counted again: %+v", r.Outcomes)
 	}
 	// Resolved, announced again, then back: a second prediction.
@@ -114,7 +123,7 @@ func TestOutcomesCountRecurrences(t *testing.T) {
 	r4.Deadline = at(5 * time.Hour)
 	_, ledger = Build(Input{ID: "r4", Now: now.Add(3 * time.Hour), Risks: []Risk{r4}}, ledger)
 	r, _ = Build(Input{ID: "r5", Now: now.Add(4 * time.Hour), Ongoing: []Ongoing{oom}}, ledger)
-	if r.Outcomes.Predicted != 1 || r.Outcomes.Items[0].LeadMin != 60 {
+	if r.Outcomes.Predicted != 1 || leadOf(r.Outcomes) != Duration(time.Hour) {
 		t.Fatalf("recurrence: %+v", r.Outcomes)
 	}
 }

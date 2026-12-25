@@ -48,8 +48,8 @@ func reconcileAgent(c *k8sClient, ns, name, image string, isOCP bool, spec Ruptu
 	}
 	dsPath, saPath, readerPath, sccPath := agentPaths(ns, name)
 	sa := map[string]interface{}{"apiVersion": "v1", "kind": "ServiceAccount",
-		"metadata": map[string]interface{}{"name": agentServiceAccount, "namespace": ns, "labels": labels}}
-	if err := c.apply(saPath, sa); err != nil {
+		"metadata": map[string]interface{}{"name": agentServiceAccount, "namespace": ns, "labels": sharedLabels()}}
+	if err := c.applyShared(saPath, sa); err != nil {
 		return fmt.Errorf("ServiceAccount: %w", err)
 	}
 	if err := c.apply(readerPath, agentBinding("ClusterRoleBinding", agentReaderBindingName(ns, name), "", readerRole, ns, labels)); err != nil {
@@ -64,7 +64,8 @@ func reconcileAgent(c *k8sClient, ns, name, image string, isOCP bool, spec Ruptu
 }
 
 // deleteAgent removes the agent objects; absent objects are not an error.
-// The ServiceAccount is shared by the instances of the namespace and stays.
+// The ServiceAccount is shared by the instances of the namespace: it goes away
+// with the last of them.
 func deleteAgent(c *k8sClient, ns, name string) error {
 	dsPath, _, readerPath, sccPath := agentPaths(ns, name)
 	for _, path := range []string{dsPath, readerPath, sccPath} {

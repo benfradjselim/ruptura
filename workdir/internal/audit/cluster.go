@@ -23,6 +23,10 @@ type Container struct {
 	Waiting     string
 	LastReason  string
 	LastEndedAt time.Time
+	// StoppedReason and StoppedAt are set while the container is down after a
+	// failure, before Kubernetes starts it again, if it does.
+	StoppedReason string
+	StoppedAt     time.Time
 }
 
 // Pod is a pod as the rules read it.
@@ -34,6 +38,7 @@ type Pod struct {
 	OwnerKind  string
 	QoS        string
 	Phase      string
+	Created    time.Time
 	Containers []Container
 }
 
@@ -92,6 +97,14 @@ type Cluster struct {
 	PromURL      string
 	SeriesDepth  time.Duration
 	ObjectsKnown map[string]bool
+	// Acknowledged holds the note of each object acknowledged by its owner,
+	// keyed by ackKey.
+	Acknowledged map[string]string
+	// Labels are those of the namespaces and workloads, keyed by ackKey. Two
+	// workloads of different kinds can share a name.
+	Labels map[string][]map[string]string
+	// Stops is how often each workload stopped over the period.
+	Stops stopCounts
 }
 
 // Series holds the time series of one pass, keyed by target. Values are ratios

@@ -117,11 +117,6 @@ func failureEvidence(est failuremodes.Estimate) []string {
 			return []string{memory, fmt.Sprintf("%d OOM kills, about every %d min", est.Failures, int(math.Round(est.Interval.Minutes())))}
 		}
 		return []string{memory}
-	case failuremodes.ModeMemoryBeyondUsual:
-		return []string{
-			"No memory limit set",
-			fmt.Sprintf("Memory at %d%% of its usual level of %d MiB (%s)", int(math.Round(est.Usage*100)), mebibytes(est.Ceiling), est.CeilingSource),
-		}
 	case failuremodes.ModeCPUThrottling:
 		return []string{fmt.Sprintf("CPU throttled %d%% of the time", int(math.Round(est.Usage*100)))}
 	case failuremodes.ModeStartupStuck:
@@ -177,7 +172,7 @@ func failureResult(workload, state string, est *failuremodes.Estimate, crashLoop
 		result.Evidence = failureEvidence(*est)
 		result.Kind = failureKindDetected
 		switch est.Mode {
-		case failuremodes.ModeSaturation, failuremodes.ModeMemoryBeyondUsual, failuremodes.ModeRecurrentFailure, failuremodes.ModeReleaseRegression, failuremodes.ModeReplicaDivergence:
+		case failuremodes.ModeSaturation, failuremodes.ModeRecurrentFailure, failuremodes.ModeReleaseRegression, failuremodes.ModeReplicaDivergence:
 			result.Kind = failureKindPredicted
 			result.ETASeconds = int(est.ETF.Seconds())
 			result.ETAEarlySeconds = int(est.ETFEarly.Seconds())
@@ -250,19 +245,46 @@ func (h *Handlers) workloadLabels(target string) (map[string]string, bool) {
 
 // Failures returns the known failures selected and scoped by the configuration.
 func (h *Handlers) Failures() []*FailureResult {
+	selected := selectFailures(h.workloadFailures(), h.levelSelector, h.workloadLabels)
+	selected = selectNamespaces(selected, h.namespaceSelector, h.namespaceLabels)
+	now := time.Now()
+	scoped := []*FailureResult{}
+	for _, result := range h.withContext(selected, now) {
+		copied := scopeResult(*result, h.levelScope)
+		scoped = append(scoped, &copied)
+	}
+	return append(scoped, h.objectFailures(now)...)
+}
+
+// AllFailures returns every known failure, whatever the configured scope and
+// selectors: the audit applies its own report scope.
+func (h *Handlers) AllFailures() []*FailureResult {
+	now := time.Now()
+	all := h.withContext(h.workloadFailures(), now)
+	if h.objectFindings == nil {
+		return all
+	}
+	for _, finding := range h.objectFindings.Findings(now) {
+		all = append(all, objectResult(finding, h.cardInfo[finding.Card]))
+	}
+	return all
+}
+
+func (h *Handlers) workloadFailures() []*FailureResult {
 	results := []*FailureResult{}
 	for _, host := range h.buildFleet().Hosts {
 		if host.Failure != nil {
 			results = append(results, host.Failure)
 		}
 	}
-	selected := selectFailures(results, h.levelSelector, h.workloadLabels)
-	selected = selectNamespaces(selected, h.namespaceSelector, h.namespaceLabels)
-	now := time.Now()
-	objects := h.objectFailures(now)
-	scoped := make([]*FailureResult, 0, len(selected)+len(objects))
+	return results
+}
+
+// withContext adds the recent changes and the callers of each workload.
+func (h *Handlers) withContext(results []*FailureResult, now time.Time) []*FailureResult {
+	out := make([]*FailureResult, 0, len(results))
 	changes := h.discovery.RecentChanges(now.Add(-changeWindow))
-	for _, result := range selected {
+	for _, result := range results {
 		copied := *result
 		if evidence := changeEvidence(result.Target, changes, now); evidence != "" {
 			copied.Evidence = append(append([]string{}, result.Evidence...), evidence)
@@ -274,10 +296,9 @@ func (h *Handlers) Failures() []*FailureResult {
 				copied.Evidence = append(append([]string{}, copied.Evidence...), ImpactText(callers, graph.ObservedCallers(result.Workload)))
 			}
 		}
-		copied = scopeResult(copied, h.levelScope)
-		scoped = append(scoped, &copied)
+		out = append(out, &copied)
 	}
-	return append(scoped, objects...)
+	return out
 }
 
 func (h *Handlers) handleFailures(w http.ResponseWriter, _ *http.Request) {

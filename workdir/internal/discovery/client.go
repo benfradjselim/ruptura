@@ -39,11 +39,33 @@ func inClusterCreds() (apiBase, token string, client *http.Client, err error) {
 	}
 	c := &http.Client{
 		Timeout: 0, // no global timeout — watch streams are long-lived
-		Transport: &http.Transport{
+		Transport: newClusterTransport(inClusterTokenPath, &http.Transport{
 			TLSClientConfig:     &tls.Config{RootCAs: pool},
 			IdleConnTimeout:     90 * time.Second,
 			TLSHandshakeTimeout: 10 * time.Second,
-		},
+		}),
 	}
 	return k8sAPIBase, strings.TrimSpace(string(tokenBytes)), c, nil
+}
+
+// clusterTransport sends the token now in tokenPath. Kubernetes renews the file
+// about every hour, and may refuse the token a caller read at start.
+type clusterTransport struct {
+	tokenPath string
+	base      http.RoundTripper
+}
+
+func newClusterTransport(tokenPath string, base http.RoundTripper) http.RoundTripper {
+	return clusterTransport{tokenPath: tokenPath, base: base}
+}
+
+// RoundTrip keeps the caller's token when the file cannot be read.
+func (t clusterTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	token, err := os.ReadFile(t.tokenPath)
+	if err != nil || len(token) == 0 {
+		return t.base.RoundTrip(req)
+	}
+	renewed := req.Clone(req.Context())
+	renewed.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	return t.base.RoundTrip(renewed)
 }

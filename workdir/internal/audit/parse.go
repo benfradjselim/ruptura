@@ -8,8 +8,11 @@ import (
 )
 
 type meta struct {
-	Name            string `json:"name"`
-	Namespace       string `json:"namespace"`
+	Name            string            `json:"name"`
+	Namespace       string            `json:"namespace"`
+	Created         time.Time         `json:"creationTimestamp"`
+	Labels          map[string]string `json:"labels"`
+	Annotations     map[string]string `json:"annotations"`
 	OwnerReferences []struct {
 		Kind string `json:"kind"`
 		Name string `json:"name"`
@@ -40,15 +43,18 @@ type rawPod struct {
 				Waiting *struct {
 					Reason string `json:"reason"`
 				} `json:"waiting"`
+				Terminated *rawTermination `json:"terminated"`
 			} `json:"state"`
 			LastState struct {
-				Terminated *struct {
-					Reason     string    `json:"reason"`
-					FinishedAt time.Time `json:"finishedAt"`
-				} `json:"terminated"`
+				Terminated *rawTermination `json:"terminated"`
 			} `json:"lastState"`
 		} `json:"containerStatuses"`
 	} `json:"status"`
+}
+
+type rawTermination struct {
+	Reason     string    `json:"reason"`
+	FinishedAt time.Time `json:"finishedAt"`
 }
 
 func parsePod(raw json.RawMessage) (Pod, error) {
@@ -56,10 +62,10 @@ func parsePod(raw json.RawMessage) (Pod, error) {
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return Pod{}, fmt.Errorf("audit: pod: %w", err)
 	}
-	p := Pod{Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, Node: r.Spec.NodeName, Phase: r.Status.Phase, QoS: r.Status.QOSClass}
+	p := Pod{Namespace: r.Metadata.Namespace, Name: r.Metadata.Name, Node: r.Spec.NodeName, Phase: r.Status.Phase, QoS: r.Status.QOSClass, Created: r.Metadata.Created}
 	if len(r.Metadata.OwnerReferences) > 0 {
 		owner := r.Metadata.OwnerReferences[0]
-		p.Owner, p.OwnerKind = workloadName(owner.Kind, owner.Name), owner.Kind
+		p.Owner, p.OwnerKind = ownerOf(owner.Kind, owner.Name)
 	}
 	statuses := map[string]int{}
 	for i, s := range r.Status.ContainerStatuses {
@@ -77,6 +83,9 @@ func parsePod(raw json.RawMessage) (Pod, error) {
 			ct.Restarts = s.RestartCount
 			if s.State.Waiting != nil {
 				ct.Waiting = s.State.Waiting.Reason
+			}
+			if t := s.State.Terminated; t != nil && t.Reason != reasonCompleted {
+				ct.StoppedReason, ct.StoppedAt = t.Reason, t.FinishedAt
 			}
 			if t := s.LastState.Terminated; t != nil {
 				ct.LastReason, ct.LastEndedAt = t.Reason, t.FinishedAt

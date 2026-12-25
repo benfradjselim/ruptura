@@ -31,10 +31,12 @@ func TestNextFailure(t *testing.T) {
 		{"regular failures", regular, last.Add(5 * m), true, 25 * m},
 		{"overdue within tolerance", regular, last.Add(33 * m), true, 0},
 		{"long overdue stops", regular, last.Add(50 * m), false, 0},
+		{"bursts of failures are not a rhythm", failuresEvery(start, 2*m, 2*m, 88*m, 2*m, 2*m, 60*m, 2*m, 2*m, 120*m, 2*m), start.Add(282 * m).Add(10 * time.Second), false, 0},
+		{"one long pause keeps the rhythm", failuresEvery(start, 30*m, 30*m, 300*m, 30*m, 30*m, 30*m), start.Add(470 * m), true, 10 * m},
 		{"irregular failures", failuresEvery(start, 5*m, 40*m, 12*m, 70*m, 3*m, 25*m), start.Add(160 * m), false, 0},
 	}
 	for _, c := range cases {
-		eta, confidence, ok := nextFailure(c.times, c.now)
+		eta, _, confidence, ok := nextFailure(c.times, c.now)
 		if ok != c.want {
 			t.Errorf("%s: ok = %v, want %v", c.name, ok, c.want)
 			continue
@@ -56,7 +58,7 @@ func TestNextFailure_RandomGapsStaySilent(t *testing.T) {
 			times = append(times, times[len(times)-1].Add(gap))
 			if len(times) >= recurrenceMinFailures {
 				total++
-				if _, _, ok := nextFailure(times, times[len(times)-1].Add(time.Minute)); ok {
+				if _, _, _, ok := nextFailure(times, times[len(times)-1].Add(time.Minute)); ok {
 					warned++
 				}
 			}
@@ -162,5 +164,35 @@ func TestTracker_RecurrenceSilentAfterFailureAndWhenOverdue(t *testing.T) {
 		if est, ok := tr.Worst("w", start.Add(at)); ok && est.Mode == ModeRecurrentFailure {
 			t.Errorf("at +%v the rhythm must stay silent, got %+v", at, est)
 		}
+	}
+}
+
+// Restarts of shop-api on 2026-12-21 from 15:12Z, in minutes: bursts two
+// minutes apart, hours between bursts. No date can be told from them.
+func TestTracker_CrashBurstsAreNotForecast(t *testing.T) {
+	start := time.Date(2026, 12, 21, 15, 12, 0, 0, time.UTC)
+	tr := NewTracker()
+	tr.ObserveRestarts("w", "n/p", start.Add(-time.Minute), 0)
+	for i, minute := range []int{0, 2, 4, 100, 102, 104, 156, 158, 160, 412, 464, 466, 548, 550} {
+		at := start.Add(time.Duration(minute) * time.Minute)
+		tr.ObserveRestarts("w", "n/p", at, i+1)
+		if est, ok := tr.Worst("w", at.Add(15*time.Second)); ok && est.Mode == ModeRecurrentFailure {
+			t.Errorf("at +%d min: forecast %+v, want none", minute, est)
+		}
+	}
+}
+
+func TestTracker_RhythmNamesTheIntervalItsDateUses(t *testing.T) {
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	tr := NewTracker()
+	tr.RestoreFailures("w", failuresEvery(start, 30*time.Minute, 30*time.Minute, 300*time.Minute, 30*time.Minute, 30*time.Minute, 30*time.Minute))
+
+	est, ok := tr.Worst("w", start.Add(470*time.Minute))
+
+	if !ok || est.Interval != 30*time.Minute || est.ETF != 10*time.Minute {
+		t.Errorf("estimate = %+v, %v, want 10 min left of a 30 min rhythm", est, ok)
+	}
+	if est, ok := tr.Worst("w", start.Add(455*time.Minute)); ok {
+		t.Errorf("forecast %+v in the first half of the interval", est)
 	}
 }

@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	defaultImage = "docker.io/selimbf/ruptura:v8.10.0"
+	defaultImage = "docker.io/selimbf/ruptura:v8.10.2"
 	// relatedImageEnv is set by OLM from the CSV, so a disconnected mirror can
 	// rewrite the engine image by digest.
 	relatedImageEnv    = "RELATED_IMAGE_RUPTURA"
@@ -22,7 +22,6 @@ const (
 	appLabel           = "app.kubernetes.io/name"
 	managedByLabel     = "app.kubernetes.io/managed-by"
 	instanceLabel      = "app.kubernetes.io/instance"
-	finalizer          = "ruptura.io/cleanup"
 	// thanosURL is the OpenShift in-cluster Thanos querier endpoint.
 	thanosURL = "https://thanos-querier.openshift-monitoring.svc:9091"
 	// monitoringViewRole is the ClusterRole granting read access to cluster metrics.
@@ -45,88 +44,6 @@ const (
 	apiKeyBytes = 32
 )
 
-// hasFinalizer reports whether inst already carries our finalizer.
-func hasFinalizer(inst RupturaInstance) bool {
-	for _, f := range inst.Metadata.Finalizers {
-		if f == finalizer {
-			return true
-		}
-	}
-	return false
-}
-
-// removeFinalizer returns a new slice with our finalizer removed.
-func removeFinalizer(inst RupturaInstance) []string {
-	out := make([]string, 0, len(inst.Metadata.Finalizers))
-	for _, f := range inst.Metadata.Finalizers {
-		if f != finalizer {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// cleanup deletes all resources owned by a RupturaInstance then removes the
-// finalizer so the API server can complete the deletion.
-func cleanup(c *k8sClient, inst RupturaInstance, isOCP bool) error {
-	ns := inst.Metadata.Namespace
-	name := inst.Metadata.Name
-
-	if isOCP {
-		if err := c.delete(fmt.Sprintf("/apis/route.openshift.io/v1/namespaces/%s/routes/%s", ns, name)); err != nil {
-			return fmt.Errorf("delete Route: %w", err)
-		}
-		if err := c.delete(clusterRoleBindingPath(ns, name)); err != nil {
-			return fmt.Errorf("delete ClusterRoleBinding: %w", err)
-		}
-		if err := c.delete(alertmanagerBindingPath(ns, name)); err != nil {
-			return fmt.Errorf("delete Alertmanager RoleBinding: %w", err)
-		}
-		if err := c.delete(serviceCAConfigMapPath(ns, name)); err != nil {
-			return fmt.Errorf("delete service CA ConfigMap: %w", err)
-		}
-	}
-	if err := deleteConsole(c, ns, name, isOCP); err != nil {
-		return fmt.Errorf("delete console: %w", err)
-	}
-	if isOCP {
-		if err := deleteConsolePlugin(c, ns, name); err != nil {
-			return fmt.Errorf("delete console plugin: %w", err)
-		}
-	}
-	if err := deleteMCP(c, ns, name); err != nil {
-		return fmt.Errorf("delete MCP server: %w", err)
-	}
-	if err := deleteAgent(c, ns, name); err != nil {
-		return fmt.Errorf("delete node agent: %w", err)
-	}
-	if err := c.delete(readerBindingPath(ns, name)); err != nil {
-		return fmt.Errorf("delete reader ClusterRoleBinding: %w", err)
-	}
-	if err := deleteReportAccess(c, ns, name); err != nil {
-		return fmt.Errorf("delete report access: %w", err)
-	}
-	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", ns, generatedSecretName(name))); err != nil {
-		return fmt.Errorf("delete Secret: %w", err)
-	}
-	if err := c.delete(fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", ns, name)); err != nil {
-		return fmt.Errorf("delete Deployment: %w", err)
-	}
-	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/services/%s", ns, name)); err != nil {
-		return fmt.Errorf("delete Service: %w", err)
-	}
-	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/persistentvolumeclaims/%s-data", ns, name)); err != nil {
-		return fmt.Errorf("delete PVC: %w", err)
-	}
-	if err := c.delete(fmt.Sprintf("/api/v1/namespaces/%s/serviceaccounts/ruptura-instance", ns)); err != nil {
-		return fmt.Errorf("delete ServiceAccount: %w", err)
-	}
-	if err := c.delete(leasePath(ns, name)); err != nil {
-		return fmt.Errorf("delete Lease: %w", err)
-	}
-	return c.patchFinalizers(inst, removeFinalizer(inst))
-}
-
 // reconcile drives a single RupturaInstance toward its desired state.
 // It is idempotent: server-side apply handles create-or-update for all resources.
 func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bool) error {
@@ -139,20 +56,12 @@ func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bo
 		return nil
 	}
 
-	// Handle deletion: run cleanup then remove our finalizer.
+	// An instance of an earlier operator still carries the finalizer.
 	if inst.Metadata.DeletionTimestamp != nil {
 		if hasFinalizer(inst) {
 			return cleanup(c, inst, isOCP)
 		}
 		return nil
-	}
-
-	// Ensure our finalizer is registered before touching any resources.
-	if !hasFinalizer(inst) {
-		updated := append(inst.Metadata.Finalizers, finalizer)
-		if err := c.patchFinalizers(inst, updated); err != nil {
-			return fmt.Errorf("add finalizer: %w", err)
-		}
 	}
 
 	if err := validateSpec(inst.Spec); err != nil {
@@ -188,12 +97,17 @@ func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bo
 		managedByLabel: "ruptura-operator",
 		instanceLabel:  name,
 	}
+	cluster, err := clusterOwner(c)
+	if err != nil {
+		log.Printf("RupturaInstance %s/%s: bindings written without owner: %v", ns, name, err)
+	}
+	c = c.ownedBy(inst, cluster)
 
-	if err := reconcileServiceAccount(c, ns, labels); err != nil {
+	if err := reconcileServiceAccount(c, ns); err != nil {
 		return fmt.Errorf("ServiceAccount: %w", err)
 	}
 	if !ephemeral(inst.Spec) {
-		if err := reconcilePVC(c, ns, name, size, inst.Spec.Storage.StorageClassName, labels); err != nil {
+		if err := reconcilePVC(c, ns, name, size, inst.Spec.Storage, labels); err != nil {
 			return fmt.Errorf("PVC: %w", err)
 		}
 	}
@@ -243,25 +157,35 @@ func reconcile(ctx context.Context, c *k8sClient, inst RupturaInstance, isOCP bo
 	if err := reconcileAgent(c, ns, name, image, isOCP, inst.Spec, labels); err != nil {
 		return fmt.Errorf("node agent: %w", err)
 	}
+	if hasFinalizer(inst) {
+		if err := c.patchFinalizers(inst, removeFinalizer(inst)); err != nil {
+			return fmt.Errorf("remove finalizer: %w", err)
+		}
+	}
 
 	return updateStatus(c, inst, note)
 }
 
-func reconcileServiceAccount(c *k8sClient, ns string, labels map[string]string) error {
+func reconcileServiceAccount(c *k8sClient, ns string) error {
 	sa := map[string]interface{}{
 		"apiVersion": "v1",
 		"kind":       "ServiceAccount",
 		"metadata": map[string]interface{}{
 			"name":      "ruptura-instance",
 			"namespace": ns,
-			"labels":    labels,
+			"labels":    sharedLabels(),
 		},
 	}
 	path := fmt.Sprintf("/api/v1/namespaces/%s/serviceaccounts/ruptura-instance", ns)
-	return c.apply(path, sa)
+	return c.applyShared(path, sa)
 }
 
-func reconcilePVC(c *k8sClient, ns, name, size, storageClass string, labels map[string]string) error {
+// reconcilePVC writes the claim that holds the history. It has no owner, so it
+// outlives the instance, unless storage.onDelete is Delete.
+func reconcilePVC(c *k8sClient, ns, name, size string, storage StorageConfig, labels map[string]string) error {
+	if storage.OnDelete != OnDeleteDelete {
+		c = c.unowned()
+	}
 	pvc := PVC{
 		APIVersion: "v1",
 		Kind:       "PersistentVolumeClaim",
@@ -272,7 +196,7 @@ func reconcilePVC(c *k8sClient, ns, name, size, storageClass string, labels map[
 		},
 		Spec: PVCSpec{
 			AccessModes:      []string{"ReadWriteOnce"},
-			StorageClassName: storageClass,
+			StorageClassName: storage.StorageClassName,
 			Resources: PVCResourceRequirements{
 				Requests: map[string]string{"storage": size},
 			},
@@ -473,7 +397,7 @@ func reconcileRoute(c *k8sClient, ns, name string, labels map[string]string) err
 
 // updateStatus writes the observed state. note, when the instance is running,
 // becomes its status message, such as a console plugin left to another
-// instance.
+// instance. A report without content is added to it.
 func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 	ns := inst.Metadata.Namespace
 	name := inst.Metadata.Name
@@ -482,9 +406,11 @@ func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 	depPath := fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", ns, name)
 	_ = c.get(depPath, &dep)
 
-	phase, message := "Running", note
+	phase, message := "Running", ""
 	if dep.Status.ReadyReplicas == 0 {
 		phase, message = "Pending", notReadyReason(c, ns, name, ephemeral(inst.Spec))
+	} else {
+		message = joinNotes(note, emptyReportNote(c, ns, name, time.Now()))
 	}
 
 	status := RupturaInstanceStatus{
@@ -500,6 +426,16 @@ func updateStatus(c *k8sClient, inst RupturaInstance, note string) error {
 
 	path := fmt.Sprintf("/apis/ruptura.io/v1alpha1/namespaces/%s/rupturainstances/%s", ns, name)
 	return c.patchStatus(path, status)
+}
+
+func joinNotes(notes ...string) string {
+	var said []string
+	for _, n := range notes {
+		if n != "" {
+			said = append(said, n)
+		}
+	}
+	return strings.Join(said, "; ")
 }
 
 func deploymentExists(c *k8sClient, ns, name string) bool {
@@ -593,6 +529,7 @@ func configEnv(spec RupturaInstanceSpec) []EnvVar {
 		{Name: "RUPTURA_DEFAULT_MEMORY_LIMITS", Value: selectorString(spec.Analysis.DefaultMemoryLimits)},
 		{Name: "RUPTURA_INFERRED_CEILINGS", Value: inferCeilingsValue(spec.Analysis.InferMemoryCeilings)},
 		{Name: "LOG_LEVEL", Value: spec.Logging.Level},
+		{Name: "RUPTURA_REPORT_LANGUAGE", Value: spec.Report.Language},
 		{Name: "RUPTURA_ALERTMANAGER_URLS", Value: alertmanagerURLs(spec.Alerting.Channels, false)},
 		{Name: "RUPTURA_ALERTMANAGER_TOKEN_URLS", Value: alertmanagerURLs(spec.Alerting.Channels, true)},
 	}
@@ -663,10 +600,12 @@ func ensureAPIKeySecret(c *k8sClient, ns, secretName string, labels map[string]s
 // unless it already exists.
 func ensureGeneratedSecret(c *k8sClient, ns, secretName, dataKey string, labels map[string]string) error {
 	path := fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", ns, secretName)
-	var existing map[string]interface{}
+	var existing struct {
+		Metadata ObjectMeta `json:"metadata"`
+	}
 	err := c.get(path, &existing)
 	if err == nil {
-		return nil
+		return adoptSecret(c, path, ns, secretName, existing.Metadata)
 	}
 	if !isNotFound(err) {
 		return err

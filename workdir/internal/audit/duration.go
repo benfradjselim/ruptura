@@ -35,6 +35,8 @@ func Human(d time.Duration) string {
 		return fmt.Sprintf("%d days", int(d.Hours()/24+0.5))
 	case d >= 2*time.Hour:
 		return fmt.Sprintf("%d hours", int(d.Hours()+0.5))
+	case d < 90*time.Second:
+		return "1 minute"
 	default:
 		return fmt.Sprintf("%d minutes", int(d.Minutes()+0.5))
 	}

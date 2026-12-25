@@ -1,39 +1,13 @@
 package audit
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
-// predictedWithin is how late after a risk's deadline a failure still counts
-// as predicted.
-const predictedWithin = 24 * time.Hour
-
 var levelRank = map[string]int{LevelWorkload: 0, LevelNode: 1, LevelNamespace: 2, LevelCluster: 3}
-
-// Prediction is a ready risk remembered across reports, to score outcomes.
-type Prediction struct {
-	Key       string    `json:"key"`
-	ID        string    `json:"id"`
-	Target    string    `json:"target"`
-	FirstSeen time.Time `json:"firstSeen"`
-	Deadline  time.Time `json:"deadline"`
-	Late      time.Time `json:"late"`
-	Scored    bool      `json:"scored,omitempty"`
-}
-
-// Ledger holds the predictions and the failures already scored.
-type Ledger struct {
-	Predictions map[string]Prediction `json:"predictions"`
-	Scored      map[string]time.Time  `json:"scored"`
-}
-
-// NewLedger returns an empty ledger.
-func NewLedger() Ledger {
-	return Ledger{Predictions: map[string]Prediction{}, Scored: map[string]time.Time{}}
-}
 
 // Input is what one report is built from.
 type Input struct {
@@ -44,18 +18,30 @@ type Input struct {
 	Ongoing  []Ongoing
 	Risks    []Risk
 	Findings []Risk
-	Previous *Report
+	// Cluster is what the pass read, to back the advice with real names.
+	Cluster   Cluster
+	Impacts   Impacts
+	Incidents Incidents
+	Previous  *Report
 	// PreviousPass is the report of the pass before, written or not.
 	PreviousPass *Report
+	// OOMKills is the last OOM kill of each workload.
+	OOMKills map[string]time.Time
+	// SelfNamespace is the namespace the engine runs in.
+	SelfNamespace string
+	// Lang is the language of the first page, English when empty.
+	Lang string
+	// Incomplete marks a pass that could not read every failure.
+	Incomplete bool
 }
 
 // Build assembles a report, compares it with the previous one and scores
 // outcomes against the ledger. It returns the report and the new ledger; the
 // ledger passed in is not changed.
 func Build(in Input, ledger Ledger) (Report, Ledger) {
-	risks := sortRisks(in.Risks)
+	risks := sortRisks(groupRisks(in.Risks))
 	findings := sortRisks(in.Findings)
-	ongoing := append([]Ongoing(nil), in.Ongoing...)
+	ongoing := groupOngoing(in.Ongoing)
 	sort.SliceStable(ongoing, func(i, j int) bool {
 		if levelRank[ongoing[i].Level] != levelRank[ongoing[j].Level] {
 			return levelRank[ongoing[i].Level] < levelRank[ongoing[j].Level]
@@ -65,12 +51,19 @@ func Build(in Input, ledger Ledger) (Report, Ledger) {
 	coverage := in.Coverage
 	coverage.CalibratedPercent, coverage.Calibration = calibratedShare(risks)
 	report := Report{
-		ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
-		HistoryDepth: Duration(maxHistory(risks)),
-		Ongoing:      ongoing, Risks: risks, Findings: findings,
+		SchemaVersion: SchemaVersion, ID: in.ID, Type: in.Type, GeneratedAt: in.Now, Coverage: coverage,
+		HistoryDepth: Duration(in.Cluster.Series.covered()),
+		Ongoing:      ongoing, Risks: risks, Findings: findings, Incidents: in.Incidents,
 		Changes: diff(in.Previous, in.PreviousPass, risks, findings, ongoing),
 	}
-	report.Outcomes, ledger = score(in.Now, risks, ongoing, ledger)
+	report.Outcomes, ledger = score(in, risks, in.scored(), ledger)
+	advice := newAdviser(in, risks, ongoing)
+	report.Risks, report.Findings, report.Ongoing = advice.risks(risks), advice.risks(findings), advice.ongoing(ongoing)
+	report.Risks, report.Findings, report.Ongoing = in.Impacts.risks(report.Risks), in.Impacts.risks(report.Findings), in.Impacts.ongoing(report.Ongoing)
+	report = acknowledge(withScope(report), in.Cluster.Acknowledged)
+	report = splitBlocks(report, in.SelfNamespace)
+	report.FirstPage.Forecasts = ledger.forecasts(in.Now)
+	report.FirstPage = Page(report, cmp.Or(in.Lang, LangEnglish))
 	return report, ledger
 }
 
@@ -111,16 +104,6 @@ func calibratedShare(risks []Risk) (int, string) {
 	return share, fmt.Sprintf("calibrating: %d %% of targets have enough history", share)
 }
 
-func maxHistory(risks []Risk) time.Duration {
-	var out time.Duration
-	for _, r := range risks {
-		if time.Duration(r.History) > out {
-			out = time.Duration(r.History)
-		}
-	}
-	return out
-}
-
 // diff compares with the last written report. A risk also counts as
 // calibrated when it was calibrating at the previous pass, so a risk born
 // after the last written report still shows its switch to ready.
@@ -128,16 +111,22 @@ func diff(prev, prevPass *Report, risks, findings []Risk, ongoing []Ongoing) Cha
 	changes := Changes{New: []string{}, Resolved: []string{}, StillOpen: []string{}, Calibrated: []string{}}
 	now := map[string]string{}
 	for _, r := range append(append([]Risk(nil), risks...), findings...) {
-		now[r.Key()] = r.Calibration
+		for _, key := range r.keys() {
+			now[key] = r.Calibration
+		}
 	}
 	for _, o := range ongoing {
-		now[o.Key()] = ""
+		for _, key := range o.keys() {
+			now[key] = ""
+		}
 	}
 	before := calibrations(prev)
 	if prev != nil {
 		changes.Previous = prev.ID
-		for _, o := range prev.Ongoing {
-			before[o.Key()] = ""
+		for _, o := range prev.allOngoing() {
+			for _, key := range o.keys() {
+				before[key] = ""
+			}
 		}
 	}
 	lastPass := calibrations(prevPass)
@@ -169,122 +158,10 @@ func calibrations(r *Report) map[string]string {
 	if r == nil {
 		return out
 	}
-	for _, x := range append(append([]Risk(nil), r.Risks...), r.Findings...) {
-		out[x.Key()] = x.Calibration
+	for _, x := range r.allRisks() {
+		for _, key := range x.keys() {
+			out[key] = x.Calibration
+		}
 	}
 	return out
-}
-
-// score records new ready risks and checks ongoing failures against them.
-func score(now time.Time, risks []Risk, ongoing []Ongoing, in Ledger) (Outcomes, Ledger) {
-	ledger := NewLedger()
-	for k, v := range in.Predictions {
-		ledger.Predictions[k] = v
-	}
-	for k, v := range in.Scored {
-		ledger.Scored[k] = v
-	}
-	for _, r := range risks {
-		if r.Calibration != Ready || r.Deadline == nil {
-			continue
-		}
-		// A risk already announced keeps its first date until it is scored;
-		// once scored, a new announcement starts a new prediction.
-		if p, known := ledger.Predictions[r.Key()]; known && !p.Scored {
-			continue
-		}
-		late := *r.Deadline
-		if r.DeadlineMax != nil {
-			late = *r.DeadlineMax
-		}
-		ledger.Predictions[r.Key()] = Prediction{Key: r.Key(), ID: r.ID, Target: r.Target, FirstSeen: now, Deadline: *r.Deadline, Late: late}
-	}
-	// A failure is scored once while it lasts; once it is gone, a recurrence
-	// is a new failure.
-	open := map[string]bool{}
-	for _, o := range ongoing {
-		open[o.Key()] = true
-	}
-	for key := range ledger.Scored {
-		if !open[key] {
-			delete(ledger.Scored, key)
-		}
-	}
-	var out Outcomes
-	for _, o := range ongoing {
-		family := familyOfCard(o.Card)
-		if family == "" {
-			continue
-		}
-		if _, done := ledger.Scored[o.Key()]; done {
-			continue
-		}
-		ledger.Scored[o.Key()] = now
-		if p, ok := matchPrediction(ledger, family, o.Target, now); ok {
-			p.Scored = true
-			ledger.Predictions[p.Key] = p
-			out.Items = append(out.Items, Outcome{Key: o.Key(), Result: OutcomePredicted, At: now, LeadMin: int(now.Sub(p.FirstSeen).Minutes())})
-			continue
-		}
-		out.Items = append(out.Items, Outcome{Key: o.Key(), Result: OutcomeMissed, At: now})
-	}
-	for key, p := range ledger.Predictions {
-		if !p.Scored && now.After(p.Late.Add(predictedWithin)) {
-			p.Scored = true
-			ledger.Predictions[key] = p
-			out.Items = append(out.Items, Outcome{Key: key, Result: OutcomeNotHappened, At: now})
-		}
-	}
-	for _, item := range out.Items {
-		switch item.Result {
-		case OutcomePredicted:
-			out.Predicted++
-		case OutcomeMissed:
-			out.Missed++
-		case OutcomeNotHappened:
-			out.NotHappened++
-		}
-	}
-	sort.Slice(out.Items, func(i, j int) bool { return out.Items[i].Key < out.Items[j].Key })
-	return out, ledger
-}
-
-func matchPrediction(ledger Ledger, family, target string, now time.Time) (Prediction, bool) {
-	for _, key := range sortedKeys(ledger.Predictions) {
-		p := ledger.Predictions[key]
-		if p.Scored || familyOfRisk(p.ID) != family || now.After(p.Late.Add(predictedWithin)) {
-			continue
-		}
-		if strings.Contains(p.Target, target) || strings.Contains(target, p.Target) {
-			return p, true
-		}
-	}
-	return Prediction{}, false
-}
-
-// Families tie a detected failure to the risks that should have announced it.
-// Failures of other families are detect-only and never count as missed.
-func familyOfRisk(id string) string {
-	switch id {
-	case "W1", "W2", "W3":
-		return "memory"
-	case "N1":
-		return "disk"
-	case "NS1":
-		return "quota"
-	}
-	return ""
-}
-
-func familyOfCard(card string) string {
-	c := strings.ToLower(card)
-	switch {
-	case strings.Contains(c, "oom") || strings.Contains(c, "memory"):
-		return "memory"
-	case strings.Contains(c, "filesystem") || strings.Contains(c, "disk"):
-		return "disk"
-	case strings.Contains(c, "quota"):
-		return "quota"
-	}
-	return ""
 }

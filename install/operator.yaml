@@ -82,6 +82,11 @@ spec:
                     storageClassName:
                       type: string
                       description: "StorageClass of the PVC. Empty uses the cluster default."
+                    onDelete:
+                      type: string
+                      enum: [Retain, Delete]
+                      default: Retain
+                      description: "What happens to the PVC when the instance is deleted. Retain keeps it with the history, and an instance of the same name uses it again. Delete removes it."
                 apiKeyRef:
                   type: string
                   description: "Name of a Secret with an 'api-key' key. Becomes RUPTURA_API_KEY."
@@ -122,7 +127,7 @@ spec:
                     scope:
                       type: string
                       enum: [container, pod, workload, namespace, service, node, cluster, application, customResource]
-                      default: workload
+                      default: cluster
                     selector:
                       type: object
                       properties:
@@ -362,6 +367,15 @@ spec:
                       type: string
                       enum: [debug, info, warn, error]
                       default: info
+                report:
+                  type: object
+                  description: "How the reliability audit is written."
+                  properties:
+                    language:
+                      type: string
+                      enum: [en, fr]
+                      default: en
+                      description: Language of the first page of the report. The technical detail stays in English.
                 output:
                   type: object
                   description: "Where results are shown."
@@ -466,7 +480,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: A predictive audit report written by a Ruptura engine. Created and pruned by the engine; the 30 newest are kept per instance.
+          description: A reliability audit report written by a Ruptura engine. Created and pruned by the engine; the 30 newest are kept per instance.
           properties:
             apiVersion: {type: string}
             kind: {type: string}
@@ -485,6 +499,9 @@ spec:
               type: object
               description: The report. Lists hold at most 50 entries; fullReport is the engine API path of the full report.
               properties:
+                schemaVersion:
+                  type: string
+                  description: Version of the report format. The minor number grows when a field is added, the major one when a field changes or goes.
                 generatedAt: {type: string, format: date-time}
                 historyDepth: {type: string}
                 truncated: {type: boolean}
@@ -523,6 +540,28 @@ spec:
                 outcomes:
                   type: object
                   x-kubernetes-preserve-unknown-fields: true
+                platform:
+                  type: object
+                  description: Configuration findings on the platform, counted per rule. They are not priorities.
+                  x-kubernetes-preserve-unknown-fields: true
+                ruptura:
+                  type: object
+                  description: What the audit finds on Ruptura itself.
+                  x-kubernetes-preserve-unknown-fields: true
+                incidents:
+                  type: object
+                  description: Failures of the period really covered, one entry per workload, type and cause.
+                  x-kubernetes-preserve-unknown-fields: true
+                firstPage:
+                  type: object
+                  description: One page in plain words, what to do first, incidents, upcoming risks, forecast results and what was not checked.
+                  x-kubernetes-preserve-unknown-fields: true
+                countsByScope:
+                  type: object
+                  description: Risks and findings, counted by scope (platform or tenant) then rule.
+                  additionalProperties:
+                    type: object
+                    additionalProperties: {type: integer}
 ---
 # ServiceAccount for the operator pod itself.
 apiVersion: v1
@@ -555,11 +594,16 @@ rules:
   # Manage RupturaInstance CRDs
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterrolebindings"]
-    verbs: ["get", "create", "update", "patch", "delete"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
     resourceNames: ["cluster-monitoring-view", "ruptura-instance-reader", "ruptura-agent-scc"]
     verbs: ["bind"]
+  # The reader ClusterRole owns the bindings, so they go away with it
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["ruptura-instance-reader"]
+    verbs: ["get"]
   # Let instances post to the OpenShift cluster Alertmanager
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["rolebindings"]
@@ -684,7 +728,7 @@ metadata:
   labels:
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "1.6.0"
+    app.kubernetes.io/version: "1.6.2"
 spec:
   replicas: 1
   selector:
@@ -696,7 +740,7 @@ spec:
       labels:
         app.kubernetes.io/name: ruptura
         app.kubernetes.io/component: operator
-        app.kubernetes.io/version: "1.6.0"
+        app.kubernetes.io/version: "1.6.2"
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9090"
@@ -709,7 +753,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ruptura-operator
-          image: ghcr.io/benfradjselim/ruptura-operator:v1.6.0
+          image: ghcr.io/benfradjselim/ruptura-operator:v1.6.2
           imagePullPolicy: IfNotPresent
           args: ["--interval=30s", "--metrics-addr=:9090"]
           ports:
@@ -788,7 +832,7 @@ rules:
     resources: ["customresourcedefinitions"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["config.openshift.io"]
-    resources: ["clusteroperators"]
+    resources: ["clusteroperators", "infrastructures"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["machineconfiguration.openshift.io"]
     resources: ["machineconfigpools"]
