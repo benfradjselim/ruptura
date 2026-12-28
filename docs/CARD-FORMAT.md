@@ -2,7 +2,7 @@
 
 Step 1 of issue #78. Today a failure is described in up to three places:
 
-- `failures/*.yaml`: the public catalog, 68 cards (what the failure is, how to spot it, whether it can be forecast, what to do).
+- `failures/*.yaml`: the public catalog, 72 cards (what the failure is, how to spot it, whether it can be forecast, what to do).
 - `workdir/internal/sources/catalog.yaml`, `cards:`: the 50 cards the engine runs as PromQL.
 - `workdir/internal/failuremodes/`: Go detectors for memory, restarts, replicas, rollouts and startup events, fed by the `signals:`, `roles:` and `journal:` sections of the same file.
 
@@ -109,7 +109,7 @@ One `action` per card. Both files have one and the texts differ; the engine text
 
 ## Mapping: public cards, engine cards, Go detectors
 
-Engine cards are named with their `kind`. A Go detector is listed only when no engine card runs the failure. `young_detect.go` is the early estimate of `saturation` for pods younger than 10 minutes, off by default (`RUPTURA_YOUNG_OOM`). 46 public cards have engine cards (the 50 engine cards all map to a public card), 20 run only through Go detectors, 2 are `planned` and run nowhere.
+Engine cards are named with their `kind`. A Go detector is listed only when no engine card runs the failure. `young_detect.go` is the early estimate of `saturation` for pods younger than 10 minutes, off by default (`RUPTURA_YOUNG_OOM`). 46 public cards have engine cards (the 50 engine cards all map to a public card), 20 run only through Go detectors, 6 are `planned` and run nowhere.
 
 | Public card | Level | Area | Predictability | Status | Engine card(s) | Go detector |
 |---|---|---|---|---|---|---|
@@ -181,6 +181,10 @@ Engine cards are named with their `kind`. A Go detector is listed only when no e
 | `dependency-failure-cascade` | application | application | `detect_only` | planned | — | — |
 | `error-budget-burn` | workload | application | `detect_only` | implemented | `error-budget-burn` (detected) | — |
 | `log-exception-burst` | workload | application | `detect_only` | implemented | `log-exception-burst` (detected) | — |
+| `namespace-without-limitrange` | namespace | namespace | `detect_only` | planned | — | — |
+| `cluster-n-minus-1-capacity` | cluster | cluster | `detect_only` | planned | — | — |
+| `memory-limit-below-peak` | workload | container | `detect_only` | planned | — | — |
+| `pod-without-memory-limit` | workload | pod | `detect_only` | planned | — | — |
 
 Go code that runs outside any card:
 

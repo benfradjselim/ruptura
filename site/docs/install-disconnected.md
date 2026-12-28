@@ -85,12 +85,12 @@ Leave `spec.image` and `spec.output.ui.image` empty: the operator takes both fro
 
 ```yaml
 spec:
-  image: mirror.example.com/selimbf/ruptura:v8.7.8
+  image: mirror.example.com/selimbf/ruptura:v8.10.2
   output:
     ui:
-      image: mirror.example.com/benfradjselim/ruptura-ui:ui-v8.7.8
+      image: mirror.example.com/benfradjselim/ruptura-ui:ui-v8.10.2
     consolePlugin:
-      image: mirror.example.com/benfradjselim/ruptura-console-plugin:plugin-v8.7.8
+      image: mirror.example.com/benfradjselim/ruptura-console-plugin:plugin-v8.10.2
 ```
 
 ### Storage
