@@ -1,0 +1,81 @@
+window 2026-12-28T00:00 to 2026-12-28T12:00 UTC, cycles count from 00:30 UTC
+
+predict_linear 30m/30m
+  leak-orders  14 of 21 warned fresh, 21 standing, firing share 0.27
+               standing leads [30.0, 28.0, 30.0, 30.0, 30.0, 28.0, 30.0, 30.0, 28.0, 30.0, 30.0, 28.0, 30.0, 30.0, 28.0, 30.0, 30.0, 28.0, 30.0, 30.0, 28.0]
+               fresh leads    [5.5, None, 5.0, 5.5, 6.5, 5.0, 5.5, 6.0, None, 5.5, 6.0, None, 5.5, 5.5, None, 31.0, 6.0, None, None, 5.5, None]
+  step-leak    20 of 20 warned fresh, 20 standing, firing share 0.33
+               standing leads [30.0, 32.0, 30.0, 32.0, 30.0, 32.0, 32.0, 30.0, 32.0, 30.0, 32.0, 30.0, 32.0, 32.0, 30.0, 32.0, 30.0, 32.0, 30.0, 32.0]
+               fresh leads    [7.0, 8.0, 7.5, 8.0, 6.0, 7.0, 8.5, 7.5, 8.5, 7.5, 8.5, 7.5, 8.0, 8.5, 7.5, 8.0, 7.0, 33.0, 7.0, 7.5]
+  accel-leak   0 of 32 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  oom-spike    0 of 68 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  periodic-spike 0 of 15 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  total 34 of 156 warned fresh, 41 standing, median fresh lead 7.0 min
+  false episodes on controls sawtooth-batch 0, stable-web 0, cpu-batch 0
+  false episodes on the cluster 5 on 1 workloads, worst [('ruptura-system/ruptura', 5)]
+
+predict_linear 10m/30m
+  leak-orders  21 of 21 warned fresh, 21 standing, firing share 0.7
+               standing leads [22.5, 21.5, 21.5, 22.5, 23.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 21.5, 22.5, 21.5]
+               fresh leads    [22.5, 21.5, 21.5, 22.5, 23.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 22.5, 22.5, 21.5, 21.5, 22.5, 21.5]
+  step-leak    20 of 20 warned fresh, 20 standing, firing share 0.64
+               standing leads [23.5, 24.5, 23.5, 24.5, 22.5, 23.5, 24.5, 23.5, 24.5, 23.5, 24.5, 23.5, 24.5, 24.5, 23.5, 24.5, 23.5, 24.5, 23.5, 23.5]
+               fresh leads    [23.5, 24.5, 23.5, 24.5, 22.5, 23.5, 24.5, 23.5, 24.5, 23.5, 24.5, 23.5, 24.5, 24.5, 23.5, 24.5, 23.5, 24.5, 23.5, 23.5]
+  accel-leak   32 of 32 warned fresh, 32 standing, firing share 0.56
+               standing leads [10.5, 11.5, 10.0, 11.5, 12.0, 11.0, 12.5, 11.0, 12.0, 11.0, 12.0, 10.5, 11.5, 10.0, 11.0, 12.0, 11.0, 12.5, 11.0, 11.5, 10.0, 12.5, 10.5, 11.0, 11.5, 11.5, 12.5, 11.0, 12.0, 11.0, 12.0, 10.5]
+               fresh leads    [10.5, 11.5, 10.0, 11.5, 12.0, 11.0, 12.5, 11.0, 12.0, 11.0, 12.0, 10.5, 11.5, 10.0, 11.0, 12.0, 11.0, 12.5, 11.0, 11.5, 10.0, 12.5, 10.5, 11.0, 11.5, 11.5, 12.5, 11.0, 12.0, 11.0, 12.0, 10.5]
+  oom-spike    0 of 68 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  periodic-spike 0 of 15 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  total 73 of 156 warned fresh, 73 standing, median fresh lead 21.5 min
+  false episodes on controls sawtooth-batch 60, stable-web 0, cpu-batch 0
+  false episodes on the cluster 73 on 3 workloads, worst [('demo-shop/sawtooth-batch', 60), ('ruptura-system/ruptura', 12), ('ruptura-h/ruptura', 1)]
+
+Ruptura saturation
+  leak-orders  21 of 21 warned fresh, 21 standing, firing share 0.66
+               standing leads [21.3, 19.9, 20.3, 21.9, 21.8, 19.9, 21.3, 21.9, 20.0, 21.4, 21.5, 19.4, 22.0, 22.0, 19.8, 21.9, 21.5, 19.4, 20.5, 21.8, 19.4]
+               fresh leads    [21.3, 19.9, 20.3, 21.9, 21.8, 19.9, 21.3, 21.9, 20.0, 21.4, 21.5, 19.4, 22.0, 22.0, 19.8, 21.9, 21.5, 19.4, 20.5, 21.8, 19.4]
+  step-leak    20 of 20 warned fresh, 20 standing, firing share 0.52
+               standing leads [18.0, 18.9, 16.5, 17.9, 17.0, 17.9, 18.9, 17.8, 18.9, 17.8, 18.9, 18.0, 18.0, 18.8, 17.9, 19.0, 17.9, 17.9, 16.8, 17.9]
+               fresh leads    [18.0, 18.9, 16.5, 17.9, 17.0, 17.9, 18.9, 17.8, 18.9, 17.8, 18.9, 18.0, 18.0, 18.8, 17.9, 19.0, 17.9, 17.9, 16.8, 17.9]
+  accel-leak   32 of 32 warned fresh, 32 standing, firing share 0.49
+               standing leads [9.8, 11.0, 9.4, 10.4, 11.3, 9.5, 11.4, 9.3, 11.4, 9.4, 11.3, 9.9, 10.8, 9.5, 10.9, 11.3, 10.0, 11.4, 9.8, 10.9, 9.5, 10.9, 9.3, 10.4, 11.3, 9.9, 11.4, 9.3, 11.4, 9.8, 11.0, 9.9]
+               fresh leads    [9.8, 11.0, 9.4, 10.4, 11.3, 9.5, 11.4, 9.3, 11.4, 9.4, 11.3, 9.9, 10.8, 9.5, 10.9, 11.3, 10.0, 11.4, 9.8, 10.9, 9.5, 10.9, 9.3, 10.4, 11.3, 9.9, 11.4, 9.3, 11.4, 9.8, 11.0, 9.9]
+  oom-spike    0 of 68 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  periodic-spike 0 of 15 warned fresh, 0 standing, firing share 0.0
+               standing leads [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+               fresh leads    [None, None, None, None, None, None, None, None, None, None, None, None, None, None, None]
+  total 73 of 156 warned fresh, 73 standing, median fresh lead 17.8 min
+  false episodes on controls sawtooth-batch 0, stable-web 0, cpu-batch 0
+  false episodes on the cluster 0 on 0 workloads, worst []
+
+Ruptura + failure memory
+  leak-orders  21 of 21 warned fresh, 21 standing, firing share 0.67
+               standing leads [21.3, 19.9, 20.3, 21.9, 21.8, 19.9, 21.3, 21.9, 20.0, 21.4, 21.5, 19.4, 22.0, 22.0, 19.8, 21.9, 21.5, 19.4, 20.5, 21.8, 19.4]
+               fresh leads    [21.3, 19.9, 20.3, 21.9, 21.8, 19.9, 21.3, 21.9, 20.0, 21.4, 21.5, 19.4, 22.0, 22.0, 19.8, 21.9, 21.5, 19.4, 20.5, 21.8, 19.4]
+  step-leak    20 of 20 warned fresh, 20 standing, firing share 0.55
+               standing leads [18.0, 18.9, 16.5, 17.9, 17.0, 17.9, 18.9, 17.8, 18.9, 17.8, 18.9, 18.0, 18.0, 18.8, 17.9, 19.0, 17.9, 17.9, 16.8, 17.9]
+               fresh leads    [18.0, 18.9, 16.5, 17.9, 17.0, 17.9, 18.9, 17.8, 18.9, 17.8, 18.9, 18.0, 18.0, 18.8, 17.9, 19.0, 17.9, 17.9, 16.8, 17.9]
+  accel-leak   32 of 32 warned fresh, 32 standing, firing share 0.49
+               standing leads [9.8, 11.0, 9.4, 10.9, 11.3, 9.5, 11.4, 9.3, 11.4, 9.4, 11.3, 9.9, 10.8, 9.5, 10.9, 11.3, 10.0, 11.4, 9.8, 10.9, 9.5, 10.9, 9.3, 10.9, 11.3, 9.9, 11.4, 9.3, 11.4, 9.8, 11.0, 9.9]
+               fresh leads    [9.8, 11.0, 9.4, 10.9, 11.3, 9.5, 11.4, 9.3, 11.4, 9.4, 11.3, 9.9, 10.8, 9.5, 10.9, 11.3, 10.0, 11.4, 9.8, 10.9, 9.5, 10.9, 9.3, 10.9, 11.3, 9.9, 11.4, 9.3, 11.4, 9.8, 11.0, 9.9]
+  oom-spike    10 of 68 warned fresh, 10 standing, firing share 0.49
+               standing leads [None, None, None, 5.0, 7.0, None, None, None, None, None, 5.0, None, None, None, None, None, 5.0, None, None, None, None, None, 5.0, None, None, None, None, 7.0, None, None, None, None, None, None, None, None, None, None, None, 5.0, None, None, 5.0, None, None, None, None, None, None, 6.8, None, None, None, None, None, None, None, None, None, None, None, None, None, 5.0, None, None, None, None]
+               fresh leads    [None, None, None, 5.0, 7.0, None, None, None, None, None, 5.0, None, None, None, None, None, 5.0, None, None, None, None, None, 5.0, None, None, None, None, 7.0, None, None, None, None, None, None, None, None, None, None, None, 5.0, None, None, 5.0, None, None, None, None, None, None, 6.8, None, None, None, None, None, None, None, None, None, None, None, None, None, 5.0, None, None, None, None]
+  periodic-spike 15 of 15 warned fresh, 15 standing, firing share 0.49
+               standing leads [22.8, 20.9, 23.0, 20.8, 22.9, 22.9, 20.9, 22.8, 20.8, 23.0, 21.0, 22.8, 22.9, 20.9, 22.9]
+               fresh leads    [22.8, 20.9, 23.0, 20.8, 22.9, 22.9, 20.9, 22.8, 20.8, 23.0, 21.0, 22.8, 22.9, 20.9, 22.9]
+  total 98 of 156 warned fresh, 98 standing, median fresh lead 17.9 min
+  false episodes on controls sawtooth-batch 0, stable-web 0, cpu-batch 0
+  false episodes on the cluster 0 on 0 workloads, worst []
