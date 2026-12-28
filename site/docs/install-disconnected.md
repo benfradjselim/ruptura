@@ -52,6 +52,8 @@ oc get mcp
 
 ## 3. Install the operator
 
+OperatorHub still gives an older version with a [known security issue](https://github.com/benfradjselim/ruptura/security/advisories/GHSA-8g7c-g923-9m86). Until it is updated, use the [operator manifest](install.md#with-the-operator).
+
 Install Ruptura Operator from OperatorHub, from your mirrored community catalog. If the install fails because the bundle could not be unpacked (`no such host` for `quay.io` in the events of `openshift-marketplace`), the mirror entry for the bundle image was missing. After fixing it, remove the failed attempt so OLM tries again:
 
 ```bash

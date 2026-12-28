@@ -116,6 +116,8 @@ AI assistants can ask the same questions through the read-only [MCP server](http
 
 ### OpenShift and Kubernetes, with the operator
 
+OperatorHub still gives an older version with a [known security issue](https://github.com/benfradjselim/ruptura/security/advisories/GHSA-8g7c-g923-9m86). Until it is updated, use the manifest below.
+
 ```bash
 oc apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/operator.yaml
 oc -n ruptura-system rollout status deploy/ruptura-operator
