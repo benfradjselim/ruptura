@@ -4,8 +4,6 @@
 
 This section uses `oc` on OpenShift. On another Kubernetes cluster, follow [Kubernetes, step by step](#kubernetes-step-by-step). Both need cluster administrator rights.
 
-OperatorHub still gives an older version with a [known security issue](https://github.com/benfradjselim/ruptura/security/advisories/GHSA-8g7c-g923-9m86). Until it is updated, use the manifest below.
-
 One manifest installs the `RupturaInstance` and `RupturaReport` resource definitions, the operator and its permissions in `ruptura-system`.
 
 ```bash
