@@ -34,11 +34,11 @@ type Card struct {
 	// Engine lists the rules the engine evaluates for the card, absent when
 	// the engine does not run it. Mode and level come from the card.
 	Engine []EngineRule `yaml:"engine"`
-	// Audit makes the card a risk of the predictive audit, absent otherwise.
+	// Audit makes the card a risk of the reliability audit, absent otherwise.
 	Audit *Audit `yaml:"audit"`
 }
 
-// Audit is the predictive audit block of a card: the configuration or state
+// Audit is the reliability audit block of a card: the configuration or state
 // that makes the failure a risk, and how its deadline is computed. The
 // computation itself lives in the engine, one tested function per Deadline.
 type Audit struct {

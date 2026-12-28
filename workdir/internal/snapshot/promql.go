@@ -38,8 +38,10 @@ func podsOf(q, namespace, kind, name string) (string, bool) {
 	// A dot is the only regexp character a Kubernetes name holds; in a PromQL
 	// string the backslash is itself escaped.
 	creator := strings.ReplaceAll(name, ".", `\\.`)
+	createdBy := ""
 	if kind == "Deployment" {
 		creator += "-[a-z0-9]+"
+		createdBy = `,created_by_kind="ReplicaSet"`
 	}
-	return "(" + q + `) and on(namespace,pod) kube_pod_info{namespace="` + namespace + `",created_by_name=~"` + creator + `"}`, true
+	return "(" + q + `) and on(namespace,pod) kube_pod_info{namespace="` + namespace + `",created_by_name=~"` + creator + `"` + createdBy + `}`, true
 }

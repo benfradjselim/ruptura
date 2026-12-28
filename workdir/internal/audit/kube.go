@@ -25,6 +25,10 @@ var ErrForbidden = errors.New("forbidden by RBAC")
 // ErrNotFound is returned when an API or object does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrConflict is returned when the object exists already, or has changed since
+// it was read.
+var ErrConflict = errors.New("already exists or changed")
+
 // Kube is a minimal Kubernetes API client: paginated list and get for reads,
 // create, update and delete for the RupturaReport objects only.
 type Kube struct {
@@ -122,6 +126,8 @@ func (k *Kube) do(ctx context.Context, method, path string, in, out any) error {
 		return fmt.Errorf("%s %s: %w", method, path, ErrForbidden)
 	case resp.StatusCode == http.StatusNotFound:
 		return fmt.Errorf("%s %s: %w", method, path, ErrNotFound)
+	case resp.StatusCode == http.StatusConflict:
+		return fmt.Errorf("%s %s: %w", method, path, ErrConflict)
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("audit: %s %s: HTTP %d", method, path, resp.StatusCode)
 	}

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/benfradjselim/ruptura/internal/failuremodes"
 	"github.com/benfradjselim/ruptura/pkg/models"
 	"github.com/benfradjselim/ruptura/pkg/outage"
 )
@@ -111,6 +112,14 @@ func (inf *Informer) PodStarted(ns, podName string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return inf.cache.PodStarted(ns, podName)
+}
+
+// PodStart returns how far a pod got in its start.
+func (inf *Informer) PodStart(ns, podName string) failuremodes.PodStart {
+	if inf == nil || inf.cache == nil {
+		return failuremodes.PodStart{State: failuremodes.PodUnreadable}
+	}
+	return inf.cache.PodStart(ns, podName)
 }
 
 // PodRetiring reports whether a pod is terminating or belongs to a superseded

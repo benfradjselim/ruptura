@@ -12,6 +12,8 @@ It ships in the engine image, as `/ruptura-mcp`, from release 8.7.12, and as a b
 | `failures_for` | Every failure about one workload, pod or node, with evidence and the recommended action. |
 | `impact_of` | Which services call a workload and which it calls, from the cluster configuration and from traces when available, with the failures named on it. |
 | `coverage` | How many watched pods Ruptura can protect, and which ones it cannot. |
+| `get_latest_report` | Summary of the latest [reliability audit](reliability-audit.md): first page, incidents, counts, coverage and forecast results. |
+| `list_findings` | Entries of the latest audit: failures, risks with their date, configuration findings. |
 | `engine_status` | Version, edition and readiness of the engine. |
 
 Every tool is marked read-only. Each result carries the engine's own fields: `target`, `failureMode`, `kind`, `state`, `etaSeconds` with its early-late range, `evidence`, `recommendedAction` and `affects`.

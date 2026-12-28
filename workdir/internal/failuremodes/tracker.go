@@ -1,6 +1,7 @@
 package failuremodes
 
 import (
+	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -8,6 +9,11 @@ import (
 
 // estimateMaxAge is how long an estimate stays valid without a new reading.
 const estimateMaxAge = 3 * time.Minute
+
+// forecastOverOOM is the farthest forecast that replaces a symptom of a recent
+// OOM kill. The API lists a saturation forecast up to an hour away; beyond it
+// the OOM stays the reported failure.
+const forecastOverOOM = time.Hour
 
 // maxRestartHistory bounds the restart times kept per pod.
 const maxRestartHistory = 64
@@ -18,6 +24,9 @@ type podState struct {
 	estimate Estimate
 	valid    bool
 	seen     time.Time
+	// read is the time of the last memory reading. It stops when the container
+	// is down, while seen goes on with the restart count.
+	read time.Time
 
 	condition    *Condition
 	condEstimate Estimate
@@ -59,12 +68,16 @@ type Tracker struct {
 	versions        map[string]string
 	releases        map[string]*releaseState
 	young           youngState
+	// podStarts reads the state of a pod, nil when there is no source.
+	podStarts func(pod string) PodStart
+	// unowned is the last start failure of each pod of unknown workload.
+	unowned map[string]time.Time
 }
 
 // NewTracker returns an empty tracker.
 func NewTracker() *Tracker {
 	return &Tracker{pods: make(map[string]*podState), replicas: make(map[string]replicaState), rollouts: make(map[string]time.Time), failures: make(map[string][]time.Time), forecasts: make(map[string]time.Time),
-		versions: make(map[string]string), releases: make(map[string]*releaseState), young: newYoungState()}
+		versions: make(map[string]string), releases: make(map[string]*releaseState), young: newYoungState(), unowned: make(map[string]time.Time)}
 }
 
 func (s *podState) recordRestarts(at time.Time, restarts int) bool {
@@ -165,7 +178,7 @@ func (t *Tracker) observeLocked(state *podState, workload, pod string, at time.T
 	}
 	state.estimate, state.valid = state.detector.Observe(at, usage, capacity, restarts)
 	state.estimate.Pod = pod
-	state.seen = at
+	state.seen, state.read = at, at
 	if capacity > 0 {
 		state.capacity = capacity
 	}
@@ -221,16 +234,20 @@ func (t *Tracker) ObserveCondition(workload, pod string, at time.Time, ratio flo
 }
 
 // Worst returns the most urgent fresh estimate across a workload's pods and
-// modes. An imminent failure outranks a condition already in progress, which
+// modes, except memory beyond a usual level, which no failure follows (see
+// Unusual). An imminent failure outranks a condition already in progress, which
 // outranks a slower projection.
 func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var worst Estimate
-	found := false
+	var worst, forecast Estimate
+	found, forecasting := false, false
 	consider := func(est Estimate) {
 		if !found || est.urgency() < worst.urgency() {
 			worst, found = est, true
+		}
+		if !est.Mode.symptom() && est.ETF <= forecastOverOOM && (!forecasting || est.urgency() < forecast.urgency()) {
+			forecast, forecasting = est, true
 		}
 	}
 	oom, oomFound := Estimate{}, false
@@ -254,19 +271,19 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			continue
 		}
 		explained := (regressing && t.versions[pod] == regression.Version) || (!regressing && diverging && pod == divergent.Pod)
-		if state.valid && now.Sub(state.seen) <= estimateMaxAge && !(explained && state.estimate.Mode == ModeSaturation) && !state.retiring {
+		if state.fresh(now) && state.estimate.Mode != ModeMemoryBeyondUsual && !(explained && state.estimate.Mode == ModeSaturation) {
 			consider(state.estimate)
 		}
 		if state.condValid && now.Sub(state.condSeen) <= estimateMaxAge && !state.retiring {
 			consider(state.condEstimate)
 		}
-		if est, ok := state.oomEstimate(pod, now); ok {
+		if est, ok := t.oomEstimateLocked(pod, state, now); ok {
 			consider(est)
 			if !oomFound {
 				oom, oomFound = est, true
 			}
 		}
-		if !state.eventSeen.IsZero() && now.Sub(state.eventSeen) <= startupEventMaxAge {
+		if t.startBlockedLocked(pod, state, now) {
 			consider(t.startupEstimate(workload, pod, state.eventReason, now))
 		}
 	}
@@ -302,12 +319,18 @@ func (t *Tracker) Worst(workload string, now time.Time) (Estimate, bool) {
 			if fromLoop && joined.urgency() <= worst.urgency() {
 				worst = joined
 			}
+			if forecasting && joined.urgency() <= forecast.urgency() {
+				forecast = joined
+			}
 		}
 	}
 	// A recent OOM kill is the cause of the restarts, missing replicas or
 	// stalled rollout it brings: report the cause. A forecast of the next
-	// failure still comes first.
+	// failure still comes first, even when a symptom outranked it.
 	if oomFound && found && worst.Mode.symptom() {
+		if forecasting {
+			return forecast, true
+		}
 		return oom, true
 	}
 	return worst, found
@@ -319,7 +342,7 @@ func (t *Tracker) saturationLocked(workload string, now time.Time) (Estimate, bo
 	var best Estimate
 	found := false
 	for _, state := range t.pods {
-		if state.workload != workload || !state.valid || state.retiring || now.Sub(state.seen) > estimateMaxAge {
+		if state.workload != workload || !state.fresh(now) {
 			continue
 		}
 		if state.estimate.Mode == ModeSaturation && (!found || state.estimate.ETF < best.ETF) {
@@ -356,17 +379,18 @@ func (t *Tracker) startupEstimate(workload, pod, reason string, now time.Time) E
 }
 
 // RecentRestarts counts restarts observed for a workload inside the window.
-// Counts that predate the first observation are history and are not included.
+// Counts that predate the first observation are history and are not included,
+// nor are the restarts of a pod deleted since.
 func (t *Tracker) RecentRestarts(workload string, now time.Time, window time.Duration) int {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	total := 0
-	for _, state := range t.pods {
+	for pod, state := range t.pods {
 		if state.workload != workload {
 			continue
 		}
 		for _, at := range state.history {
-			if now.Sub(at) <= window {
+			if now.Sub(at) <= window && !t.deletedSinceLocked(pod, at) {
 				total++
 			}
 		}
@@ -384,6 +408,7 @@ func (t *Tracker) Prune(cutoff time.Time) {
 			delete(t.versions, pod)
 		}
 	}
+	maps.DeleteFunc(t.unowned, func(_ string, seen time.Time) bool { return seen.Before(cutoff) })
 	t.young.prune(cutoff)
 	for workload, release := range t.releases {
 		release.prune(cutoff)

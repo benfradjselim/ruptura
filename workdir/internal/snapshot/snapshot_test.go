@@ -278,3 +278,37 @@ func TestEventsFromTheRecorder(t *testing.T) {
 		t.Fatalf("events = %+v, want partial naming the late start and the loss", ev)
 	}
 }
+
+// The events of api-gateway are not those of api.
+func TestEventsOfTheWorkloadOnly(t *testing.T) {
+	names := []struct{ kind, name string }{
+		{"Deployment", "api"}, {"ReplicaSet", "api-7d9f"}, {"Pod", "api-7d9f-x1"},
+		{"Deployment", "api-gateway"}, {"ReplicaSet", "api-gateway-5c8b"}, {"Pod", "api-gateway-5c8b-q2"}, {"Pod", "api-cache-0"},
+	}
+	src := Sources{
+		EventLog: func(from, to time.Time) ([]eventlog.Group, []eventlog.Loss, time.Time, error) {
+			var groups []eventlog.Group
+			for _, n := range names {
+				groups = append(groups, eventlog.Group{Kind: n.kind, Namespace: "shop", Name: n.name, Last: at.Add(-time.Minute)})
+			}
+			return groups, nil, at.Add(-8 * 24 * time.Hour), nil
+		},
+		PodOwner: func(_, pod string) (string, string, bool) {
+			if pod == "api-cache-0" {
+				return "StatefulSet", "api-cache", true
+			}
+			return "", "", false
+		},
+	}
+	snap := Build(context.Background(), src, Request{Level: "workload", Target: "shop/Deployment/api", At: at}, "s6")
+	var got []string
+	for _, g := range snap.Families[FamilyEvents].Data.([]eventlog.Group) {
+		got = append(got, g.Name)
+	}
+	if want := "api api-7d9f api-7d9f-x1"; strings.Join(got, " ") != want {
+		t.Fatalf("events of %v, want %s", got, want)
+	}
+	if q, _ := podsOf("x", "shop", "Deployment", "api"); !strings.Contains(q, `created_by_kind="ReplicaSet"`) {
+		t.Fatalf("podsOf = %s, want the pods of ReplicaSets only: a StatefulSet may be named api-cache", q)
+	}
+}

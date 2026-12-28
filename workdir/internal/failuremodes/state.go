@@ -158,6 +158,9 @@ func (t *Tracker) Restore(state State, now time.Time) {
 		}
 		if points := fromSamples(snap.Points, from); len(points) > 0 || len(history) > 0 {
 			s.detector = &Saturation{points: points, restarts: snap.Restarts, seen: true, history: history}
+			if len(points) > 0 {
+				s.read = points[len(points)-1].at
+			}
 		}
 		if snap.CondLast != 0 {
 			s.condition = NewCondition()

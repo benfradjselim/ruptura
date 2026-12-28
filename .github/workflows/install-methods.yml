@@ -1,0 +1,167 @@
+name: Install methods
+
+# Runs every install method of the README, the docs and getruptura.dev, each on
+# a new machine, with the commands of the page and no login to a registry:
+#   published  what a user gets today; every week, and on a pull request, where
+#              a broken method is reported without failing
+#   commit     what the next release gives: the same commands on this commit,
+#              whose images are built here because they are not published yet
+# The uninstall job removes each of them with the commands of its "Uninstall"
+# section, and compares every object with the list made before the install.
+# The upgrade job goes from 8.10.0 to the commit, with what 8.10.0 leaves behind.
+# GitHub can disable a schedule: scripts/check-scheduled-tests.sh, in ci.yml,
+# makes it visible.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/install-methods.yml"
+      - "README.md"
+      - "docker-compose.yml"
+      - "helm/**"
+      - "install/**"
+      - "scripts/**"
+      - "site/docs/install*.md"
+      - "workdir/**"
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  KIND_VERSION: v0.33.0
+
+jobs:
+  install:
+    name: ${{ matrix.method }}, ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [manifest, operator, operator-site, helm, helm-site, compose, operatorhub, disconnected]
+        version: ${{ fromJSON(github.event_name == 'schedule' && '["published"]' || '["published", "commit"]') }}
+        exclude:
+          # getruptura.dev is not in this repository: its command is the one of
+          # the README, tested as "operator".
+          - {method: operator-site, version: commit}
+          # operatorhub.io serves a version once it is accepted there; the bundle
+          # of this commit is tested by operator-smoke.yml.
+          - {method: operatorhub, version: commit}
+    steps:
+      - uses: actions/checkout@v4
+
+      - &pages
+        name: Check out the published pages
+        if: matrix.version == 'published'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: published
+
+      - &choose
+        name: Choose the pages
+        run: echo "DOCS_DIR=$GITHUB_WORKSPACE/${{ matrix.version == 'published' && 'published' || '.' }}" >> "$GITHUB_ENV"
+
+      - &kind
+        name: Install kind
+        if: matrix.method != 'compose'
+        run: |
+          curl -fsSLo kind "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          curl -fsSL "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64.sha256sum" |
+            awk '{print $1"  kind"}' | sha256sum -c -
+          sudo install kind /usr/local/bin/kind && rm kind
+          # The pages use oc on OpenShift; kubectl takes the same arguments here.
+          sudo ln -sf "$(command -v kubectl)" /usr/local/bin/oc
+
+      - &build
+        name: Build the images of this commit
+        if: matrix.version == 'commit' && matrix.method != 'compose'
+        run: |
+          mapfile -t images < <(scripts/release-images.sh)
+          docker build -t "${images[0]}" ./workdir/operator
+          docker build -t "${images[1]}" ./workdir
+          docker build -t "${images[2]}" -f workdir/ui/Dockerfile ./workdir
+
+      - &cluster
+        name: Create the cluster
+        if: matrix.method != 'compose'
+        run: |
+          mapfile -t images < <(scripts/release-images.sh "$DOCS_DIR")
+          if [[ "${{ matrix.method }}" == disconnected ]]; then
+            if [[ "${{ matrix.version }}" == published ]]; then printf '%s\n' "${images[@]}" | xargs -n1 docker pull -q; fi
+            scripts/kind-disconnected.sh "$DOCS_DIR/site/docs/install-disconnected.md" "${images[@]}"
+          elif [[ "${{ matrix.method }}" == operatorhub && "${{ matrix.version }}" == commit ]]; then
+            scripts/kind-with-catalog.sh "${images[@]}"
+          elif [[ "${{ matrix.version }}" == commit ]]; then
+            scripts/kind-with-registry.sh "${images[@]}"
+          else
+            kind create cluster --wait 3m
+          fi
+
+      - name: Install as the page says
+        env:
+          REPORT_ONLY: ${{ matrix.version == 'published' && github.event_name == 'pull_request' }}
+        run: scripts/test-install-method.sh "${{ matrix.method }}" "${{ matrix.version }}"
+
+      - &state
+        name: State of the environment
+        if: always()
+        run: |
+          docker ps -a
+          if [[ "${{ matrix.method }}" != compose ]]; then
+            kubectl get pods -A -o wide || true
+            kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp | tail -30 || true
+          fi
+
+  uninstall:
+    name: uninstall ${{ matrix.method }}, ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [manifest, operator, helm, compose, operatorhub, disconnected]
+        version: ${{ fromJSON(github.event_name == 'schedule' && '["published"]' || '["commit"]') }}
+        # operatorhub.io can serve an operator older than the page.
+        exclude:
+          - {method: operatorhub, version: published}
+        include:
+          - {method: operatorhub, version: commit}
+    steps:
+      - uses: actions/checkout@v4
+      - *pages
+      - *choose
+      - *kind
+      - *build
+      - *cluster
+
+      - name: Install, uninstall and install again as the page says
+        run: scripts/test-uninstall-method.sh "${{ matrix.method }}" "${{ matrix.version }}"
+
+      - *state
+
+  upgrade:
+    name: upgrade ${{ matrix.method }}, old Job ${{ matrix.job }}, ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [manifest, helm]
+        job: [complete, failed, pending]
+        version: ${{ fromJSON(github.event_name == 'schedule' && '["published"]' || '["commit"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - *pages
+      - *choose
+      - *kind
+      - *build
+      - *cluster
+
+      - name: Install 8.10.0 and upgrade as the page says
+        run: scripts/test-upgrade-method.sh "${{ matrix.method }}" "${{ matrix.version }}" "${{ matrix.job }}"
+
+      - *state

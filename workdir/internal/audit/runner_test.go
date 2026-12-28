@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,9 @@ func TestCRWriterPrunesAndTruncates(t *testing.T) {
 		if err := w.Write(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
+		if err := w.Prune(context.Background()); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	if len(api.reports) != KeepReports {
@@ -192,5 +196,142 @@ func TestPassWithdrawsARecedingDeadline(t *testing.T) {
 	r.Pass(context.Background())
 	if got := find(); got.Deadline != nil || got.Calibration != Calibrating {
 		t.Fatalf("second pass: want no deadline, got %s %v", got.Calibration, got.Deadline)
+	}
+}
+
+func TestPass_LatestHasAuditPassType(t *testing.T) {
+	api := newFakeAPI()
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	kube := NewKube(srv.URL, "", srv.Client())
+	clock := now
+	store := newMemStore()
+	r := &Runner{Kube: kube, Store: store, Log: nopLog{},
+		Writer: &CRWriter{Kube: kube, Namespace: "ruptura", InstanceName: "main"},
+		Now:    func() time.Time { return clock }}
+	r.restore()
+	r.Pass(context.Background())
+	clock = clock.Add(time.Hour)
+
+	r.Pass(context.Background())
+
+	latest, _ := r.Latest()
+	if latest.Type != TypeAuditPass || !strings.HasPrefix(latest.ID, "pass-") {
+		t.Fatalf("latest pass = %q %q, want type %q", latest.Type, latest.ID, TypeAuditPass)
+	}
+	if len(api.reports) != 1 || len(store.reports) != 1 {
+		t.Fatalf("an audit pass was written: %d objects, %d stored", len(api.reports), len(store.reports))
+	}
+}
+
+func TestCoverage_GapOnce(t *testing.T) {
+	r := &Runner{discovery: Discovery{Gaps: []Gap{{What: "poddisruptionbudgets", Reason: "not readable: missing get/list in the reader ClusterRole"}}}}
+
+	got := r.coverage([]Gap{{What: "poddisruptionbudgets", Reason: "GET /apis/policy/v1/poddisruptionbudgets?limit=500: forbidden by RBAC"}, {What: "resourcequotas", Reason: "timeout"}}, Cluster{})
+
+	if len(got.NotSeen) != 2 || got.NotSeen[0].Reason != "not readable: missing get/list in the reader ClusterRole" || got.NotSeen[1].What != "resourcequotas" {
+		t.Fatalf("notSeen = %+v, want the PDB gap once, as discovery wrote it, and the other gap", got.NotSeen)
+	}
+}
+
+// Without a quota there is nothing to measure. The line stays when the quotas
+// could not be read, or when one exists and Prometheus does not measure it.
+func TestPass_QuotaGap(t *testing.T) {
+	const quotas = "/api/v1/resourcequotas"
+	tests := []struct {
+		name   string
+		change func(*fakeAPI)
+		want   []string
+	}{
+		{"no quota", func(a *fakeAPI) { a.lists[quotas] = `[]` }, nil},
+		{"a quota without a measure", func(*fakeAPI) {}, []string{seriesQuota}},
+		{"quotas not readable", func(a *fakeAPI) { a.lists[quotas] = `[]`; a.forbidden[quotas] = true }, []string{"resourcequotas", seriesQuota}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newFakeAPI()
+			tt.change(api)
+			srv := httptest.NewServer(api)
+			defer srv.Close()
+			r := &Runner{Kube: NewKube(srv.URL, "", srv.Client()), Prom: &fakeProm{}, Store: newMemStore(), Log: nopLog{}, Now: func() time.Time { return now }}
+			r.discovery = Discover(context.Background(), r.Kube, r.Prom, "http://prometheus", now)
+			r.restore()
+			r.Pass(context.Background())
+			latest, _ := r.Latest()
+			var got []string
+			for _, g := range latest.Coverage.NotSeen {
+				if strings.Contains(g.What, "quota") {
+					got = append(got, g.What)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("not seen = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPass_UnverifiedStartIsNotAFailure(t *testing.T) {
+	srv := httptest.NewServer(newFakeAPI())
+	defer srv.Close()
+	r := &Runner{Kube: NewKube(srv.URL, "", srv.Client()), Store: newMemStore(), Log: nopLog{}, Now: func() time.Time { return now },
+		UnverifiedStarts: func() []string { return []string{"shop/web-1", "shop/web-2"} }}
+	r.restore()
+	r.Pass(context.Background())
+	latest, _ := r.Latest()
+	want := Gap{What: gapStarts, Reason: "the state of 2 pods with a failed-start event could not be read, such as shop/web-1, shop/web-2"}
+	if !slices.Contains(latest.Coverage.NotSeen, want) {
+		t.Errorf("not seen = %+v, want %+v", latest.Coverage.NotSeen, want)
+	}
+	for _, o := range latest.Ongoing {
+		if strings.Contains(o.Workload, "shop/web") {
+			t.Errorf("an unverified start is reported as a failure: %+v", o)
+		}
+	}
+	if french := translate(LangFrench, want.Reason); french == want.Reason {
+		t.Error("no French for the unverified starts")
+	}
+}
+
+// A volume kept after its instance was deleted holds the last reports, but the
+// new instance has none to show: it writes one at once, compared with the last.
+func TestRunnerReportsAtOnceOnAKeptVolume(t *testing.T) {
+	tests := []struct {
+		name, uid string
+		forbidden bool
+		want      int
+	}{
+		{"restart of the same instance", "uid-1", false, 1},
+		{"new instance on the volume of the former one", "uid-2", false, 2},
+		{"reports not readable", "uid-2", true, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			api := newFakeAPI()
+			srv := httptest.NewServer(api)
+			defer srv.Close()
+			kube, store, clock := NewKube(srv.URL, "", srv.Client()), newMemStore(), now
+			start := func(uid string) *Runner {
+				r := &Runner{Kube: kube, Store: store, Log: nopLog{}, Now: func() time.Time { return clock },
+					Writer: &CRWriter{Kube: kube, Namespace: "ruptura", InstanceName: "main", InstanceUID: uid}}
+				r.restore()
+				r.Pass(context.Background())
+				return r
+			}
+			start("uid-1")
+			clock = clock.Add(time.Hour)
+			api.forbidden["/apis/ruptura.io/v1alpha1/namespaces/ruptura/rupturareports"] = tt.forbidden
+
+			r := start(tt.uid)
+			clock = clock.Add(PassInterval)
+			r.Pass(context.Background())
+
+			if len(store.reports) != tt.want {
+				t.Fatalf("%d reports stored, want %d", len(store.reports), tt.want)
+			}
+			if last := store.reports[len(store.reports)-1]; tt.want == 2 && (!strings.Contains(last, `"type":"initial"`) || !strings.Contains(last, `"stillOpen":["`)) {
+				t.Errorf("the report is not an initial one compared with the last: %s", last)
+			}
+		})
 	}
 }

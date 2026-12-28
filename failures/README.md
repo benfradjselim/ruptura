@@ -22,7 +22,7 @@ The catalog is plain YAML, one file per group of areas. Anyone can add a card or
   predictability: predictable       # predictable, detect_only
   predictability_reason: Memory grows toward a known limit, so the time left can be forecast
   propagates_to: [callers of the workload]
-  action: Raise the memory limit or fix the leak
+  action: Find the leak first (heap profile, recent release); a higher limit only buys time
   sources:                          # alert rules, Kubernetes reasons, documentation
     - kubernetes-mixin KubePodCrashLooping
   ruptura:

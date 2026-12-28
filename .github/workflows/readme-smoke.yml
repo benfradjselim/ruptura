@@ -60,7 +60,7 @@ jobs:
             --create-namespace \
             --set apiKey=$(openssl rand -hex 32) \
             --set ui.enabled=true \
-            --set thanos.url=http://prometheus.monitoring.svc:9090 \
+            --set thanos.url=http://prometheus-server.monitoring.svc \
             --wait --timeout 120s
 
       - name: Wait for pods Running

@@ -7,7 +7,7 @@ Ruptura {{ .Chart.AppVersion }} is now installed.
 
 REST API (HealthScore, rupture index, forecasts):
   kubectl port-forward svc/{{ include "ruptura.fullname" . }} 8080:80 -n {{ .Release.Namespace }}
-  curl http://localhost:8080/api/v2/ruptures
+  curl http://localhost:8080/api/v2/health
 
 OTLP Ingest (send metrics/logs/traces from your workloads):
   kubectl port-forward svc/{{ include "ruptura.fullname" . }}-otlp 4317:4317 4318:4318 -n {{ .Release.Namespace }}
@@ -28,14 +28,15 @@ Key endpoints:
   POST /api/v2/suppressions                     — add maintenance window
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-{{- if .Values.apiKey }}
+{{- if or .Values.apiKey .Values.autoGenerateApiKey }}
 
-Authentication: Bearer token configured.
-Set header: Authorization: Bearer <your-api-key>
+Authentication: every endpoint but /api/v2/health needs the API key.
+{{- if not .Values.apiKey }} It was generated for this install.{{ end }}
+  KEY=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "ruptura.fullname" . }}-secret -o jsonpath='{.data.api-key}' | base64 -d)
+  curl -H "Authorization: Bearer $KEY" http://localhost:8080/api/v2/ruptures
 {{- else }}
 
-⚠  No API key configured — all endpoints are unauthenticated.
-   Set --set apiKey=<strong-random-token> for production use.
+⚠  No API key: the API answers 503 until you set one with --set apiKey=<strong-random-token>.
 {{- end }}
 
-Docs: https://ruptura.dev
+Docs: https://docs.getruptura.dev

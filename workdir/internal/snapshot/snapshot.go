@@ -155,6 +155,8 @@ type Sources struct {
 	Events interface {
 		ListEvents(ctx context.Context, namespace, fieldSelector string) ([]discovery.Event, error)
 	}
+	// PodOwner, when set, names the workload of a pod, live or gone.
+	PodOwner func(namespace, pod string) (kind, name string, ok bool)
 	Changes  func(since time.Time) []discovery.Change
 	Logs     *logburst.Counter
 	Services func(workload string) []string // service names of a workload in the call graph
@@ -563,7 +565,7 @@ func eventsFamily(ctx context.Context, src Sources, at time.Time, obj Object, ow
 		if err != nil {
 			errs = append(errs, err.Error())
 		}
-		keep(list, func(e discovery.Event) bool { return relatedName(e.Name, obj, owner) })
+		keep(list, func(e discovery.Event) bool { return related(src, e.Kind, e.Name, obj, owner) })
 	}
 	for _, node := range nodes {
 		list, err := src.Events.ListEvents(ctx, "", "involvedObject.kind=Node,involvedObject.name="+node)
@@ -594,7 +596,7 @@ func recordedEvents(src Sources, at time.Time, obj Object, owner *Object, nodes 
 	ns := firstNamespace(obj, owner)
 	var kept []eventlog.Group
 	for _, g := range groups {
-		if (g.Kind == "Node" && onNode[g.Name]) || (g.Namespace == ns && ns != "" && relatedName(g.Name, obj, owner)) {
+		if (g.Kind == "Node" && onNode[g.Name]) || (g.Namespace == ns && ns != "" && related(src, g.Kind, g.Name, obj, owner)) {
 			kept = append(kept, g)
 		}
 	}
@@ -627,16 +629,26 @@ func firstNamespace(obj Object, owner *Object) string {
 	return ""
 }
 
-// relatedName reports whether an Event's object is the pictured object, its
-// owner, or one of the owner's ReplicaSets or pods (named after it).
-func relatedName(name string, obj Object, owner *Object) bool {
+// related reports whether an Event's object is the pictured object, its owner,
+// or one of the owner's ReplicaSets, Jobs or pods. A pod belongs to the workload
+// the cluster names; when it names none, the pod name decides.
+func related(src Sources, kind, name string, obj Object, owner *Object) bool {
 	if name == obj.Name {
 		return true
 	}
-	if w := workloadOf(obj, owner); w != nil {
-		return name == w.Name || strings.HasPrefix(name, w.Name+"-")
+	w := workloadOf(obj, owner)
+	if w == nil {
+		return false
 	}
-	return false
+	if name == w.Name {
+		return true
+	}
+	if kind == "Pod" && src.PodOwner != nil {
+		if ownerKind, ownerName, ok := src.PodOwner(firstNamespace(obj, owner), name); ok {
+			return ownerKind == w.Kind && ownerName == w.Name
+		}
+	}
+	return discovery.NamedAfter(w.Kind, w.Name, kind, name)
 }
 
 func changesFamily(src Sources, at time.Time, owner *Object) Family {

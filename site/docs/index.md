@@ -12,7 +12,7 @@ Ruptura runs in your Kubernetes or OpenShift cluster, on top of the monitoring s
   "etaSeconds": 626,
   "etaEarlySeconds": 540,
   "etaLateSeconds": 790,
-  "recommendedAction": "Review the memory limit or restart the pod before it is killed",
+  "recommendedAction": "Find the leak first (heap profile, recent release); a higher limit only buys time",
   "evidence": ["Memory at 75% of its limit", "Can hit its callers: shop-api, shop-load"],
   "affects": ["demo-shop/Deployment/shop-api", "demo-shop/Deployment/shop-load"]
 }

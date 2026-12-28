@@ -14,18 +14,32 @@ var objectPaths = map[string]string{
 	"resourcequotas":       "/api/v1/resourcequotas",
 	"limitranges":          "/api/v1/limitranges",
 	"poddisruptionbudgets": "/apis/policy/v1/poddisruptionbudgets",
+	"deployments":          "/apis/apps/v1/deployments",
+	"statefulsets":         "/apis/apps/v1/statefulsets",
+	"daemonsets":           "/apis/apps/v1/daemonsets",
 }
 
-// workloadName strips the pod template hash of a ReplicaSet so pods of one
-// Deployment group together.
-func workloadName(kind, name string) string {
-	if kind != "ReplicaSet" {
-		return name
+// ownerOf returns the workload behind the owner of a pod: the Deployment of a
+// ReplicaSet, which keeps its kind, and the CronJob of a scheduled Job. A pod
+// owned by its node, a static pod, is its own workload.
+func ownerOf(kind, name string) (workload, workloadKind string) {
+	i := strings.LastIndex(name, "-")
+	switch {
+	case kind == "Node":
+		return "", ""
+	case kind == "ReplicaSet" && i > 0:
+		return name[:i], kind
+	case kind == "Job" && i > 0 && isCronStamp(name[i+1:]):
+		return name[:i], "CronJob"
 	}
-	if i := strings.LastIndex(name, "-"); i > 0 {
-		return name[:i]
-	}
-	return name
+	return name, kind
+}
+
+// isCronStamp reports whether a Job suffix is the one a CronJob adds: the
+// scheduled time in minutes, eight digits or more.
+func isCronStamp(suffix string) bool {
+	const minDigits = 8
+	return len(suffix) >= minDigits && strings.Trim(suffix, "0123456789") == ""
 }
 
 var quantitySuffixes = []struct {

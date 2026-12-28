@@ -2,7 +2,7 @@
 
 This page installs Ruptura on an OpenShift cluster without internet access, with images served by a registry mirror such as Artifactory, Nexus, Quay or the OpenShift mirror registry. It was written from installs on air-gapped OpenShift 4.18 clusters.
 
-Ruptura needs three images. Every bundle from 1.4.7 references them by digest, so a mirror can redirect them.
+Ruptura uses four images. Every bundle from 1.4.7 references them by digest, so a mirror can redirect them.
 
 | Image | Source |
 |---|---|
@@ -73,7 +73,7 @@ metadata:
   namespace: ruptura-system
 spec:
   level:
-    scope: workload
+    scope: cluster
   storage:
     type: persistent
   output:
@@ -113,6 +113,38 @@ oc get secret ruptura-api-key -n ruptura-system -o jsonpath='{.data.api-key}' | 
 ```
 
 The engine reads cluster metrics from the in-cluster Thanos querier, `thanos-querier.openshift-monitoring.svc:9091`, which every OpenShift cluster has under that name. The engine dashboard shows how many Prometheus series it read in the last cycle; a number above zero means metrics flow. Rupture Horizon lists the pods closest to their memory limit as soon as the first readings arrive, and forecasts after about 30 minutes of readings.
+
+## Uninstall
+
+On another Kubernetes cluster, `kubectl` takes the same arguments as `oc`. These commands need no internet access and keep the volume, **with the history of the engine**. An install that failed or was stopped is removed with the same commands.
+
+### Disconnected: delete the instance
+
+```bash
+oc -n ruptura-system delete rupturainstance ruptura --ignore-not-found
+```
+
+### Disconnected: delete the operator
+
+Installed from OperatorHub: follow [Uninstall, OperatorHub](install.md#uninstall-operatorhub), with the namespace you chose.
+
+Installed with a copy of `install/operator.yaml`: do not run `oc delete -f` on it, because it deletes the namespace `ruptura-system` and the volume in it. Run this:
+
+```bash
+oc -n ruptura-system delete deployment/ruptura-operator serviceaccount/ruptura-operator serviceaccount/ruptura-instance --ignore-not-found
+oc delete crd/rupturainstances.ruptura.io crd/rupturareports.ruptura.io --ignore-not-found
+oc delete clusterrolebinding/ruptura-operator clusterrolebinding/ruptura-scc --ignore-not-found
+oc delete clusterrole/ruptura-operator clusterrole/ruptura-scc clusterrole/ruptura-agent-scc clusterrole/ruptura-instance-reader --ignore-not-found
+oc delete clusterrolebindings -l app.kubernetes.io/managed-by=ruptura-operator
+```
+
+### Disconnected: what stays
+
+| What | Remove it with |
+|---|---|
+| The namespace `ruptura-system` and the volume claim `ruptura-data`, with the history | `oc delete namespace ruptura-system` |
+| The entries of step 2 in the `ImageDigestMirrorSet` or `ImageContentSourcePolicy` | `oc edit imagedigestmirrorset <name>` or `oc edit imagecontentsourcepolicy <name>`, then delete the lines you added |
+| The images in your mirror | the tool of your registry |
 
 ## Known limits
 

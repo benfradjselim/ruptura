@@ -90,7 +90,7 @@ A field is added only for a card whose adversary cannot follow this rule.
 
 ### Audit
 
-An optional `audit` block makes a card a risk of the predictive audit report. It names the configuration or state that makes the failure a risk and how its deadline is computed; the computation itself is Go code in the engine, one tested function per `deadline` value, so no formula lives in YAML.
+An optional `audit` block makes a card a risk of the reliability audit report. It names the configuration or state that makes the failure a risk and how its deadline is computed; the computation itself is Go code in the engine, one tested function per `deadline` value, so no formula lives in YAML.
 
 ```yaml
   audit:
@@ -184,7 +184,7 @@ Engine cards are named with their `kind`. A Go detector is listed only when no e
 
 Go code that runs outside any card:
 
-- `beyond.go`, mode `memory_beyond_usual`: pods with no memory limit growing past the usual level of their workload. No public card.
+- `beyond.go`, mode `memory_beyond_usual`: pods with no memory limit growing past the usual level of their workload. Information only (`notice` in `/api/v2/fleet`), because no failure follows. No public card.
 - `journal:` (restarts, evictions, CrashLoopBackOff, full PVCs) and `roles:` feed the detectors above; `signals:` holds the memory saturation and CPU throttling queries.
 
 ## Decisions (13 December 2026)

@@ -151,6 +151,8 @@ func TestIsRSOwnedBy(t *testing.T) {
 		{"other-7d9f4b6c8", "api", false},
 		{"api", "api", false},  // no suffix
 		{"api-", "api", false}, // empty suffix
+		{"api-gateway-7d9f4b6c8", "api", false},
+		{"api-gateway-7d9f4b6c8", "api-gateway", true},
 	}
 	for _, c := range cases {
 		if got := isRSOwnedBy(c.rs, c.dep); got != c.want {

@@ -113,6 +113,35 @@ jobs:
       - name: Lint chart
         run: helm lint helm/
 
+      - name: Test the API key Job
+        run: |
+          pip install --quiet pyyaml==6.0.2
+          python3 scripts/test_api_key_job.py
+
+      - name: Test the volume of the chart
+        run: python3 scripts/test_chart_volume.py
+
+  # ── Images: public, and install tests still scheduled ─────────────────────
+  install-guards:
+    name: Public images and scheduled install tests
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Every image can be pulled without an account
+        run: |
+          python3 scripts/test_check_public_images.py
+          python3 scripts/check_public_images.py
+
+      - name: GitHub has not disabled an install test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-scheduled-tests.sh
+
   # ── Docs: build check ─────────────────────────────────────────────────────
   docs-lint:
     name: Docs — MkDocs build check

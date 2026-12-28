@@ -1,0 +1,20 @@
+/* First page of the reliability audit. */
+.ruptura-audit__page > *:not(header) {
+  margin: 12px 16px;
+}
+.ruptura-audit__page h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ruptura-audit__page ol,
+.ruptura-audit__page ul {
+  padding-left: 20px;
+}
+.ruptura-audit__page li {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.ruptura-audit__page li > span,
+.ruptura-audit__page li > code {
+  display: block;
+}

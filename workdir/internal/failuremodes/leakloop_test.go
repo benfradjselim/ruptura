@@ -21,7 +21,7 @@ func oomLoop(tr *Tracker, start time.Time) time.Time {
 func leaking(tr *Tracker, now time.Time, etf time.Duration) {
 	state := tr.podLocked("w", "n/p")
 	state.estimate = Estimate{Mode: ModeSaturation, Pod: "n/p", ETF: etf, ETFEarly: etf - 5*time.Minute, ETFLate: etf + 5*time.Minute, Confidence: 0.7, Usage: 0.8}
-	state.valid, state.seen = true, now
+	state.valid, state.seen, state.read = true, now, now
 }
 
 func TestTracker_OOMLoopOnALeakNamesTheLeak(t *testing.T) {

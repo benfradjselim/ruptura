@@ -40,7 +40,7 @@ import (
 	"github.com/benfradjselim/ruptura/pkg/models"
 )
 
-const version = "8.10.0"
+const version = "8.10.2"
 
 // Config holds all runtime configuration parsed from CLI flags.
 type Config struct {
@@ -249,7 +249,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 		snapSources.Catalog = catalog
 	}
 	if inf != nil {
-		snapSources.Events, snapSources.Changes = inf, inf.RecentChanges
+		snapSources.Events, snapSources.Changes, snapSources.PodOwner = inf, inf.RecentChanges, inf.WorkloadForPodName
 	}
 	if rec := startEventLog(ctx, inf, store); rec != nil {
 		snapSources.EventLog = eventLogReader(rec, store)
@@ -260,7 +260,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			snapSources.Prometheus = source
 		}
 	}
+	var callGraph func() callgraph.Graph
 	if graph, err := callgraph.New(); err == nil {
+		callGraph = graph.Graph
 		snapSources.Services = serviceNames(graph.Graph)
 		if url := os.Getenv("RUPTURA_THANOS_URL"); url != "" {
 			if source, err := sources.NewPrometheus(prometheusConfig(url)); err == nil {
@@ -297,9 +299,9 @@ func runWithContext(ctx context.Context, cfg Config) error {
 	if inputs := startInputs(ctx, os.Getenv("RUPTURA_THANOS_URL"), tracker, inf, limits); inputs != nil {
 		handlers.SetInputs(inputs)
 	}
-	handlers.SetLevelScope(os.Getenv("RUPTURA_LEVEL_SCOPE"))
-	handlers.SetLevelSelector(api.ParseSelector(os.Getenv("RUPTURA_LEVEL_SELECTOR")))
-	if selector := api.ParseSelector(os.Getenv("RUPTURA_NAMESPACE_SELECTOR")); len(selector) > 0 {
+	handlers.SetLevelScope(os.Getenv(levelScopeEnv))
+	handlers.SetLevelSelector(api.ParseSelector(os.Getenv(levelSelectorEnv)))
+	if selector := api.ParseSelector(os.Getenv(namespaceSelectorEnv)); len(selector) > 0 {
 		var source api.NamespaceLabels
 		if labels, err := namespaces.New(); err != nil {
 			logger.Default.Warn("namespace selector set but namespace labels unavailable, no failure is reported", "err", err)
@@ -318,7 +320,7 @@ func runWithContext(ctx context.Context, cfg Config) error {
 			handlers.SetHorizon(parsed)
 		}
 	}
-	if auditor := startAudit(ctx, store, cfg.Port, cfg.APIKey); auditor != nil {
+	if auditor := startAudit(ctx, store, handlers.AllFailures, callGraph, unverifiedStarts(tracker)); auditor != nil {
 		handlers.SetAudit(auditor)
 	}
 	handlers.SetEdition(cfg.Edition)

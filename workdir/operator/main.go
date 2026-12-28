@@ -22,7 +22,7 @@ import (
 )
 
 // operatorVersion is the single source of truth for the operator version.
-const operatorVersion = "1.6.0"
+const operatorVersion = "1.6.2"
 
 var logger = log.New(os.Stdout, "", 0)
 
@@ -94,6 +94,9 @@ func main() {
 }
 
 func runLoop(ctx context.Context, c *k8sClient, isOCP bool) {
+	if err := sweep(c, isOCP); err != nil {
+		logError("removing the bindings of deleted instances failed", "err", err)
+	}
 	var list RupturaInstanceList
 	if err := c.get("/apis/ruptura.io/v1alpha1/rupturainstances", &list); err != nil {
 		logError("list RupturaInstances failed", "err", err)

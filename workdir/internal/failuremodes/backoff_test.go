@@ -31,6 +31,81 @@ func TestCrashBackOff(t *testing.T) {
 	}
 }
 
+// A back-off event stops counting once every container of the pod is ready
+// again and none restarted three times in the last 30 minutes.
+func TestCrashBackOff_FollowsThePod(t *testing.T) {
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	now := at.Add(time.Minute)
+	young, old := at.Add(-5*time.Minute), at.Add(-24*time.Hour)
+	ready := func(restarts int) ContainerStart {
+		return ContainerStart{Running: true, Ready: true, Restarts: restarts}
+	}
+	down := ContainerStart{Restarts: 1}
+	recent := []time.Time{at.Add(-9 * time.Minute), at.Add(-4 * time.Minute), at}
+	tests := []struct {
+		name     string
+		pod      PodStart
+		failures []time.Time
+		want     bool
+	}{
+		{"node restarted, pod ready", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{ready(2)}}, nil, false},
+		{"node restarted, old pod with many old restarts", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{ready(40)}}, []time.Time{at.Add(-3 * time.Hour), at.Add(-2 * time.Hour), at}, false},
+		{"still in back-off", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{down}}, nil, true},
+		{"running, not ready", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{{Running: true, Restarts: 1}}}, nil, true},
+		{"one container of two in back-off", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{ready(0), down}}, nil, true},
+		{"init container in back-off", PodStart{State: PodPresent, Created: old, Init: []ContainerStart{down}, Containers: []ContainerStart{ready(0)}}, nil, true},
+		{"no container status yet", PodStart{State: PodPresent, Created: old}, nil, true},
+		{"young pod, ready after three restarts", PodStart{State: PodPresent, Created: young, Containers: []ContainerStart{ready(3)}}, nil, true},
+		{"young pod, one restart in each of three containers", PodStart{State: PodPresent, Created: young, Containers: []ContainerStart{ready(1), ready(1), ready(1)}}, nil, false},
+		{"old pod, ready after three recent restarts", PodStart{State: PodPresent, Created: old, Containers: []ContainerStart{ready(40)}}, recent, true},
+		{"pod not readable", PodStart{State: PodUnreadable}, nil, true},
+		{"pod deleted", PodStart{State: PodGone}, nil, false},
+		{"pod recreated under the same name", PodStart{State: PodPresent, Created: at.Add(30 * time.Second)}, nil, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := NewTracker()
+			tr.SetPodStarts(func(string) PodStart { return tc.pod })
+			tr.RestoreFailures("n/Deployment/w", tc.failures)
+			tr.ObserveEvent("n/Deployment/w", "n/w-1", "BackOff", "Back-off restarting failed container app", at)
+			if got := tr.CrashBackOff("n/Deployment/w", now); got != tc.want {
+				t.Errorf("CrashBackOff = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A crash loop is reported without a gap from its third restart on, although
+// its container is ready for a few seconds after each one.
+func TestCrashBackOff_LoopDoesNotFlicker(t *testing.T) {
+	created := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	const run = 5 * time.Second
+	var container ContainerStart
+	tr := NewTracker()
+	tr.SetPodStarts(func(string) PodStart {
+		return PodStart{State: PodPresent, Created: created, Containers: []ContainerStart{container}}
+	})
+	check := func(now time.Time) {
+		t.Helper()
+		if container.Restarts >= CrashLoopRestarts && !tr.CrashBackOff("w", now) && tr.RecentRestarts("w", now, CrashLoopWindow) < CrashLoopRestarts {
+			t.Fatalf("not reported %s after the start, restart %d, ready %v", now.Sub(created), container.Restarts, container.Ready)
+		}
+	}
+	now, delay := created, 10*time.Second
+	for restart := range 20 {
+		container = ContainerStart{Running: true, Ready: true, Restarts: restart}
+		tr.ObserveRestarts("w", "n/p", now, restart)
+		check(now)
+		now = now.Add(run)
+		container = ContainerStart{Restarts: restart}
+		tr.ObserveEvent("w", "n/p", "BackOff", "Back-off restarting failed container app", now)
+		check(now)
+		now = now.Add(delay)
+		check(now)
+		delay = min(2*delay, 5*time.Minute)
+	}
+}
+
 func TestCrashBackOffDoesNotMakeStartupStuck(t *testing.T) {
 	at := time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)
 	tr := NewTracker()

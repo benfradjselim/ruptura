@@ -40,7 +40,7 @@ type SampleStore interface {
 // Collect reads the objects and series of one pass. Errors on one source are
 // logged in the returned gaps and do not stop the pass.
 func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Discovery, now time.Time) (Cluster, []Gap) {
-	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Has: d.Has, PromURL: d.PromURL,
+	c := Cluster{Now: now, LimitRanges: map[string]bool{}, Labels: map[string][]map[string]string{}, Acknowledged: map[string]string{}, Has: d.Has, PromURL: d.PromURL,
 		Series: Series{ContainerMem: map[string][]failuremodes.Sample{}, NodeMemBytes: map[string][]failuremodes.Sample{},
 			DiskUsed: map[string][]failuremodes.Sample{}, QuotaUsed: map[string][]failuremodes.Sample{}}}
 	gaps := readObjects(ctx, kube, &c)
@@ -54,12 +54,18 @@ func Collect(ctx context.Context, kube *Kube, prom Prom, store SampleStore, d Di
 	return c, gaps
 }
 
+// readObjects reads every kind of objectPaths, with the acknowledgement each
+// object carries.
 func readObjects(ctx context.Context, kube *Kube, c *Cluster) []Gap {
+	add := objectReaders(c)
 	var gaps []Gap
-	read := func(kind string, each func(json.RawMessage) error) {
+	for _, kind := range sortedKeys(objectPaths) {
 		err := kube.List(ctx, objectPaths[kind], func(items []json.RawMessage) error {
 			for _, raw := range items {
-				if err := each(raw); err != nil {
+				if err := add[kind](raw); err != nil {
+					return err
+				}
+				if err := c.readAcknowledgement(kind, raw); err != nil {
 					return err
 				}
 			}
@@ -69,37 +75,51 @@ func readObjects(ctx context.Context, kube *Kube, c *Cluster) []Gap {
 			gaps = append(gaps, Gap{What: kind, Reason: err.Error()})
 		}
 	}
-	read("nodes", func(raw json.RawMessage) error {
-		n, err := parseNode(raw)
-		c.Nodes = append(c.Nodes, n)
-		return err
-	})
-	read("pods", func(raw json.RawMessage) error {
-		p, err := parsePod(raw)
-		c.Pods = append(c.Pods, p)
-		return err
-	})
-	read("namespaces", func(raw json.RawMessage) error {
-		m, err := parseMeta(raw)
-		c.Namespaces = append(c.Namespaces, m.Name)
-		return err
-	})
-	read("limitranges", func(raw json.RawMessage) error {
-		m, err := parseMeta(raw)
-		c.LimitRanges[m.Namespace] = true
-		return err
-	})
-	read("resourcequotas", func(raw json.RawMessage) error {
-		q, err := parseQuota(raw)
-		c.Quotas = append(c.Quotas, q)
-		return err
-	})
-	read("poddisruptionbudgets", func(raw json.RawMessage) error {
-		b, err := parsePDB(raw)
-		c.PDBs = append(c.PDBs, b)
-		return err
-	})
 	return gaps
+}
+
+// objectReaders adds one object of each kind to the cluster.
+func objectReaders(c *Cluster) map[string]func(json.RawMessage) error {
+	// Workloads are read only for their labels and acknowledgement.
+	workload := func(raw json.RawMessage) error {
+		m, err := parseMeta(raw)
+		c.addLabels(ackWorkload, m.Namespace+"/"+m.Name, m.Labels)
+		return err
+	}
+	return map[string]func(json.RawMessage) error{
+		"nodes":                func(raw json.RawMessage) error { return parseInto(&c.Nodes, raw, parseNode) },
+		"pods":                 func(raw json.RawMessage) error { return parseInto(&c.Pods, raw, parsePod) },
+		"resourcequotas":       func(raw json.RawMessage) error { return parseInto(&c.Quotas, raw, parseQuota) },
+		"poddisruptionbudgets": func(raw json.RawMessage) error { return parseInto(&c.PDBs, raw, parsePDB) },
+		"deployments":          workload,
+		"statefulsets":         workload,
+		"daemonsets":           workload,
+		"namespaces": func(raw json.RawMessage) error {
+			m, err := parseMeta(raw)
+			c.Namespaces = append(c.Namespaces, m.Name)
+			c.addLabels(ackNamespace, m.Name, m.Labels)
+			return err
+		},
+		"limitranges": func(raw json.RawMessage) error {
+			m, err := parseMeta(raw)
+			c.LimitRanges[m.Namespace] = true
+			return err
+		},
+	}
+}
+
+func (c *Cluster) addLabels(kind, ref string, labels map[string]string) {
+	key := ackKey(kind, ref)
+	c.Labels[key] = append(c.Labels[key], labels)
+}
+
+func parseInto[T any](list *[]T, raw json.RawMessage, parse func(json.RawMessage) (T, error)) error {
+	item, err := parse(raw)
+	if err != nil {
+		return err
+	}
+	*list = append(*list, item)
+	return nil
 }
 
 // lookback is min(Prometheus depth, 15 days), at least one hour.
@@ -140,7 +160,7 @@ func readSeries(ctx context.Context, prom Prom, d Discovery, c *Cluster) []Gap {
 				}
 				return nodeOf(l, byIP) + ":" + l["mountpoint"]
 			}},
-		{"kube_resourcequota", QueryQuotaUsed, c.Series.QuotaUsed,
+		{seriesQuota, QueryQuotaUsed, c.Series.QuotaUsed,
 			func(l map[string]string) string { return joinLabels(l, "namespace", "resourcequota", "resource") }},
 	}
 	var gaps []Gap

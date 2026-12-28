@@ -20,6 +20,12 @@ const (
 	// saturationMinSpan is the history required before any estimate, so that a
 	// single ramp of a sawtooth is not mistaken for a trend.
 	saturationMinSpan = 10 * time.Minute
+	// staleGrace is how long after a restart the metrics can still carry the
+	// memory of the killed container.
+	staleGrace = 2 * time.Minute
+	// staleFall is the share of the previous reading under which usage must fall
+	// to show that the previous readings came from the killed container.
+	staleFall = 0.5
 )
 
 // Estimate is a time-to-failure prediction.
@@ -67,6 +73,8 @@ type Saturation struct {
 	points   []point
 	restarts int
 	seen     bool
+	// restartedAt is when the restart count last grew, zero when it never did.
+	restartedAt time.Time
 	// history is the coarse usage range of the pod since its last restart,
 	// read by the cycle guard.
 	history []bucket
@@ -79,13 +87,16 @@ func NewSaturation() *Saturation { return &Saturation{} }
 // usage shows a significant upward trend. The window resets when restarts grow.
 func (s *Saturation) Observe(at time.Time, usageBytes, limitBytes float64, restarts int) (Estimate, bool) {
 	if s.seen && restarts > s.restarts {
-		s.points, s.history = nil, nil
+		s.points, s.history, s.restartedAt = nil, nil, at
 	}
 	s.restarts, s.seen = restarts, true
 	if limitBytes <= 0 {
 		return Estimate{}, false
 	}
 	usage := usageBytes / limitBytes
+	if s.staleBefore(at, usage) {
+		s.points, s.history = nil, nil
+	}
 	s.history = record(s.history, at, usage)
 	s.points = append(s.points, point{at, usage})
 	cut := 0
@@ -116,6 +127,16 @@ func (s *Saturation) Observe(at time.Time, usageBytes, limitBytes float64, resta
 	low, high := slopeBand(slopes)
 	early, late := failureBand(remaining, low, high)
 	return Estimate{Mode: ModeSaturation, ETF: etf, ETFEarly: early, ETFLate: late, Confidence: agree, Usage: usage}, true
+}
+
+// staleBefore reports whether the readings kept since the last restart came from
+// the killed container: the restart count can grow a few scrapes before the
+// memory series moves to the new container, which then starts far lower.
+func (s *Saturation) staleBefore(at time.Time, usage float64) bool {
+	if s.restartedAt.IsZero() || len(s.points) == 0 || at.Sub(s.restartedAt) > staleGrace {
+		return false
+	}
+	return usage < s.points[len(s.points)-1].usage*staleFall
 }
 
 // minHalfRise is the share of the expected rise each half of the window must show.

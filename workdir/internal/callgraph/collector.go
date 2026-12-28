@@ -3,6 +3,7 @@ package callgraph
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -19,6 +20,9 @@ const (
 	requestTimeout  = 30 * time.Second
 	pageSize        = 500
 )
+
+// errAbsent marks an API the cluster does not serve.
+var errAbsent = errors.New("not served by this cluster")
 
 var workloadPaths = []struct{ path, kind string }{
 	{"apis/apps/v1/deployments", "Deployment"},
@@ -165,22 +169,28 @@ func (c *Collector) refresh(ctx context.Context) error {
 		return fmt.Errorf("list services: %w", err)
 	}
 	var entries []Entry
-	_ = list(ctx, c, "apis/route.openshift.io/v1/routes", func(raw json.RawMessage) error {
+	unread := map[string]string{}
+	optional := func(what string, err error) {
+		if err != nil && !errors.Is(err, errAbsent) {
+			unread[what] = err.Error()
+		}
+	}
+	optional("routes", list(ctx, c, "apis/route.openshift.io/v1/routes", func(raw json.RawMessage) error {
 		var item routeItem
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
 		entries = append(entries, Entry{Kind: "Route", Namespace: item.Metadata.Namespace, Name: item.Metadata.Name, Host: item.Spec.Host, Service: item.Spec.To.Name})
 		return nil
-	})
-	_ = list(ctx, c, "apis/networking.k8s.io/v1/ingresses", func(raw json.RawMessage) error {
+	}))
+	optional("ingresses", list(ctx, c, "apis/networking.k8s.io/v1/ingresses", func(raw json.RawMessage) error {
 		var item ingressItem
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
 		entries = append(entries, ingressEntries(item)...)
 		return nil
-	})
+	}))
 
 	var observed []Observed
 	if c.traces != nil {
@@ -193,6 +203,7 @@ func (c *Collector) refresh(ctx context.Context) error {
 		}
 	}
 	graph := Build(workloads, services, entries, observed)
+	graph.Unread, graph.BuiltAt = unread, time.Now()
 	c.mu.Lock()
 	c.graph = graph
 	c.mu.Unlock()
@@ -224,7 +235,7 @@ func ingressEntries(item ingressItem) []Entry {
 }
 
 // list reads every page of a cluster wide list. An absent API, such as Routes
-// outside OpenShift, returns an error the caller may ignore.
+// outside OpenShift, returns errAbsent.
 func list(ctx context.Context, c *Collector, path string, each func(json.RawMessage) error) error {
 	next := ""
 	for {
@@ -268,6 +279,9 @@ func (c *Collector) get(ctx context.Context, path string) (listPage, error) {
 		return listPage{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return listPage{}, fmt.Errorf("%s: %w", path, errAbsent)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return listPage{}, fmt.Errorf("%s: status %d", path, resp.StatusCode)
 	}

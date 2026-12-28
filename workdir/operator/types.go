@@ -45,6 +45,8 @@ type RupturaInstanceSpec struct {
 	Alerting AlertingConfig `json:"alerting,omitempty"`
 	// Logging sets the engine log level.
 	Logging LoggingConfig `json:"logging,omitempty"`
+	// Report sets how the reliability audit is written.
+	Report ReportConfig `json:"report,omitempty"`
 	// Output selects where results are shown.
 	Output OutputConfig `json:"output,omitempty"`
 }
@@ -53,6 +55,9 @@ type RupturaInstanceSpec struct {
 const (
 	StoragePersistent = "persistent"
 	StorageEphemeral  = "ephemeral"
+
+	OnDeleteRetain = "Retain"
+	OnDeleteDelete = "Delete"
 )
 
 // StorageConfig selects where the engine keeps its data.
@@ -65,6 +70,9 @@ type StorageConfig struct {
 	// StorageClassName selects the StorageClass of the PVC. Empty uses the
 	// cluster default.
 	StorageClassName string `json:"storageClassName,omitempty"`
+	// OnDelete says what happens to the PVC when the instance is deleted:
+	// "Retain" (the default) keeps it with the history, "Delete" removes it.
+	OnDelete string `json:"onDelete,omitempty"`
 }
 
 // OutputConfig selects where results are shown.
@@ -176,6 +184,12 @@ type LoggingConfig struct {
 	Level string `json:"level,omitempty"`
 }
 
+// ReportConfig sets how the reliability audit is written.
+type ReportConfig struct {
+	// Language of the first page: "en" (default) or "fr".
+	Language string `json:"language,omitempty"`
+}
+
 // RupturaInstanceStatus is the observed state written back by the operator.
 type RupturaInstanceStatus struct {
 	Phase             string `json:"phase"`
@@ -201,6 +215,7 @@ type ObjectMeta struct {
 	Finalizers        []string          `json:"finalizers,omitempty"`
 	Labels            map[string]string `json:"labels,omitempty"`
 	Annotations       map[string]string `json:"annotations,omitempty"`
+	OwnerReferences   []OwnerReference  `json:"ownerReferences,omitempty"`
 }
 
 type ListMeta struct {

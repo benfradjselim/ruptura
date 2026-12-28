@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Edge sources.
@@ -73,6 +74,12 @@ type Graph struct {
 	// UnresolvedCalls counts observed calls whose services match no single
 	// workload; they are left out rather than guessed.
 	UnresolvedCalls int `json:"-"`
+	// Unread names what the cluster refused to list, and why.
+	Unread map[string]string `json:"-"`
+	// BuiltAt is zero until the cluster was read once.
+	BuiltAt time.Time `json:"-"`
+	// services are the Services in front of each workload.
+	services map[string][]string
 }
 
 // hostPattern finds a host after a scheme, or a host followed by a port.
@@ -201,7 +208,7 @@ func Build(workloads []Workload, services []Service, entries []Entry, observed [
 		}
 		return edges[i].Source < edges[j].Source
 	})
-	return Graph{Edges: edges, Entries: kept, UnresolvedCalls: unresolved}
+	return Graph{Edges: edges, Entries: kept, UnresolvedCalls: unresolved, services: servicesOf(backends)}
 }
 
 // resolveService maps a service name seen in traces to one workload: a

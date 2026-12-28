@@ -48,6 +48,14 @@ func startupFailure(reason, message string) (string, bool) {
 // crash loop. Kubernetes repeats it at each back-off, up to every 5 minutes.
 const crashBackOffMaxAge = 10 * time.Minute
 
+// CrashLoopRestarts restarts within CrashLoopWindow are a crash loop, even while
+// the container is ready between two crashes. Kubernetes back-off limits a
+// looping pod to about one restart every five minutes.
+const (
+	CrashLoopRestarts = 3
+	CrashLoopWindow   = 30 * time.Minute
+)
+
 // crashBackOff reports the event Kubernetes sends when it delays restarting a
 // container that keeps failing, the CrashLoopBackOff state.
 func crashBackOff(reason, message string) bool {
@@ -83,10 +91,48 @@ func (t *Tracker) ObserveEvent(workload, pod, reason, message string, at time.Ti
 func (t *Tracker) CrashBackOff(workload string, now time.Time) bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	for _, state := range t.pods {
-		if state.workload == workload && !state.backOffSeen.IsZero() && now.Sub(state.backOffSeen) <= crashBackOffMaxAge {
+	for pod, state := range t.pods {
+		if state.workload == workload && t.backOffLocked(pod, state, now) {
 			return true
 		}
 	}
 	return false
+}
+
+// backOffLocked reports whether the last back-off event of a pod still counts.
+// It stops once the pod is ready again, as after a restart of its node, unless
+// the pod is in a crash loop, or once the pod is deleted. A pod that cannot be
+// read keeps its event.
+func (t *Tracker) backOffLocked(pod string, state *podState, now time.Time) bool {
+	if state.backOffSeen.IsZero() || now.Sub(state.backOffSeen) > crashBackOffMaxAge {
+		return false
+	}
+	if t.podStarts == nil {
+		return true
+	}
+	if t.deletedSinceLocked(pod, state.backOffSeen) {
+		return false
+	}
+	start := t.podStarts(pod)
+	return !start.ready() || t.crashLoopingLocked(start, state.workload, now)
+}
+
+// crashLoopingLocked reports whether a pod restarted often in the last
+// CrashLoopWindow. Kubernetes gives the restarts since the pod was created: for
+// an older pod, the failures recorded for its workload, which outlive a restart
+// of the engine, say whether they are recent.
+func (t *Tracker) crashLoopingLocked(start PodStart, workload string, now time.Time) bool {
+	if !start.restartedOften() {
+		return false
+	}
+	if now.Sub(start.Created) <= CrashLoopWindow {
+		return true
+	}
+	recent := 0
+	for _, at := range t.failures[workload] {
+		if now.Sub(at) <= CrashLoopWindow {
+			recent++
+		}
+	}
+	return recent >= CrashLoopRestarts
 }

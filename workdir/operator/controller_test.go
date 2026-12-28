@@ -73,38 +73,6 @@ func TestRemoveFinalizer(t *testing.T) {
 	}
 }
 
-// ── reconcile: finalizer registration ────────────────────────────────────────
-
-func TestReconcile_AddsFinalizer(t *testing.T) {
-	patched := false
-	inst := makeInstance("ri", "ruptura-system")
-
-	c := fakeServer(t, map[string]http.HandlerFunc{
-		"/apis/ruptura.io/v1alpha1/namespaces/ruptura-system/rupturainstances/ri": func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodPatch {
-				var body map[string]interface{}
-				_ = json.NewDecoder(r.Body).Decode(&body)
-				meta, _ := body["metadata"].(map[string]interface{})
-				fins, _ := meta["finalizers"].([]interface{})
-				for _, f := range fins {
-					if f == finalizer {
-						patched = true
-					}
-				}
-			}
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{}`))
-		},
-	})
-
-	if err := reconcile(context.Background(), c, inst, false); err != nil {
-		t.Fatalf("reconcile returned error: %v", err)
-	}
-	if !patched {
-		t.Fatal("expected finalizer to be patched onto instance")
-	}
-}
-
 // ── reconcile: deletion flow ─────────────────────────────────────────────────
 
 func TestReconcile_DeletionRunsCleanup(t *testing.T) {
@@ -112,6 +80,7 @@ func TestReconcile_DeletionRunsCleanup(t *testing.T) {
 	inst := makeInstance("ri", "ruptura-system")
 	inst.Metadata.DeletionTimestamp = &ts
 	inst.Metadata.Finalizers = []string{finalizer}
+	inst.Spec.Storage.OnDelete = OnDeleteDelete
 
 	deleted := map[string]bool{}
 	finalizerRemoved := false

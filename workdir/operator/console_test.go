@@ -61,3 +61,13 @@ func TestConsoleDeployment_StaysOutOfTheEngineService(t *testing.T) {
 		t.Fatalf("service selector = %v", svc.Spec.Selector)
 	}
 }
+
+// The console waits up to a minute for the name of the engine: the liveness
+// probe must not stop it before.
+func TestConsoleDeployment_LivenessLeavesTimeForTheDNS(t *testing.T) {
+	const wait = 60
+	dep := consoleDeployment(testNS, "ri", "img", false, nil)
+	if got := dep.Spec.Template.Spec.Containers[0].LivenessProbe.InitialDelaySeconds; got <= wait {
+		t.Fatalf("liveness starts after %d s, want more than %d s", got, wait)
+	}
+}

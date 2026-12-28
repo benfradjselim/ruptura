@@ -4,7 +4,7 @@
 # One-command install:
 #   kubectl apply -f https://raw.githubusercontent.com/benfradjselim/ruptura/main/install/ruptura.yaml
 #   kubectl -n ruptura-system get pods
-#   kubectl -n ruptura-system logs job/ruptura-init-apikey   # prints the generated API key
+#   kubectl -n ruptura-system get secret ruptura-secret -o jsonpath='{.data.api-key}' | base64 -d   # the generated API key
 #
 apiVersion: v1
 kind: Namespace
@@ -19,10 +19,10 @@ metadata:
   name: ruptura
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 spec:
   selector:
@@ -39,10 +39,10 @@ metadata:
   name: ruptura-init-apikey
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 ---
 # Source: ruptura/templates/serviceaccount.yaml
@@ -52,10 +52,10 @@ metadata:
   name: ruptura
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: true
 ---
@@ -66,10 +66,10 @@ metadata:
   name: ruptura-ui-nginx
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 data:
@@ -109,11 +109,13 @@ metadata:
   name: ruptura-data
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/resource-policy: keep
 spec:
   accessModes:
     - ReadWriteOnce
@@ -127,10 +129,10 @@ kind: ClusterRole
 metadata:
   name: ruptura
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 rules:
   - apiGroups: ["apps"]
@@ -139,7 +141,15 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "nodes", "namespaces", "services", "events", "resourcequotas", "limitranges", "persistentvolumeclaims"]
     verbs: ["get", "list", "watch"]
-  # Predictive audit: drain blockers and autoscaling limits
+  # Who a failure hits. On a cluster without Routes this grants nothing, and
+  # tells "no Routes here" from "not allowed to read them".
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["route.openshift.io"]
+    resources: ["routes"]
+    verbs: ["get", "list", "watch"]
+  # Audit: drain blockers and autoscaling limits
   - apiGroups: ["policy"]
     resources: ["poddisruptionbudgets"]
     verbs: ["get", "list", "watch"]
@@ -160,10 +170,10 @@ kind: ClusterRoleBinding
 metadata:
   name: ruptura
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -181,18 +191,21 @@ metadata:
   name: ruptura-init-apikey
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 rules:
-  # Scoped to this namespace only, and only enough to check for and create the
-  # one Secret this Job is responsible for — never cluster-wide, never any
-  # other verb.
+  # The Job reads one Secret, its own, and creates it when it is missing.
+  # Kubernetes cannot limit "create" to a name; it never replaces a Secret.
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "create"]
+    resourceNames: ["ruptura-secret"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
 ---
 # Source: ruptura/templates/job-init-apikey.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -201,10 +214,10 @@ metadata:
   name: ruptura-init-apikey
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -222,10 +235,10 @@ metadata:
   name: ruptura-ui
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 spec:
@@ -247,10 +260,10 @@ metadata:
   name: ruptura
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -272,10 +285,10 @@ metadata:
   name: ruptura-otlp
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -304,10 +317,10 @@ metadata:
   name: ruptura-ui
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: ui
 spec:
@@ -320,7 +333,7 @@ spec:
   template:
     metadata:
       annotations:
-        deploy/ui-image: "ui-v8.10.0"
+        deploy/ui-image: "ui-v8.10.2"
       labels:
         app.kubernetes.io/name: ruptura
         app.kubernetes.io/instance: ruptura
@@ -334,7 +347,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ruptura-ui
-          image: "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.0"
+          image: "ghcr.io/benfradjselim/ruptura-ui:ui-v8.10.2"
           imagePullPolicy: Always
           ports:
             - name: http
@@ -347,7 +360,8 @@ spec:
             httpGet:
               path: /index.html
               port: http
-            initialDelaySeconds: 5
+            # The console waits up to 60 s for the DNS before it serves.
+            initialDelaySeconds: 90
             periodSeconds: 15
           readinessProbe:
             httpGet:
@@ -391,10 +405,10 @@ metadata:
   name: ruptura
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: engine
 spec:
@@ -424,7 +438,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: ruptura
-          image: docker.io/selimbf/ruptura:v8.10.0
+          image: docker.io/selimbf/ruptura:v8.10.2
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -499,16 +513,18 @@ spec:
             claimName: ruptura-data
 ---
 # Source: ruptura/templates/job-init-apikey.yaml
+# Kubernetes refuses a change to the pod template of an existing Job: the name
+# holds a digest of the template, so that an upgrade makes a new Job.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ruptura-init-apikey
+  name: ruptura-init-apikey-7f27f49d
   namespace: ruptura-system
   labels:
-    helm.sh/chart: ruptura-1.6.0
+    helm.sh/chart: ruptura-1.6.2
     app.kubernetes.io/name: ruptura
     app.kubernetes.io/instance: ruptura
-    app.kubernetes.io/version: "8.10.0"
+    app.kubernetes.io/version: "8.10.2"
     app.kubernetes.io/managed-by: Helm
 spec:
   backoffLimit: 3
@@ -527,12 +543,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: init-apikey
-          image: "registry.access.redhat.com/openshift4/ose-cli:latest"
+          image: "registry.access.redhat.com/ubi9/ubi-minimal:latest"
           securityContext:
             allowPrivilegeEscalation: false
-            # Not read-only: kubectl writes a discovery cache under $HOME
-            # (~/.kube/cache). This Job is short-lived and namespace-scoped,
-            # unlike the main Deployment which does run with a read-only root FS.
+            readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           env:
@@ -540,24 +554,34 @@ spec:
               value: ruptura-secret
             - name: NAMESPACE
               value: ruptura-system
-            - name: HOME
-              value: /tmp
           command:
             - /bin/bash
             - -c
             - |
               set -euo pipefail
-              if kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" >/dev/null 2>&1; then
+              account=/var/run/secrets/kubernetes.io/serviceaccount
+              secrets="https://kubernetes.default.svc/api/v1/namespaces/$NAMESPACE/secrets"
+              # request prints the HTTP status only, never the Secret.
+              request() {
+                curl -sS -m 30 -o /dev/null -w '%{http_code}' --cacert "$account/ca.crt" \
+                  -H "Authorization: Bearer $(cat "$account/token")" "$@"
+              }
+              status=$(request "$secrets/$SECRET_NAME")
+              if [ "$status" = 200 ]; then
                 echo "Secret $SECRET_NAME already exists in $NAMESPACE — leaving it as-is."
                 exit 0
+              elif [ "$status" != 404 ]; then
+                echo "Cannot read Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+                exit 1
               fi
-              KEY=$(tr -dc 'a-f0-9' </dev/urandom | head -c 64)
-              kubectl create secret generic "$SECRET_NAME" -n "$NAMESPACE" --from-literal=api-key="$KEY"
-              echo "============================================================"
-              echo " Ruptura API key generated for this install:"
-              echo ""
-              echo "   $KEY"
-              echo ""
-              echo " Save it now — retrieve it again later with:"
-              echo "   kubectl get secret $SECRET_NAME -n $NAMESPACE -o jsonpath='{.data.api-key}' | base64 -d"
-              echo "============================================================"
+              # head comes first: a reader that stops early would end the script (pipefail).
+              KEY=$(head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n')
+              status=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"%s"},"stringData":{"api-key":"%s"}}' "$SECRET_NAME" "$KEY" |
+                request -H 'Content-Type: application/json' -d @- "$secrets")
+              if [ "$status" != 201 ]; then
+                echo "Cannot create Secret $SECRET_NAME in $NAMESPACE: HTTP $status" >&2
+                exit 1
+              fi
+              # Never print the key: logs are kept and read by more people than Secrets.
+              echo "API key created in Secret $SECRET_NAME. Read it with:"
+              echo "  kubectl -n $NAMESPACE get secret $SECRET_NAME -o jsonpath='{.data.api-key}' | base64 -d"

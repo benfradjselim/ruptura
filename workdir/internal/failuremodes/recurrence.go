@@ -15,6 +15,12 @@ const (
 	// recurrenceMaxSpread is the highest spread of intervals, relative to their
 	// median, that still counts as a rhythm.
 	recurrenceMaxSpread = 0.2
+	// recurrenceMinRegular is the share of intervals that must lie within
+	// recurrenceNear of the median. A crash loop that comes in bursts has a
+	// median of a few minutes that says nothing about the next burst: only half
+	// of its intervals are near it.
+	recurrenceMinRegular = 0.75
+	recurrenceNear       = 0.5
 	// recurrenceOverdue is how far past due a failure can be, in intervals,
 	// before the rhythm counts as broken.
 	recurrenceOverdue = 1.5
@@ -31,11 +37,12 @@ func medianDuration(values []time.Duration) time.Duration {
 }
 
 // nextFailure predicts the next failure from past failure times, sorted oldest
-// first. It returns the time left, the regularity of the rhythm, and whether a
-// rhythm exists. An overdue failure within tolerance has zero time left.
-func nextFailure(times []time.Time, now time.Time) (time.Duration, float64, bool) {
+// first. It returns the time left, the interval of the rhythm, its regularity,
+// and whether a rhythm exists. An overdue failure within tolerance has zero
+// time left.
+func nextFailure(times []time.Time, now time.Time) (time.Duration, time.Duration, float64, bool) {
 	if len(times) < recurrenceMinFailures {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	intervals := make([]time.Duration, 0, len(times)-1)
 	for i := 1; i < len(times); i++ {
@@ -43,8 +50,9 @@ func nextFailure(times []time.Time, now time.Time) (time.Duration, float64, bool
 	}
 	interval := medianDuration(intervals)
 	if interval <= 0 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
+	regular := 0
 	deviations := make([]time.Duration, 0, len(intervals))
 	for _, value := range intervals {
 		deviation := value - interval
@@ -52,31 +60,30 @@ func nextFailure(times []time.Time, now time.Time) (time.Duration, float64, bool
 			deviation = -deviation
 		}
 		deviations = append(deviations, deviation)
+		if float64(deviation) <= recurrenceNear*float64(interval) {
+			regular++
+		}
 	}
 	spread := float64(medianDuration(deviations)) / float64(interval)
-	if spread >= recurrenceMaxSpread {
-		return 0, 0, false
+	if spread >= recurrenceMaxSpread || float64(regular) < recurrenceMinRegular*float64(len(intervals)) {
+		return 0, 0, 0, false
 	}
 	elapsed := now.Sub(times[len(times)-1])
 	if float64(elapsed) > recurrenceOverdue*float64(interval) {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	remaining := interval - elapsed
 	if remaining < 0 {
 		remaining = 0
 	}
-	return remaining, 1 - spread, true
+	return remaining, interval, 1 - spread, true
 }
 
 // recurrenceEstimate reads the failure times of a workload.
 func (t *Tracker) recurrenceEstimate(workload string, now time.Time) (Estimate, bool) {
 	times := t.failures[workload]
-	remaining, confidence, ok := nextFailure(times, now)
-	if !ok {
-		return Estimate{}, false
-	}
-	interval := times[len(times)-1].Sub(times[0]) / time.Duration(len(times)-1)
-	if !recurrenceWarns(remaining, interval) {
+	remaining, interval, confidence, ok := nextFailure(times, now)
+	if !ok || !recurrenceWarns(remaining, interval) {
 		return Estimate{}, false
 	}
 	return Estimate{Mode: ModeRecurrentFailure, ETF: remaining, Confidence: confidence, Interval: interval, Failures: len(times)}, true

@@ -11,7 +11,7 @@ const Instructions = `Ruptura names Kubernetes and OpenShift failures before and
 
 A failure is "predicted" (expected, with the time left in etaSeconds and an early-late range) or "detected" (happening now). Each one names its target, its failure mode, the evidence and a recommended action. Levels are pod, workload, namespace and node.
 
-For a whole-cluster view, get_latest_report summarises the predictive audit and list_findings lists its entries: failures already there, risks with an estimated date (a "calibrating" risk has no date until Ruptura has enough history, see readyAt) and configuration findings with no date.
+For a whole-cluster view, get_latest_report summarises the reliability audit and list_findings lists its entries: failures already there, risks with an estimated date (a "calibrating" risk has no date until Ruptura has enough history, see readyAt) and configuration findings with no date.
 
 Start with list_failures; use within_minutes to ask what fails soon. Use failures_for to explain one workload, pod or node, and impact_of to see which services call it.
 

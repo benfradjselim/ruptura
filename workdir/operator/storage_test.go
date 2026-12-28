@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -51,5 +53,71 @@ func TestStatusMessage(t *testing.T) {
 				t.Fatalf("statusMessage() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+const testClaimPath = "/api/v1/namespaces/" + testNS + "/persistentvolumeclaims/ri-data"
+
+// The claim holds the history of the engine: it outlives its instance unless
+// the instance says otherwise.
+func TestReconcile_ClaimOutlivesTheInstanceUnlessAsked(t *testing.T) {
+	tests := []struct {
+		name, onDelete, wantKind, wantUID string
+	}{
+		{"kept by default", "", "", ""},
+		{"kept when named explicitly", OnDeleteRetain, "", ""},
+		{"deleted with the instance", OnDeleteDelete, "RupturaInstance", "uid-ri"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, calls := apiServer(t, nil)
+			inst := fullInstance()
+			inst.Spec.Storage.OnDelete = tt.onDelete
+			if err := reconcile(context.Background(), c, inst, false); err != nil {
+				t.Fatalf("reconcile: %v", err)
+			}
+			written := 0
+			for _, k := range calls() {
+				if k.path != testClaimPath || k.method != http.MethodPatch {
+					continue
+				}
+				written++
+				// Leaving the owner out under the same field manager also removes the
+				// one an earlier operator wrote.
+				if kind, uid := ownerOf(k.body); kind != tt.wantKind || uid != tt.wantUID || k.manager != fieldManager {
+					t.Errorf("claim owned by %q %q under %s, want %q %q under %s", kind, uid, k.manager, tt.wantKind, tt.wantUID, fieldManager)
+				}
+			}
+			if written != 1 {
+				t.Errorf("claim written %d times, want once", written)
+			}
+		})
+	}
+}
+
+func TestCleanup_DeletesTheClaimOnlyWhenAsked(t *testing.T) {
+	for onDelete, want := range map[string]bool{"": false, OnDeleteRetain: false, OnDeleteDelete: true} {
+		c, calls := apiServer(t, nil)
+		inst := fullInstance()
+		inst.Spec.Storage.OnDelete = onDelete
+		if err := cleanup(c, inst, false); err != nil {
+			t.Fatalf("cleanup: %v", err)
+		}
+		deleted := false
+		for _, k := range calls() {
+			deleted = deleted || (k.path == testClaimPath && k.method == http.MethodDelete)
+		}
+		if deleted != want {
+			t.Errorf("onDelete %q: claim deleted %v, want %v", onDelete, deleted, want)
+		}
+	}
+}
+
+func TestValidateSpec_StorageOnDelete(t *testing.T) {
+	for value, valid := range map[string]bool{"": true, OnDeleteRetain: true, OnDeleteDelete: true, "Recycle": false} {
+		err := validateSpec(RupturaInstanceSpec{Storage: StorageConfig{OnDelete: value}})
+		if (err == nil) != valid {
+			t.Errorf("storage.onDelete %q: error %v, want valid %v", value, err, valid)
+		}
 	}
 }

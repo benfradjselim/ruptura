@@ -32,6 +32,7 @@ type k8sClient struct {
 	token  string
 	ns     string
 	client *http.Client
+	owners owners
 }
 
 func newK8sClient() (*k8sClient, error) {
@@ -94,7 +95,12 @@ func (c *k8sClient) get(path string, out interface{}) error {
 
 // apply performs a server-side apply (PATCH) of the given object.
 func (c *k8sClient) apply(path string, obj interface{}) error {
-	body, err := json.Marshal(obj)
+	return c.applyAs(fieldManager, path, obj)
+}
+
+// applyAs applies the object under a field manager, with its owner references.
+func (c *k8sClient) applyAs(manager, path string, obj interface{}) error {
+	body, err := withOwners(obj, c.owners.forPath(path))
 	if err != nil {
 		return err
 	}
@@ -104,7 +110,7 @@ func (c *k8sClient) apply(path string, obj interface{}) error {
 	req.Header.Set("Accept", "application/json")
 
 	q := req.URL.Query()
-	q.Set("fieldManager", fieldManager)
+	q.Set("fieldManager", manager)
 	q.Set("force", "true")
 	req.URL.RawQuery = q.Encode()
 

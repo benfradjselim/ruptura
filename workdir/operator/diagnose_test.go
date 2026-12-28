@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func waitingPod(reason, message, lastLog string) podInfo {
@@ -111,5 +113,47 @@ func TestUpdateStatus_RunningClearsMessage(t *testing.T) {
 	msg, present := raw["status"]["message"]
 	if raw["status"]["phase"] != "Running" || !present || msg != "" {
 		t.Errorf("status = %+v, want Running with an empty message that clears an old one", raw["status"])
+	}
+}
+
+// A RupturaReport without content is said in the status, once the engine has
+// had the time to fill the one it has just created.
+func TestUpdateStatus_SaysAReportWithoutContent(t *testing.T) {
+	const filled, empty = `"status":{"generatedAt":"2026-12-16T12:00:00Z"}`, `"status":{}`
+	tests := []struct {
+		name, report, note, want string
+		age                      time.Duration
+	}{
+		{"filled", filled, "", "", time.Hour},
+		{"empty", empty, "", "RupturaReport ri-daily has no content", time.Hour},
+		{"just created", empty, "", "", time.Second},
+		{"next to another note", empty, "plugin left to a/b", "plugin left to a/b; RupturaReport ri-daily has no content", time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var patched map[string]RupturaInstanceStatus
+			c := fakeServer(t, map[string]http.HandlerFunc{
+				"/apis/apps/v1/namespaces/ns/deployments/ri": func(w http.ResponseWriter, r *http.Request) {
+					_, _ = w.Write([]byte(`{"status":{"readyReplicas":1}}`))
+				},
+				"/apis/ruptura.io/v1alpha1/namespaces/ns/rupturareports": func(w http.ResponseWriter, r *http.Request) {
+					if got := r.URL.Query().Get("labelSelector"); got != reportInstanceLabel+"=ri" {
+						t.Errorf("labelSelector = %q", got)
+					}
+					created := time.Now().Add(-tt.age).UTC().Format(time.RFC3339)
+					_, _ = fmt.Fprintf(w, `{"items":[{"metadata":{"name":"ri-daily","creationTimestamp":%q},%s}]}`, created, tt.report)
+				},
+				"/apis/ruptura.io/v1alpha1/namespaces/ns/rupturainstances/ri/status": func(w http.ResponseWriter, r *http.Request) {
+					_ = json.NewDecoder(r.Body).Decode(&patched)
+					_, _ = w.Write([]byte(`{}`))
+				},
+			})
+			if err := updateStatus(c, makeInstance("ri", "ns"), tt.note); err != nil {
+				t.Fatal(err)
+			}
+			if st := patched["status"]; st.Phase != "Running" || !strings.HasPrefix(st.Message, tt.want) || (tt.want == "" && st.Message != "") {
+				t.Errorf("status = %+v, want message %q", st, tt.want)
+			}
+		})
 	}
 }

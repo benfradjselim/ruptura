@@ -29,7 +29,7 @@ func TestFailureResult_OOMLoop(t *testing.T) {
 		}
 	}
 	got := failureResult("n/Deployment/w", "critical", &rhythmOOM, true)
-	if len(got.Evidence) != 2 || got.Evidence[1] != "Last exit was OOMKilled" || got.RecommendedAction != "Raise the memory limit or find the memory spike before the next OOM kill" {
+	if len(got.Evidence) != 2 || got.Evidence[1] != "Last exit was OOMKilled" || got.RecommendedAction != "Find what uses the memory before changing the limit: the real need is unknown" {
 		t.Errorf("OOM rhythm evidence %v, action %q", got.Evidence, got.RecommendedAction)
 	}
 }
@@ -45,7 +45,7 @@ func TestFailureResult_OOMLoopOnALeak(t *testing.T) {
 	if len(got.Evidence) != 2 || got.Evidence[0] != "Memory at 82% of its limit" || got.Evidence[1] != "8 OOM kills, about every 21 min" {
 		t.Errorf("evidence %v", got.Evidence)
 	}
-	if got.RecommendedAction != "Find the leak (heap profile, recent release) or raise the memory limit before the next OOM kill" {
+	if got.RecommendedAction != "Find the leak first (heap profile, recent release); a higher limit only buys time" {
 		t.Errorf("action %q", got.RecommendedAction)
 	}
 }

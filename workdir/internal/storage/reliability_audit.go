@@ -10,7 +10,7 @@ import (
 	"github.com/benfradjselim/ruptura/internal/failuremodes"
 )
 
-// Predictive audit keys. Own samples (aus:) outlive the 15 day lookback by a
+// Reliability audit keys. Own samples (aus:) outlive the 15 day lookback by a
 // day; reports (aur:) are kept like scored alerts.
 const (
 	auditSamplePrefix = "aus:"
@@ -20,7 +20,7 @@ const (
 	auditReportTTL    = 400 * 24 * time.Hour
 )
 
-// AppendAuditSample stores one own sample of a predictive audit series.
+// AppendAuditSample stores one own sample of a reliability audit series.
 func (s *Store) AppendAuditSample(key string, at time.Time, v float64) error {
 	return s.set(tsKey(auditSamplePrefix+key+":", at), v, auditSampleTTL)
 }

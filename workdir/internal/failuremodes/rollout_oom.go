@@ -44,11 +44,13 @@ func (t *Tracker) ObserveOOM(workload, pod string, oom bool, at time.Time) {
 	t.podLocked(workload, pod).lastOOM = oom
 }
 
-func (s *podState) oomEstimate(pod string, now time.Time) (Estimate, bool) {
-	if !s.lastOOM || len(s.history) == 0 {
+// oomEstimateLocked reports the recent OOM kill of a pod that still exists.
+func (t *Tracker) oomEstimateLocked(pod string, state *podState, now time.Time) (Estimate, bool) {
+	if !state.lastOOM || len(state.history) == 0 {
 		return Estimate{}, false
 	}
-	if now.Sub(s.history[len(s.history)-1]) > oomRecentWindow {
+	killed := state.history[len(state.history)-1]
+	if now.Sub(killed) > oomRecentWindow || t.deletedSinceLocked(pod, killed) {
 		return Estimate{}, false
 	}
 	return Estimate{Mode: ModeOOMKilled, Pod: pod, Confidence: 1}, true

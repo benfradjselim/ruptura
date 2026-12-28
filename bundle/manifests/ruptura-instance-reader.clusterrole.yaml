@@ -44,7 +44,7 @@ rules:
     resources: ["customresourcedefinitions"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["config.openshift.io"]
-    resources: ["clusteroperators"]
+    resources: ["clusteroperators", "infrastructures"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["machineconfiguration.openshift.io"]
     resources: ["machineconfigpools"]
