@@ -1,6 +1,6 @@
 # API
 
-The engine serves HTTP on port 8080. Requests need the API key: `Authorization: Bearer <key>`. The operator stores it in the Secret `<instance>-api-key`.
+The engine serves HTTP on port 8080. Requests need the API key, except where the table says so: `Authorization: Bearer <key>`. The operator stores it in the Secret `<instance>-api-key`.
 
 | Endpoint | Returns |
 |---|---|
@@ -14,7 +14,8 @@ The engine serves HTTP on port 8080. Requests need the API key: `Authorization: 
 | `GET /api/v2/audit/report.md` | The same audit in Markdown |
 | `GET /api/v2/audit/reports/{id}` | A stored report |
 | `GET /api/v2/health`, `GET /api/v2/ready` | Probes, no API key |
-| `GET /api/v2/version` | Engine version |
+| `GET /api/v2/version` | Engine version, no API key |
+| `GET /api/v2/metrics` | Prometheus metrics, **no API key**: they name the workloads that are failing. [Limit who can reach it](../access.md) |
 | `POST /api/v2/sim/inject` | Demo mode only: report a synthetic failure, body `{"workload": "ns/Kind/name", "pattern": "memory-leak"}` (also `cascade-failure`, `traffic-surge`, `slow-burn`) |
 
 The engine also serves older endpoints used by the UI. They are not part of this reference and may change.
