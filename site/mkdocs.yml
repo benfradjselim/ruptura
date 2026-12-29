@@ -42,6 +42,7 @@ nav:
   - Alerting: alerting.md
   - Console plugin: console-plugin.md
   - MCP server: mcp.md
+  - Who can reach Ruptura: access.md
   - API: reference/api.md
   - Blog:
     - Predict an OOM kill before it happens: blog/predict-an-oom-before-it-happens.md
