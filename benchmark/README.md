@@ -18,6 +18,7 @@ The files here are byte-identical to the frozen versions used for scoring:
 | File | sha256 (first 16) | Part |
 |---|---|---|
 | `checkpoint.py` | `bf7bf83cd4dc0d12` | A, memory failures against `predict_linear` 30m/30m and 10m/30m |
+| `checkpoint-r2.py` | `df592f26050e9a6a` | A, second judge, used from 22 December 2026, see below |
 | `checkpoint-preflight.sh` | `93c3c4ec821c5029` | Terrain check before a window |
 | `benchmark-detect.py` | `cb383299492c50b1` | B, detection of 6 faults over 3 rounds |
 | `opponent-rules.yaml` | `e058772596035bf2` | B and C, the rules a user writes without Ruptura |
@@ -39,6 +40,17 @@ happened three times on 14 November and would void a 12-hour window. The five re
 the same sizes, pace, timing and limits; the process starts about 10 MiB higher than a shell. The
 healthy control and all scoring scripts are unchanged. Previous version of the file: sha256
 `aa62b44f704aaf15...`.
+
+### Amendment R2, 19 December 2026, before the run of 22 December
+
+`checkpoint-r2.py` is `checkpoint.py` with one change: it reads restarts for 35 more minutes after the window,
+so a warning given inside the window for a failure just after it is not counted as false. The results of
+November use `checkpoint.py`. The runs of 22, 25 and 28 December give [both judges](results/release-8.10.md).
+sha256 of `checkpoint-r2.py`:
+
+```text
+df592f26050e9a6acca796fa5f2035955140d4104c0a7758681a9c3fad96d3d8
+```
 
 Results: [RESULTS.md](RESULTS.md), raw outputs in [results/](results/).
 
