@@ -49,13 +49,14 @@ Open <http://localhost:8081> and sign in with password `ruptura-local-dev`. To r
 
 Our first public benchmark (16 November 2026) was **pre-registered**: rules, scripts and pass criteria were published before the runs, each part was scored once, and **losses are published like wins**. Memory failures against Prometheus `predict_linear`, on a single-node OpenShift lab:
 
-| On leak cycles | Ruptura | `predict_linear` quiet (30m/30m) | `predict_linear` fast (10m/30m) |
-|---|---|---|---|
-| Accelerating leaks warned before the OOM kill | **26 of 32** | 0 of 32 | 32 of 32 |
-| Median warning time | **15.4 min** | 7.0 min | 21.5 min |
-| False alerts on healthy pods | **0** | 0 | 67 |
+| One 12-hour window | Leaks warned before the OOM kill | Of which accelerating | Median warning time | False alerts on the cluster |
+|---|---|---|---|---|
+| Ruptura, saturation forecasts only | **65 of 73** | 26 of 32 | 15.4 min | **0** |
+| Ruptura with failure memory | **73 of 73** | 32 of 32 | 18.3 min | **2** |
+| `predict_linear` quiet (30m/30m) | 38 of 73 | 0 of 32 | 7.0 min | 0 |
+| `predict_linear` fast (10m/30m) | 73 of 73 | 32 of 32 | 21.5 min | 67 |
 
-A quiet `predict_linear` rule misses fast leaks; a fast one catches them but fires on healthy pods. Ruptura caught most of them with no false alert. Startup faults (bad image, missing volume) were named in 18 to 35 seconds, against 16 to 18 minutes for the default rules.
+False alerts are counted over the 12 hours by the first judge, [`checkpoint.py`](benchmark/checkpoint.py). The runs before release 8.10 also use a [second judge](benchmark/results/release-8.10.md). A quiet `predict_linear` rule misses fast leaks; a fast one catches them but gives 67 false alerts. Startup faults (bad image, missing volume) were named in 18 to 35 seconds, against 16 to 18 minutes for the default rules.
 
 Three of the seven parts failed, and the full results say why: [benchmark/RESULTS.md](benchmark/RESULTS.md). A newer forecaster in development is tracked at [getruptura.dev/results](https://getruptura.dev/results/), limits included.
 

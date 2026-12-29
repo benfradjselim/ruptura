@@ -12,9 +12,12 @@ pods that cannot start). We wrote the rules of the test before running it and pu
 not adjust anything afterwards. Losses are published like wins.
 
 **What Ruptura wins**
-- **Memory running out**, the most common crash: Ruptura warned **15 minutes** ahead on average, the
-  classic rule **7 minutes**, and Ruptura raised **no false alarm**. Tuned to be faster, the classic rule
-  warns earlier but raised **67 false alarms** in 12 hours.
+- **Memory running out**, the most common crash, over 12 hours, scored by the first judge (`checkpoint.py`):
+  - with saturation forecasts only, Ruptura warned before **65 of 73** leaks, with **0 false alarms**;
+  - with its failure memory added, it warned before **73 of 73**, with **2 false alarms**.
+
+  The median warning came **15 minutes** ahead (18 with the memory), against **7 minutes** for the classic
+  rule. Tuned to be faster, the classic rule warns earlier but raised **67 false alarms** in the same 12 hours.
 - **Failures that come back on a schedule** (every 45 minutes): Ruptura saw **14 out of 14** coming.
   The classic rules saw **none**.
 - **One copy of an application leaking while its twins stay healthy**: Ruptura warned **57 minutes**
@@ -30,7 +33,8 @@ not adjust anything afterwards. Losses are published like wins.
 - **Healthy applications**: Ruptura flagged a few more real CPU slowdowns than the classic rules did.
 
 **In one sentence.** On what Ruptura is built for, warning before a crash, it beats the free tool everyone
-already has, without false alarms; its losses are specific, known, and being fixed.
+already has, with 0 to 2 false alarms in 12 hours (first judge, `checkpoint.py`) against 67 for its fast setting; its
+losses are specific, known, and being fixed.
 
 ---
 
@@ -45,12 +49,12 @@ Losses are reported like wins.
 
 | Part | What | Verdict | One line |
 |---|---|---|---|
-| A | Memory failures against `predict_linear` | **PASS** (C1, C2, C3) | 65 of 73 leak cycles warned, median 15.4 min vs 7.0 for the quiet rule, 0 false; 14 of 14 periodic spikes vs 0 |
+| A | Memory failures against `predict_linear` | **PASS** (C1, C2, C3) | 12 h, first judge (`checkpoint.py`). Saturation only: 65 of 73 leak cycles warned, median 15.4 min vs 7.0 for the quiet rule, 0 false. With failure memory: 73 of 73, median 18.3 min, 2 false; 14 of 14 periodic spikes vs 0 |
 | B | Detection of 6 faults, 3 rounds, plus a stuck rollout | **FAIL** (4 of 6 faults pass; stuck rollout PASS) | Startup faults in 18 to 35 s vs 16 to 18 min for the rules; replicas unavailable and OOM kill named under another mode |
-| C | Findings on healthy workloads, 12 h | **FAIL** | 8 findings vs 5 for the rules; all 8 real CPU throttling, 0 false |
+| C | Findings on healthy workloads, 12 h | **FAIL** | 8 findings vs 5 for the rules; all 8 real CPU throttling, 0 false (counted by `quiet.py`, classified by hand) |
 | D | Engine and operator cost | report only | Engine CPU 46m mean, 96m peak; 442 MiB peak memory |
 | E | What a user writes | report only | 1 PrometheusRule (8 rules, 53 lines) + 2 cluster settings vs 1 RupturaInstance (22 lines) |
-| F1 | One replica of three leaks, run 13 Nov | **PASS** (R1, R2, R3) | Warned 7.6 to 8.1 min after each leak start; median lead 57.2 min against 29.8 for `predict_linear`; 0 false |
+| F1 | One replica of three leaks, run 13 Nov | **PASS** (R1, R2, R3) | Warned 7.6 to 8.1 min after each leak start; median lead 57.2 min against 29.8 for `predict_linear`; 0 false over the run, 08:27 to 16:45 UTC (judge `score-variant.py`) |
 | F2 | A bad release beside healthy and heavier ones, run 14 Nov | **FAIL** (R1 pass, R2 fail, R3 fail) | Warned 11 to 12 min after each bad rollout, but `predict_linear` led by 9.6 min more; about 14 min of false warnings on heavy rollouts and rollbacks |
 
 ## Run facts
@@ -66,6 +70,7 @@ Losses are reported like wins.
 Contestants: `predict_linear` on working set against the limit, 30 min window and 30 min horizon,
 and 10 min window and 30 min horizon; Ruptura with saturation forecasts only, and with its failure
 memory added. Fresh lead (primary): the first warning inside each cycle. A lead under 5 min counts as missed.
+Judge: the first one, `checkpoint.py`, over the 12 hours of the window.
 Scored cycles: leak-orders 21, step-leak 20, accel-leak 32, oom-spike 68 (reported, not judged), periodic-spike 14.
 
 | Contestant | leak-orders | step-leak | accel-leak | oom-spike | periodic-spike | Median fresh lead | False episodes, cluster |
@@ -118,6 +123,7 @@ enabled, an Alertmanager route). With Ruptura: 1 RupturaInstance, 22 lines, 3 of
 ## F1. Diverging replica (13 November)
 
 Three replicas, one starts leaking, three rounds, 08:27 to 16:45 UTC.
+Judge: `score-variant.py`, over the whole run.
 
 | | Ruptura | `predict_linear` 30m/30m and 10m/30m |
 |---|---|---|
